@@ -8,6 +8,7 @@ import {
 } from "@/components/exercises/exercise-catalog";
 import { ExerciseForm } from "@/components/exercises/exercise-form";
 import { Check, Plus } from "@/components/icons/solar";
+import type { ExerciseRow } from "@/lib/db/schema";
 import { useGymNames } from "@/lib/exercises/display";
 import { type ExerciseCategory, type ExerciseMuscles, sparingSwapFilter } from "@jim/core";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -48,6 +49,8 @@ interface Props {
     /** Exercises an open injury's rule says to avoid (issue #724). */
     avoidIds?: readonly string[];
   } | null;
+  /** Only exercises this keeps, e.g. weighted lifts for PRP focus (issue #887). Keep it stable. */
+  include?: ((exercise: ExerciseRow) => boolean) | null;
 }
 
 const SECTION_LABEL = `pt-4 pb-1 ${CATALOG_SECTION_LABEL}`;
@@ -62,6 +65,7 @@ export function ExercisePicker({
   title,
   suggestedExerciseIds = [],
   spare = null,
+  include: only = null,
 }: Props) {
   const replacing = mode === "replace";
   const [showAll, setShowAll] = useState(false);
@@ -70,17 +74,19 @@ export function ExercisePicker({
   const spareExercise = spare?.exercise ?? null;
   const spareAreas = spare?.areas.join("|") ?? "";
   const spareAvoid = spare?.avoidIds?.join("|") ?? "";
-  const include = useMemo(
-    () =>
+  const include = useMemo(() => {
+    const sparing =
       spareExercise && spareAreas && !showAll
         ? sparingSwapFilter(
             spareExercise,
             spareAreas.split("|"),
             spareAvoid ? spareAvoid.split("|") : [],
           )
-        : null,
-    [spareExercise, spareAreas, spareAvoid, showAll],
-  );
+        : null;
+    if (!sparing) return only;
+    if (!only) return sparing;
+    return (exercise: ExerciseRow) => only(exercise) && sparing(exercise);
+  }, [spareExercise, spareAreas, spareAvoid, showAll, only]);
   const gymNames = useGymNames();
 
   // Full-screen overlay rules (docs/PWA.md §2, #521): lock the page behind

@@ -28,7 +28,7 @@ export const NOTIFICATION_BADGE_URL = "/icons/badge";
  * `shouldSendReleasePush`).
  */
 export const LATEST_RELEASE_NOTE =
-  "Fix a finished workout: tap the pencil on any workout in History to change its sets, lifts, date, gym or notes.";
+  "Focus PRP on any weighted lift: tap Add lift on the PRP page, or ask Claude to add it for you.";
 
 /** At most one "What's new" push per this long (issue #668). */
 export const RELEASE_PUSH_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;
