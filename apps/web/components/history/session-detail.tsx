@@ -1,11 +1,13 @@
 "use client";
 
 import { SessionSetRow } from "@/components/history/session-set-row";
-import { BookmarkPlus } from "@/components/icons/solar";
+import { WorkoutEditor } from "@/components/history/workout-editor";
+import { BookmarkPlus, Pencil } from "@/components/icons/solar";
 import { LoadingText } from "@/components/loading-text";
-import { PAGE_BODY, PageHeader } from "@/components/page-header";
+import { FLOATING_BUTTON, PAGE_BODY, PageHeader } from "@/components/page-header";
 import { RoutineIconById } from "@/components/routines/routine-icon-by-id";
 import { ShareImageButton } from "@/components/share-card/share-image-button";
+import { UndoBar, useUndoable } from "@/components/undo-bar";
 import { keepOneOff } from "@/components/workout/one-off-cards";
 import { RestStatsLine, WorkStatsLine } from "@/components/workout/rest-stats-line";
 import { ShareWorkoutButton } from "@/components/workout/share-workout-button";
@@ -14,6 +16,11 @@ import { db } from "@/lib/db/schema";
 import { buildMuscleVolumeSets } from "@/lib/history/muscle-volume-data";
 import { buildSessionDetailExercises } from "@/lib/history/session-detail-entries";
 import { exerciseCardHref } from "@/lib/navigation/exercise-card";
+import {
+  type SaveWorkoutEditResult,
+  WorkoutEditError,
+  saveWorkoutEdit,
+} from "@/lib/sessions/edit-workout";
 import { deleteSession } from "@/lib/sessions/finalize-session";
 import { setNumberLabels } from "@/lib/sessions/set-kinds";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
@@ -32,9 +39,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 
-export function SessionDetail({ id }: { id: string }) {
+export function SessionDetail({ id, userId }: { id: string; userId: string }) {
   const router = useRouter();
   const [deleting, setDeleting] = useState(false);
+  // Edit mode (issue #882): the editor replaces the page until Save or X.
+  const [editing, setEditing] = useState(false);
+  const [undoError, setUndoError] = useState<string | null>(null);
+  const undoEdit = useUndoable<SaveWorkoutEditResult>();
   // A posted workout can't be deleted from Strava by Jim, so deleting it asks first (issue #836).
   const [askingAboutStrava, setAskingAboutStrava] = useState(false);
   const stravaConnection = useStravaConnection().load;
@@ -162,6 +173,34 @@ export function SessionDetail({ id }: { id: string }) {
     );
   }
 
+  async function handleUndoEdit() {
+    const result = undoEdit.take();
+    if (!result) return;
+    setUndoError(null);
+    try {
+      await saveWorkoutEdit(id, result.undo, result.undoPain);
+    } catch (caught) {
+      // Shown by the bar, which comes back so Undo can be tried again (#517).
+      setUndoError(caught instanceof WorkoutEditError ? caught.message : "Couldn't undo the edit.");
+      undoEdit.offer("Workout saved", result);
+    }
+  }
+
+  if (editing) {
+    return (
+      <WorkoutEditor
+        sessionId={id}
+        userId={userId}
+        onCancel={() => setEditing(false)}
+        onSaved={(result) => {
+          setEditing(false);
+          setUndoError(null);
+          if (result.changed) undoEdit.offer("Workout saved", result);
+        }}
+      />
+    );
+  }
+
   async function handleDelete() {
     if (!session) return;
     if (stravaActivityId && !askingAboutStrava) {
@@ -179,9 +218,39 @@ export function SessionDetail({ id }: { id: string }) {
   }
 
   return (
-    <main className="flex flex-1 flex-col">
-      <PageHeader title={displayName ?? "Workout"} back={{ href: "/history", label: "History" }} />
+    <main className="route-fade flex flex-1 flex-col">
+      <PageHeader
+        title={displayName ?? "Workout"}
+        back={{ href: "/history", label: "History" }}
+        actions={
+          session.endedAt ? (
+            <button
+              type="button"
+              onClick={() => {
+                undoEdit.take();
+                setEditing(true);
+              }}
+              aria-label="Edit workout"
+              className={FLOATING_BUTTON}
+            >
+              <Pencil className="h-[22px] w-[22px]" strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          ) : undefined
+        }
+      />
       <div className={PAGE_BODY}>
+        {undoEdit.label && (
+          <UndoBar
+            label={undoEdit.label}
+            undoLabel="Undo edit"
+            onUndo={() => void handleUndoEdit()}
+          />
+        )}
+        {undoError && (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            {undoError}
+          </p>
+        )}
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-500">

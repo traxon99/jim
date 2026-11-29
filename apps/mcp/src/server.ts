@@ -71,6 +71,7 @@ import { createRoutine } from "./tools/create-routine.js";
 import { deleteRoutine } from "./tools/delete-routine.js";
 import { deleteWorkout } from "./tools/delete-workout.js";
 import { dprStatus } from "./tools/dpr-status.js";
+import { editWorkout } from "./tools/edit-workout.js";
 import { exerciseHistory } from "./tools/exercise-history.js";
 import {
   listExercisePreferences,
@@ -743,6 +744,90 @@ export function createMcpServer(context: UserContext): McpServer {
       },
     },
     handle(({ dry_run, ...input }) => logPastWorkout(context, { ...input, dryRun: dry_run })),
+  );
+
+  const editSetValues = {
+    weight: z.number().nonnegative().nullable().optional().describe("In the user's units"),
+    reps: z.number().int().nonnegative().nullable().optional(),
+    rpe: z.number().min(RPE_MIN).max(RPE_MAX).nullable().optional(),
+    rir: z.number().int().nonnegative().nullable().optional(),
+    durationSeconds: z.number().int().positive().nullable().optional(),
+    distance: z.number().nonnegative().nullable().optional(),
+    kind: z.enum(setKindEnum.enumValues).optional(),
+  };
+  server.registerTool(
+    "edit_workout",
+    {
+      title: "Edit workout",
+      description:
+        "Change a finished workout, as the phone's Edit workout does: name, notes, date and start (every set moves with it), length, gym, routine, effort, bodyweight, the day's pain, sets (values, kind, add, delete) and exercises (add, replace, rest, tempo, superset, note, reorder, remove). Ids come from get_workout. Edited sets are new rows, never changed in place, and each touched lift's PRs are re-checked from the earliest change on, so the preview lists PRs gained and lost. A workout already on Strava gets its new name and description there (Strava can't move its time). A workout in progress is refused. dry_run defaults to true: show the user the preview, then call again with dry_run: false.",
+      inputSchema: {
+        sessionId: z.string().describe("Workout id from list_workouts"),
+        name: z.string().nullable().optional(),
+        notes: z.string().nullable().optional(),
+        startedAt: z.string().datetime({ offset: true }).optional().describe("New start"),
+        durationMinutes: z
+          .number()
+          .positive()
+          .max(24 * 60)
+          .optional(),
+        gym: z.string().nullable().optional().describe("Gym name or id; null clears it"),
+        routineId: z
+          .string()
+          .nullable()
+          .optional()
+          .describe("Routine id or exact name; null clears it"),
+        intensity: z.enum(["light", "maintain", "push"]).nullable().optional(),
+        bodyweight: z.number().positive().nullable().optional(),
+        pain: z
+          .array(
+            z.object({
+              injury: z.string().describe("Injury id from list_injuries"),
+              level: z.number().int().min(0).max(10),
+            }),
+          )
+          .optional()
+          .describe("The workout day's pain check-ins"),
+        sets: z
+          .object({
+            update: z.array(z.object({ setId: z.string(), ...editSetValues })).optional(),
+            delete: z.array(z.string()).optional().describe("Set ids"),
+            add: z.array(z.object({ sessionExerciseId: z.string(), ...editSetValues })).optional(),
+          })
+          .optional(),
+        exercises: z
+          .object({
+            add: z
+              .array(
+                z.object({
+                  exercise: z.string().describe("Exercise name or id"),
+                  notes: z.string().optional(),
+                  sets: z.array(z.object(editSetValues)).min(1),
+                }),
+              )
+              .optional(),
+            replace: z
+              .array(z.object({ sessionExerciseId: z.string(), exercise: z.string() }))
+              .optional(),
+            update: z
+              .array(
+                z.object({
+                  sessionExerciseId: z.string(),
+                  notes: z.string().nullable().optional(),
+                  restSeconds: z.number().int().positive().nullable().optional(),
+                  tempo: z.string().nullable().optional(),
+                  supersetGroup: z.number().int().nonnegative().nullable().optional(),
+                }),
+              )
+              .optional(),
+            remove: z.array(z.string()).optional().describe("sessionExerciseIds"),
+            order: z.array(z.string()).optional().describe("sessionExerciseIds in their new order"),
+          })
+          .optional(),
+        dry_run: dryRunParam(true),
+      },
+    },
+    handle(({ dry_run, ...input }) => editWorkout(context, { ...input, dryRun: dry_run })),
   );
 
   server.registerTool(
