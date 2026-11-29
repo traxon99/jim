@@ -75,6 +75,7 @@ import {
   partitionWarmups,
   resolveCurrentRows,
   resolveFocusedExerciseIndex,
+  resolveNextSetExerciseIndex,
   supersetBlocks,
   supersetFollowUp,
   supersetLabels,
@@ -190,6 +191,9 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   const cueStyle = settings.tempoCueStyle ?? "voice";
   const countReps = settings.tempoCountReps === true;
   const [cueArm, setCueArm] = useState<{ sessionExerciseId: string; tempo: Tempo } | null>(null);
+  // Where the next Start set's cues point outside focus mode: the lift just
+  // given a tempo, or the one the last logged set leads to.
+  const [nextSetHintId, setNextSetHintId] = useState<string | null>(null);
   const [mutedCueIds, setMutedCueIds] = useState<ReadonlySet<string>>(() => new Set());
   // Each lift's next-set reps box (issue #867): the cues run for that many
   // reps, and follow it if it's changed while the set runs.
@@ -448,19 +452,25 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     // A rest of 0 is the ⋯ menu's "Off" (issue #271).
     if (followUp.rest && restSeconds > 0) restTimer.start(restSeconds);
     else restTimer.skip();
+    setNextSetHintId(followUp.nextId ?? itemId);
     if (focusMode && followUp.nextId) {
       const nextIndex = sessionExercises.findIndex((se) => se.id === followUp.nextId);
       if (nextIndex !== -1) setFocusedIndex(nextIndex);
     }
   }
 
-  // The exercise a Start set tap is for: the focused one, or else the first
-  // one not yet at its target (the one the lifter is presumably on).
+  // The exercise a Start set tap is for: the focused one, or else the one
+  // the lifter is presumably on (resolveNextSetExerciseIndex).
   function cueTempoForNextSet(): { sessionExerciseId: string; tempo: Tempo } | null {
     if (!tempoCuesOn) return null;
     const item = focusMode
       ? focusedItem
-      : sessionExercises[resolveFocusedExerciseIndex(focusCandidates)];
+      : sessionExercises[
+          resolveNextSetExerciseIndex(focusCandidates, {
+            hintId: nextSetHintId,
+            lastLoggedId: lastLoggedExerciseId,
+          })
+        ];
     if (!item || mutedCueIds.has(item.id)) return null;
     const tempo = parseTempo(item.tempo);
     return tempo ? { sessionExerciseId: item.id, tempo } : null;
@@ -830,6 +840,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
               }
             : null
         }
+        onTempoSet={() => setNextSetHintId(item.id)}
         onSetLogged={(restSeconds, remainingPlannedSets) =>
           handleSetLogged(item.id, restSeconds, remainingPlannedSets)
         }
