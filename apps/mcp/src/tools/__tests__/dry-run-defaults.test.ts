@@ -31,6 +31,7 @@ describe("dry_run defaults on destructive MCP tools (#539)", () => {
       "delete_injury",
       "clear_injury_exercise_rule",
       "post_workout_to_strava",
+      "set_prp_focus",
     ]) {
       expect(defaults(name), name).toBe(true);
     }

@@ -370,11 +370,11 @@ export function createMcpServer(context: UserContext): McpServer {
     "set_prp_focus",
     {
       title: "Set PRP focus lifts",
-      description: `Add or remove the current PRP block's focused lifts, as the PRP page's Focused lifts editor does. Any weighted lift can be added (up to 5 in all); an added lift gets a baseline and goal e1RM from its history as of now, at the block's preset and experience, and is appended after the others. Removing a lift drops its block goal; adding it back later starts a new baseline. Needs a running block (dpr_status shows it).${PREVIEW_HINT}`,
+      description: `Add or remove the current PRP block's focused lifts, as the PRP page's Focused lifts editor does. Any weighted lift can be added (up to 5 in all); an added lift gets a baseline and goal e1RM from its history as of now, at the block's preset and experience, and is appended after the others. Needs a running block (dpr_status shows it). Removing a lift drops its block goal (adding it back later starts a new baseline), so dry_run defaults to true: show the user the preview, then call again with dry_run: false.`,
       inputSchema: {
         add: z.array(z.string()).optional().describe("Exercise ids or names to focus"),
         remove: z.array(z.string()).optional().describe("Exercise ids or names to stop focusing"),
-        dry_run: dryRunParam(false),
+        dry_run: dryRunParam(true),
       },
     },
     handle(({ dry_run, ...input }) => setPrpFocus(context, { ...input, dryRun: dry_run })),

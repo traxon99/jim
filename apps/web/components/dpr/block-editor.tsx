@@ -2,7 +2,13 @@
 
 import { ExercisePicker } from "@/components/exercise-picker";
 import { Plus } from "@/components/icons/solar";
-import type { DprBlockLiftRow, DprBlockRow, ExerciseRow, SettingsRow } from "@/lib/db/schema";
+import {
+  type DprBlockLiftRow,
+  type DprBlockRow,
+  type ExerciseRow,
+  type SettingsRow,
+  db,
+} from "@/lib/db/schema";
 import { updateBlockFocus } from "@/lib/dpr/block";
 import type { DprSnapshot } from "@/lib/dpr/data";
 import { patchSettings } from "@/lib/settings";
@@ -41,7 +47,7 @@ export function BlockEditor({
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   // Lifts picked from the catalog stay listed, so they can be unticked again.
-  const [picked, setPicked] = useState<string[]>([]);
+  const [picked, setPicked] = useState<ExerciseRow[]>([]);
 
   // Current and picked lifts stay listed even if they're not in the top 10.
   const options = useMemo(() => {
@@ -49,7 +55,8 @@ export function BlockEditor({
     const candidates = focusCandidates(snapshot.usageRows, exercises, new Date()).map(
       (c) => c.exercise,
     );
-    const extra = [...new Set([...current, ...picked])]
+    for (const exercise of picked) byId.set(exercise.id, exercise);
+    const extra = [...new Set([...current, ...picked.map((exercise) => exercise.id)])]
       .filter((id) => !candidates.some((c) => c.id === id))
       .map((id) => byId.get(id))
       .filter((exercise): exercise is ExerciseRow => exercise !== undefined);
@@ -165,10 +172,17 @@ export function BlockEditor({
           title="Add lift"
           excludeExerciseIds={listedIds}
           include={isDprFocusable}
-          onPick={([exerciseId]) => {
+          onPick={async ([exerciseId]) => {
             setPicking(false);
             if (!exerciseId) return;
-            setPicked((list) => [...list, exerciseId]);
+            // Read from Dexie: an exercise just created in the picker isn't in props yet.
+            const exercise = await db.exercises.get(exerciseId);
+            if (!exercise || !isDprFocusable(exercise)) {
+              setError("PRP needs a weighted lift.");
+              return;
+            }
+            setError(null);
+            setPicked((list) => [...list, exercise]);
             setFocus((list) => (list.length >= DPR_MAX_FOCUS ? list : [...list, exerciseId]));
           }}
           onClose={() => setPicking(false)}
