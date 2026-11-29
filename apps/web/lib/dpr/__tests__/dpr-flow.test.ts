@@ -309,15 +309,15 @@ describe("setup wizard → Dexie", () => {
     expect(outbox.map((m) => m.table)).toEqual(["dprBlocks", "dprBlockLifts", "dprBlockLifts"]);
   });
 
-  it("caps focus at 5 lifts", () => {
+  it("plans every picked lift, with no five-lift cap (#889)", () => {
     const plan = planBlock(buildDprSnapshot(rowsOf([]), RANGE), {
-      exerciseIds: ["a", "b", "c", "d", "e", "f"],
+      exerciseIds: ["a", "b", "c", "d", "e", "f", "g"],
       weeks: 6,
       preset: "conservative",
       experience: "novice",
       now: new Date(),
     });
-    expect(plan.lifts).toHaveLength(5);
+    expect(plan.lifts).toHaveLength(7);
   });
 
   it("adds, removes and reorders lifts mid-block", async () => {

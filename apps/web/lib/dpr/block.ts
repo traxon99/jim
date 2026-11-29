@@ -11,7 +11,6 @@ import { strengthProfileFromSettings } from "@/lib/strength-standards/profile";
 import { getDeviceId } from "@/lib/sync/engine";
 import {
   DPR_DELOAD_WEEK_DAYS,
-  DPR_MAX_FOCUS,
   DPR_PRESETS,
   type DprBlockWeeks,
   type DprPresetName,
@@ -122,7 +121,7 @@ export function planBlock(
   },
 ): BlockPlan {
   const { weeks, preset, experience, now } = options;
-  const lifts = options.exerciseIds.slice(0, DPR_MAX_FOCUS).map((exerciseId): PlannedLift => {
+  const lifts = options.exerciseIds.map((exerciseId): PlannedLift => {
     const baseline =
       options.baselineOverrides?.get(exerciseId) ??
       baselineE1rm(e1rmSeries(snapshot.history, exerciseId), now);
@@ -209,7 +208,7 @@ export async function updateBlockFocus(
 ): Promise<void> {
   const deviceId = await getDeviceId(database);
   const now = new Date();
-  const wanted = exerciseIds.slice(0, DPR_MAX_FOCUS);
+  const wanted = [...new Set(exerciseIds)];
   const byExercise = new Map(existing.map((lift) => [lift.exerciseId, lift]));
 
   for (const lift of existing) {

@@ -23,6 +23,7 @@ import {
   blockRecapSummary,
   liftRecap,
   nextBlockBaselines,
+  programExerciseIds,
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
@@ -53,6 +54,8 @@ export function ProgressionHome({
   const lifts = useLiveQuery(() => db.dprBlockLifts.toArray(), []);
   const exercises = useLiveQuery(() => db.exercises.toArray(), []);
   const programs = useLiveQuery(() => db.programs.toArray(), []);
+  const programRoutines = useLiveQuery(() => db.programRoutines.toArray(), []);
+  const routineExercises = useLiveQuery(() => db.routineExercises.toArray(), []);
   const injuries = useLiveQuery(() => db.injuries.toArray(), []);
   const snapshot = useLiveQuery(
     () => loadDprSnapshot(db, defaultRepRange(settings)),
@@ -63,9 +66,29 @@ export function ProgressionHome({
   // Refreshed on a new day, so a block that ended overnight shows its recap (#523).
   const now = useToday();
 
-  const loading = !blocks || !lifts || !exercises || !programs || !snapshot;
+  const loading =
+    !blocks ||
+    !lifts ||
+    !exercises ||
+    !programs ||
+    !programRoutines ||
+    !routineExercises ||
+    !snapshot;
   const block = blocks ? currentBlock(blocks) : null;
   const activeProgram = programs?.find((program) => program.isActive && !program.deletedAt) ?? null;
+  // PRP offers every lift in the program with a recorded weight (issue #889):
+  // the block's own program while one runs, else the active one.
+  const blockProgram = block?.programId
+    ? programs?.find((program) => program.id === block.programId && !program.deletedAt)
+    : undefined;
+  const programId = blockProgram?.id ?? activeProgram?.id ?? null;
+  const programLiftIds = useMemo(
+    () =>
+      programId && programRoutines && routineExercises
+        ? programExerciseIds(programId, programRoutines, routineExercises)
+        : [],
+    [programId, programRoutines, routineExercises],
+  );
 
   // The page shows the block even with DPR switched off, so it can offer to
   // turn it back on.
@@ -178,6 +201,7 @@ export function ProgressionHome({
           exercises={exercises ?? []}
           snapshot={snapshot}
           settings={settings}
+          programLiftIds={programLiftIds}
         />
         <div className="flex flex-col gap-2">
           <Link
@@ -248,6 +272,7 @@ export function ProgressionHome({
             exercises={exercises}
             snapshot={snapshot}
             activeProgram={activeProgram}
+            programLiftIds={programLiftIds}
             prefill={prefill}
           />
         )}

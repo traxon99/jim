@@ -1,18 +1,21 @@
 import {
-  DPR_MAX_FOCUS,
   DPR_PRESETS,
   baselineE1rm,
   buildDprSnapshot,
   computeGoal,
   currentBlockOf,
   e1rmSeries,
+  hasRecordedWeight,
   isDprFocusable,
+  programExerciseIds,
   uuidv7,
 } from "@jim/core";
 import {
   dprBlockLifts,
   dprBlocks,
   exercises,
+  programRoutines,
+  programs,
   routineExercises,
   routines,
   sessionExercises,
@@ -32,6 +35,11 @@ export interface SetPrpFocusInput {
   add?: readonly string[];
   /** Exercise ids or names to stop focusing. */
   remove?: readonly string[];
+  /**
+   * Also add every weighted lift in the block's program (else the active
+   * program) that has a recorded weight (issue #889).
+   */
+  addProgramLifts?: boolean;
   dryRun?: boolean;
 }
 
@@ -43,13 +51,13 @@ function numeric(value: number | null): string | null {
  * The PRP block editor's "Focused lifts" (issue #887), the same write as the
  * app's `updateBlockFocus`: removed lifts are tombstoned, added ones get a
  * baseline and goal as of now at the block's own preset and experience, and
- * positions are renumbered to the new order. Up to DPR_MAX_FOCUS lifts.
+ * positions are renumbered to the new order. Any number of lifts (issue #889).
  */
 export async function setPrpFocus(context: UserContext, input: SetPrpFocusInput) {
   const add = input.add ?? [];
   const remove = input.remove ?? [];
-  if (add.length === 0 && remove.length === 0) {
-    throw new Error("Name at least one lift to add or remove.");
+  if (add.length === 0 && remove.length === 0 && !input.addProgramLifts) {
+    throw new Error("Name at least one lift to add or remove, or add the program's lifts.");
   }
 
   return withUserWrite(context, input.dryRun ?? false, async (tx) => {
@@ -89,12 +97,48 @@ export async function setPrpFocus(context: UserContext, input: SetPrpFocusInput)
       wanted.push(exercise.id);
       added.push({ id: exercise.id, name: exercise.name });
     }
-    if (wanted.length === 0) throw new Error("A PRP block needs at least one focused lift.");
-    if (wanted.length > DPR_MAX_FOCUS) {
-      throw new Error(
-        `PRP focuses on at most ${DPR_MAX_FOCUS} lifts; this would make ${wanted.length}. Remove some first.`,
+
+    // History matters for a lift being added (its baseline is as of now) and
+    // for picking the program lifts that have a recorded weight.
+    const needsHistory = add.length > 0 || input.addProgramLifts === true;
+    const snapshot = needsHistory
+      ? buildDprSnapshot(
+          {
+            sessions: await tx.select().from(sessions),
+            sessionExercises: await tx.select().from(sessionExercises),
+            sets: await tx.select().from(sets),
+            routines: await tx.select().from(routines),
+            routineExercises: await tx.select().from(routineExercises),
+            sickDays: await tx.select().from(sickDays),
+          },
+          { low: user.dprDefaultRepLow, high: user.dprDefaultRepHigh },
+        )
+      : null;
+
+    if (input.addProgramLifts && snapshot) {
+      const live = (await tx.select().from(programs)).filter((program) => !program.deletedAt);
+      const program =
+        live.find((row) => row.id === block.programId) ?? live.find((row) => row.isActive);
+      if (!program) throw new Error("No active program to take lifts from.");
+      const ids = programExerciseIds(
+        program.id,
+        await tx.select().from(programRoutines),
+        await tx.select().from(routineExercises),
       );
+      const rows = ids.length
+        ? await tx.select().from(exercises).where(inArray(exercises.id, ids))
+        : [];
+      const byId = new Map(rows.map((row) => [row.id, row]));
+      for (const id of ids) {
+        const exercise = byId.get(id);
+        if (!exercise || !isDprFocusable(exercise)) continue;
+        if (removeIds.has(id) || wanted.includes(id)) continue;
+        if (!hasRecordedWeight(snapshot.history, id)) continue;
+        wanted.push(id);
+        added.push({ id, name: exercise.name });
+      }
     }
+    if (wanted.length === 0) throw new Error("A PRP block needs at least one focused lift.");
 
     const now = new Date();
     const stamp = { updatedAt: now, deviceId: MCP_DEVICE_ID, serverSeq: sql`nextval('sync_seq')` };
@@ -107,21 +151,6 @@ export async function setPrpFocus(context: UserContext, input: SetPrpFocusInput)
       }
     }
 
-    // History only matters for a lift being added: its baseline is as of now.
-    const snapshot =
-      added.length === 0
-        ? null
-        : buildDprSnapshot(
-            {
-              sessions: await tx.select().from(sessions),
-              sessionExercises: await tx.select().from(sessionExercises),
-              sets: await tx.select().from(sets),
-              routines: await tx.select().from(routines),
-              routineExercises: await tx.select().from(routineExercises),
-              sickDays: await tx.select().from(sickDays),
-            },
-            { low: user.dprDefaultRepLow, high: user.dprDefaultRepHigh },
-          );
     const byExercise = new Map(existing.map((lift) => [lift.exerciseId, lift]));
     for (const [position, exerciseId] of wanted.entries()) {
       const current = byExercise.get(exerciseId);
