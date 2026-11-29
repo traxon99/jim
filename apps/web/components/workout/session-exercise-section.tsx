@@ -138,6 +138,8 @@ interface Props {
     muted: boolean;
     onToggle: () => void;
     onNextSetReps: (sessionExerciseId: string, reps: number | null) => void;
+    /** A tempo was set from the ⋯ menu: this lift's next set gets the cues. */
+    onTempoSet: () => void;
   } | null;
   /**
    * The ⋯ menu's items after this section's own (note, sticky note, warm-ups,
@@ -1060,7 +1062,10 @@ export function SessionExerciseSection({
           exerciseName={exercise ? exerciseDisplayName(exercise) : "Tempo"}
           tempo={item.tempo ?? null}
           // "" rather than null: cleared in this workout, not left as the routine's.
-          onSave={(value) => void saveItem({ tempo: value ?? "" })}
+          onSave={(value) => {
+            if (value) tempoCues?.onTempoSet();
+            void saveItem({ tempo: value ?? "" });
+          }}
           onClose={closeTempo}
         />
       )}

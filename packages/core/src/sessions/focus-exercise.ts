@@ -22,3 +22,28 @@ export function resolveFocusedExerciseIndex(candidates: readonly FocusExerciseCa
   const index = candidates.findIndex((c) => !isFocusExerciseComplete(c));
   return index === -1 ? candidates.length - 1 : index;
 }
+
+/**
+ * The exercise a Start set tap is for outside focus mode, so its tempo cues
+ * play (issue #846): `hintId` (the lift just given a tempo, or the one a
+ * logged set points to next, e.g. a superset's next lift) while it still has
+ * sets to go; else the first unfinished exercise from the one last logged
+ * to, so lifts done out of order or left a set short don't hold the cues on
+ * an earlier one; else the first unfinished one, as focus mode lands.
+ */
+export function resolveNextSetExerciseIndex(
+  candidates: readonly (FocusExerciseCandidate & { id: string })[],
+  options: { hintId: string | null; lastLoggedId: string | null },
+): number {
+  const open = (index: number) => {
+    const candidate = candidates[index];
+    return candidate != null && !isFocusExerciseComplete(candidate);
+  };
+  const hint = candidates.findIndex((c) => c.id === options.hintId);
+  if (hint !== -1 && open(hint)) return hint;
+  const last = candidates.findIndex((c) => c.id === options.lastLoggedId);
+  if (last !== -1) {
+    for (let index = last; index < candidates.length; index++) if (open(index)) return index;
+  }
+  return resolveFocusedExerciseIndex(candidates);
+}
