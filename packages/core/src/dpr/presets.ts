@@ -127,7 +127,10 @@ export const LAYOFF_REENTRY: readonly { minDays: number; pct: number }[] = [
 /** Rep range used when neither the routine nor any past routine sets one. */
 export const DPR_DEFAULT_REP_RANGE = { low: 6, high: 10 } as const;
 
-/** Focused lifts per user. */
+/**
+ * How many lifts the program generator starts PRP on. A block itself takes
+ * any number of lifts (issue #889).
+ */
 export const DPR_MAX_FOCUS = 5;
 
 /** How many candidates the focus picker offers, and over what window. */

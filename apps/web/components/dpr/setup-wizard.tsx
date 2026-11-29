@@ -8,7 +8,6 @@ import type { DprSnapshot } from "@/lib/dpr/data";
 import { patchSettings } from "@/lib/settings";
 import {
   DPR_BLOCK_WEEKS,
-  DPR_MAX_FOCUS,
   DPR_PRESET_NAMES,
   type DprBlockWeeks,
   type DprPresetName,
@@ -16,7 +15,7 @@ import {
   type ExperienceLevel,
   blockWeeksForProgram,
   exerciseDisplayName,
-  focusCandidates,
+  prpFocusOptions,
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useMemo, useState } from "react";
@@ -28,6 +27,7 @@ export function SetupWizard({
   exercises,
   snapshot,
   activeProgram,
+  programLiftIds,
   prefill = null,
 }: {
   userId: string;
@@ -35,6 +35,8 @@ export function SetupWizard({
   exercises: readonly ExerciseRow[];
   snapshot: DprSnapshot;
   activeProgram: ProgramRow | null;
+  /** Exercises in the active program, in program order (issue #889). */
+  programLiftIds: readonly string[];
   /** The next block (issue #215): last block's lifts, starting from their final e1RMs. */
   prefill?: { focus: string[]; baselines: ReadonlyMap<string, number> } | null;
 }) {
@@ -51,17 +53,24 @@ export function SetupWizard({
       ),
     [snapshot, exercises, settings, now, bodyMeasurements],
   );
-  // The last block's lifts stay pickable even if they've left the top 10.
+  // Every program lift with a recorded weight, then the recent top lifts
+  // (issue #889). The last block's lifts stay pickable even if neither lists them.
   const candidates = useMemo(() => {
-    const top = focusCandidates(snapshot.usageRows, exercises, now);
+    const offered = prpFocusOptions({
+      history: snapshot.history,
+      usageRows: snapshot.usageRows,
+      exercises,
+      programExerciseIds: programLiftIds,
+      now,
+    });
     const carried = (prefill?.focus ?? [])
-      .filter((id) => !top.some((c) => c.exercise.id === id))
+      .filter((id) => !offered.some((exercise) => exercise.id === id))
       .flatMap((id) => {
         const exercise = exercises.find((e) => e.id === id);
-        return exercise ? [{ exercise, frequency: 0, lastPerformedAt: now }] : [];
+        return exercise ? [exercise] : [];
       });
-    return [...carried, ...top];
-  }, [snapshot, exercises, now, prefill]);
+    return [...carried, ...offered];
+  }, [snapshot, exercises, now, prefill, programLiftIds]);
   const programWeeks = blockWeeksForProgram(activeProgram?.durationWeeks ?? null);
 
   // A next block re-infers experience from the new history.
@@ -69,7 +78,7 @@ export function SetupWizard({
     prefill ? null : settings.dprExperience,
   );
   const [preset, setPreset] = useState<DprPresetName>(settings.dprAggressiveness);
-  const [focus, setFocus] = useState<string[]>(prefill?.focus.slice(0, DPR_MAX_FOCUS) ?? []);
+  const [focus, setFocus] = useState<string[]>(prefill?.focus ?? []);
   const [weeks, setWeeks] = useState<DprBlockWeeks>(programWeeks ?? 8);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,9 +109,7 @@ export function SetupWizard({
     setFocus((current) =>
       current.includes(exerciseId)
         ? current.filter((id) => id !== exerciseId)
-        : current.length >= DPR_MAX_FOCUS
-          ? current
-          : [...current, exerciseId],
+        : [...current, exerciseId],
     );
   }
 
@@ -154,21 +161,19 @@ export function SetupWizard({
       <h2 className={`${GROUP_LABEL} mt-3 flex justify-between`}>
         Lifts
         <span className="tabular-nums text-zinc-950 dark:text-zinc-50">
-          {focus.length} of {DPR_MAX_FOCUS}
+          {focus.length} of {candidates.length}
         </span>
       </h2>
       <ul className="surface flex flex-col divide-y divide-zinc-200/80 overflow-hidden rounded-3xl dark:divide-zinc-800">
-        {candidates.map((candidate) => {
-          const id = candidate.exercise.id;
+        {candidates.map((exercise) => {
+          const id = exercise.id;
           const selected = focus.includes(id);
-          const full = !selected && focus.length >= DPR_MAX_FOCUS;
           const goal = selected ? goalsById.get(id) : undefined;
           return (
             <li key={id}>
               <button
                 type="button"
                 aria-pressed={selected}
-                disabled={full}
                 onClick={() => toggleFocus(id)}
                 className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left disabled:opacity-40"
               >
@@ -184,7 +189,7 @@ export function SetupWizard({
                   )}
                 </span>
                 <span className="min-w-0 flex-1 truncate text-base">
-                  {exerciseDisplayName(candidate.exercise)}
+                  {exerciseDisplayName(exercise)}
                 </span>
                 {goal &&
                   (goal.baselineE1rm === null ? (

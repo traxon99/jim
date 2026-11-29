@@ -100,7 +100,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("set_prp_focus (#887)", () => {
     expect(positions.map((row) => row.position)).toEqual([0, 1, 2]);
   });
 
-  it("refuses unweighted lifts, more than 5, an empty block, and lifts not focused", async () => {
+  it("refuses unweighted lifts, an empty block, and lifts not focused", async () => {
     await expect(setPrpFocus(context, { add: ["plank"] })).rejects.toThrow(/isn't a weighted lift/);
     await expect(setPrpFocus(context, { remove: ["bench press"] })).rejects.toThrow(
       /isn't a focused lift/,
@@ -113,9 +113,45 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("set_prp_focus (#887)", () => {
       INSERT INTO exercises (slug, name, tracking_type) VALUES
         ('deadlift', 'Deadlift', 'weight_reps'), ('overhead-press', 'Overhead Press', 'weight_reps')
     `;
-    await expect(setPrpFocus(context, { add: ["deadlift", "overhead press"] })).rejects.toThrow(
-      /at most 5/,
-    );
+    // No cap on focused lifts (issue #889): a sixth lift goes in.
+    const six = await setPrpFocus(context, { add: ["deadlift", "overhead press"] });
+    expect(six.lifts).toHaveLength(6);
+  });
+
+  it("adds every program lift with a recorded weight (#889)", async () => {
+    const [ex] = await admin<{ id: string }[]>`
+      INSERT INTO exercises (slug, name, tracking_type) VALUES ('barbell-row', 'Barbell Row', 'weight_reps')
+      RETURNING id
+    `;
+    const [unlogged] = await admin<{ id: string }[]>`
+      INSERT INTO exercises (slug, name, tracking_type) VALUES ('hip-thrust', 'Hip Thrust', 'weight_reps')
+      RETURNING id
+    `;
+    await logPastWorkout(context, {
+      startedAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+      exercises: [{ exercise: "barbell row", sets: [{ weight: 135, reps: 8, rpe: 8 }] }],
+    });
+    const [program] = await admin<{ id: string }[]>`
+      INSERT INTO programs (user_id, name, is_active) VALUES (${USER_A}, 'Full body', true) RETURNING id
+    `;
+    const [routine] = await admin<{ id: string }[]>`
+      INSERT INTO routines (user_id, name) VALUES (${USER_A}, 'Day A') RETURNING id
+    `;
+    await admin`
+      INSERT INTO program_routines (user_id, program_id, routine_id, position)
+      VALUES (${USER_A}, ${program?.id ?? ""}, ${routine?.id ?? ""}, 0)
+    `;
+    await admin`
+      INSERT INTO routine_exercises (user_id, routine_id, exercise_id, position) VALUES
+        (${USER_A}, ${routine?.id ?? ""}, ${ids["reverse-lunge"] ?? ""}, 0),
+        (${USER_A}, ${routine?.id ?? ""}, ${ex?.id ?? ""}, 1),
+        (${USER_A}, ${routine?.id ?? ""}, ${unlogged?.id ?? ""}, 2),
+        (${USER_A}, ${routine?.id ?? ""}, ${ids.plank ?? ""}, 3)
+    `;
+    const result = await setPrpFocus(context, { addProgramLifts: true, dryRun: true });
+    // Reverse Lunge is already focused; Hip Thrust has no weight logged; Plank isn't weighted.
+    expect(result.added.map((lift) => lift.name)).toEqual(["Barbell Row"]);
+    expect(result.lifts.at(-1)?.exercise.name).toBe("Barbell Row");
   });
 
   it("needs a running block", async () => {

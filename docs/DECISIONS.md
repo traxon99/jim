@@ -381,7 +381,8 @@ range, RPE, the current weight and time off.
 **Decision.** DPR is the only automatic progression (custom per-exercise rules came later, one system per lift: ADR-019). The weekly increment's UI, the `@jim/core`
 `weekly-progression` module and the two `routine_exercises` columns are removed (migration 0019).
 `targetWeight` stays as the starting weight for an exercise with no history. DPR is opt-in and
-covers up to 5 focused lifts. Every other lift keeps the plain "last time" prefill, falling back to
+covers its focused lifts (up to 5 at first; since issue #889, any number, offered from every program
+lift with a recorded weight). Every other lift keeps the plain "last time" prefill, falling back to
 `targetWeight`.
 
 - **Calls are derived, not stored.** DPR stores only its config (settings, blocks and focus). Each

@@ -13,12 +13,11 @@ import { updateBlockFocus } from "@/lib/dpr/block";
 import type { DprSnapshot } from "@/lib/dpr/data";
 import { patchSettings } from "@/lib/settings";
 import {
-  DPR_MAX_FOCUS,
   DPR_PRESET_NAMES,
   type DprPresetName,
   exerciseDisplayName,
-  focusCandidates,
   isDprFocusable,
+  prpFocusOptions,
 } from "@jim/core";
 import { useMemo, useState } from "react";
 import { PRESET_LABELS, presetSummary } from "./labels";
@@ -26,7 +25,9 @@ import { PRESET_LABELS, presetSummary } from "./labels";
 /**
  * Mid-block changes (issue #211): the preset only changes future calls —
  * goals stay as the block set them — and focus adds or removes lifts.
- * Add lift picks any weighted exercise, not only the top 10 (issue #887).
+ * The list offers every program lift with a recorded weight plus the recent
+ * top lifts, with no cap (issue #889); Add lift picks any weighted exercise
+ * (issue #887).
  */
 export function BlockEditor({
   block,
@@ -34,12 +35,15 @@ export function BlockEditor({
   exercises,
   snapshot,
   settings,
+  programLiftIds,
 }: {
   block: DprBlockRow;
   lifts: readonly DprBlockLiftRow[];
   exercises: readonly ExerciseRow[];
   snapshot: DprSnapshot;
   settings: SettingsRow;
+  /** Exercises in the block's program, in program order (issue #889). */
+  programLiftIds: readonly string[];
 }) {
   const current = useMemo(() => lifts.map((lift) => lift.exerciseId), [lifts]);
   const [focus, setFocus] = useState<string[]>(current);
@@ -49,19 +53,23 @@ export function BlockEditor({
   // Lifts picked from the catalog stay listed, so they can be unticked again.
   const [picked, setPicked] = useState<ExerciseRow[]>([]);
 
-  // Current and picked lifts stay listed even if they're not in the top 10.
+  // Current and picked lifts stay listed even if they're not offered.
   const options = useMemo(() => {
     const byId = new Map(exercises.map((exercise) => [exercise.id, exercise]));
-    const candidates = focusCandidates(snapshot.usageRows, exercises, new Date()).map(
-      (c) => c.exercise,
-    );
+    const candidates = prpFocusOptions({
+      history: snapshot.history,
+      usageRows: snapshot.usageRows,
+      exercises,
+      programExerciseIds: programLiftIds,
+      now: new Date(),
+    });
     for (const exercise of picked) byId.set(exercise.id, exercise);
     const extra = [...new Set([...current, ...picked.map((exercise) => exercise.id)])]
       .filter((id) => !candidates.some((c) => c.id === id))
       .map((id) => byId.get(id))
       .filter((exercise): exercise is ExerciseRow => exercise !== undefined);
     return [...extra, ...candidates];
-  }, [exercises, snapshot, current, picked]);
+  }, [exercises, snapshot, current, picked, programLiftIds]);
   const listedIds = useMemo(() => new Set(options.map((exercise) => exercise.id)), [options]);
 
   const changed = focus.length !== current.length || focus.some((id, i) => current[i] !== id);
@@ -85,13 +93,7 @@ export function BlockEditor({
   }
 
   function toggle(id: string) {
-    setFocus((list) =>
-      list.includes(id)
-        ? list.filter((x) => x !== id)
-        : list.length >= DPR_MAX_FOCUS
-          ? list
-          : [...list, id],
-    );
+    setFocus((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
   }
 
   return (
@@ -125,7 +127,7 @@ export function BlockEditor({
 
       <div className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-500">
-          Focused lifts ({focus.length}/{DPR_MAX_FOCUS})
+          Focused lifts ({focus.length})
         </h2>
         <ul className="flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800">
           {options.map((exercise) => (
@@ -135,7 +137,6 @@ export function BlockEditor({
                 <input
                   type="checkbox"
                   checked={focus.includes(exercise.id)}
-                  disabled={!focus.includes(exercise.id) && focus.length >= DPR_MAX_FOCUS}
                   onChange={() => toggle(exercise.id)}
                   className="h-5 w-5 accent-accent"
                 />
@@ -143,16 +144,14 @@ export function BlockEditor({
             </li>
           ))}
         </ul>
-        {focus.length < DPR_MAX_FOCUS && (
-          <button
-            type="button"
-            onClick={() => setPicking(true)}
-            className="flex min-h-11 items-center gap-2 self-start text-sm font-medium"
-          >
-            <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-            Add lift
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setPicking(true)}
+          className="flex min-h-11 items-center gap-2 self-start text-sm font-medium"
+        >
+          <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+          Add lift
+        </button>
         {changed && (
           <button
             type="button"
@@ -183,7 +182,7 @@ export function BlockEditor({
             }
             setError(null);
             setPicked((list) => [...list, exercise]);
-            setFocus((list) => (list.length >= DPR_MAX_FOCUS ? list : [...list, exerciseId]));
+            setFocus((list) => (list.includes(exerciseId) ? list : [...list, exerciseId]));
           }}
           onClose={() => setPicking(false)}
         />
