@@ -54,6 +54,7 @@ export const READ_TOOLS = new Set([
 /** Tools that create, change or delete something, `dry_run` or not. */
 export const WRITE_TOOLS = new Set([
   "create_routine",
+  "set_prp_focus",
   "create_one_off_workout",
   "save_one_off_as_routine",
   "update_routine",

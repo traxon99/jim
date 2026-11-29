@@ -1,5 +1,7 @@
 "use client";
 
+import { ExercisePicker } from "@/components/exercise-picker";
+import { Plus } from "@/components/icons/solar";
 import type { DprBlockLiftRow, DprBlockRow, ExerciseRow, SettingsRow } from "@/lib/db/schema";
 import { updateBlockFocus } from "@/lib/dpr/block";
 import type { DprSnapshot } from "@/lib/dpr/data";
@@ -10,6 +12,7 @@ import {
   type DprPresetName,
   exerciseDisplayName,
   focusCandidates,
+  isDprFocusable,
 } from "@jim/core";
 import { useMemo, useState } from "react";
 import { PRESET_LABELS, presetSummary } from "./labels";
@@ -17,6 +20,7 @@ import { PRESET_LABELS, presetSummary } from "./labels";
 /**
  * Mid-block changes (issue #211): the preset only changes future calls —
  * goals stay as the block set them — and focus adds or removes lifts.
+ * Add lift picks any weighted exercise, not only the top 10 (issue #887).
  */
 export function BlockEditor({
   block,
@@ -35,19 +39,23 @@ export function BlockEditor({
   const [focus, setFocus] = useState<string[]>(current);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  // Lifts picked from the catalog stay listed, so they can be unticked again.
+  const [picked, setPicked] = useState<string[]>([]);
 
-  // Current lifts stay listed even if they've dropped out of the top 10.
+  // Current and picked lifts stay listed even if they're not in the top 10.
   const options = useMemo(() => {
     const byId = new Map(exercises.map((exercise) => [exercise.id, exercise]));
     const candidates = focusCandidates(snapshot.usageRows, exercises, new Date()).map(
       (c) => c.exercise,
     );
-    const extra = current
+    const extra = [...new Set([...current, ...picked])]
       .filter((id) => !candidates.some((c) => c.id === id))
       .map((id) => byId.get(id))
       .filter((exercise): exercise is ExerciseRow => exercise !== undefined);
     return [...extra, ...candidates];
-  }, [exercises, snapshot, current]);
+  }, [exercises, snapshot, current, picked]);
+  const listedIds = useMemo(() => new Set(options.map((exercise) => exercise.id)), [options]);
 
   const changed = focus.length !== current.length || focus.some((id, i) => current[i] !== id);
 
@@ -128,6 +136,16 @@ export function BlockEditor({
             </li>
           ))}
         </ul>
+        {focus.length < DPR_MAX_FOCUS && (
+          <button
+            type="button"
+            onClick={() => setPicking(true)}
+            className="flex min-h-11 items-center gap-2 self-start text-sm font-medium"
+          >
+            <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+            Add lift
+          </button>
+        )}
         {changed && (
           <button
             type="button"
@@ -139,6 +157,23 @@ export function BlockEditor({
           </button>
         )}
       </div>
+
+      {picking && (
+        <ExercisePicker
+          userId={block.userId}
+          mode="replace"
+          title="Add lift"
+          excludeExerciseIds={listedIds}
+          include={isDprFocusable}
+          onPick={([exerciseId]) => {
+            setPicking(false);
+            if (!exerciseId) return;
+            setPicked((list) => [...list, exerciseId]);
+            setFocus((list) => (list.length >= DPR_MAX_FOCUS ? list : [...list, exerciseId]));
+          }}
+          onClose={() => setPicking(false)}
+        />
+      )}
 
       {error && <p className="allow-pwa-select text-xs text-red-600 dark:text-red-500">{error}</p>}
     </section>

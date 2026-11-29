@@ -99,6 +99,7 @@ import { DEFAULT_DURATION_MINUTES, logPastWorkout } from "./tools/log-past-worko
 import { mergeExercises } from "./tools/merge-exercises.js";
 import { listOneOffWorkouts, saveOneOffAsRoutine } from "./tools/one-off.js";
 import { createProgram, deleteProgram, listPrograms, updateProgram } from "./tools/programs.js";
+import { setPrpFocus } from "./tools/prp-focus.js";
 import { scheduleDateSchema, scheduleWorkout } from "./tools/schedule-workout.js";
 import { cancelScheduledWorkout, listScheduledWorkouts } from "./tools/scheduled-workouts.js";
 import { searchExercisesTool } from "./tools/search-exercises.js";
@@ -362,6 +363,21 @@ export function createMcpServer(context: UserContext): McpServer {
       inputSchema: {},
     },
     handle(() => dprStatus(context)),
+  );
+
+  // PRP focus (issue #887): the block editor's Focused lifts.
+  server.registerTool(
+    "set_prp_focus",
+    {
+      title: "Set PRP focus lifts",
+      description: `Add or remove the current PRP block's focused lifts, as the PRP page's Focused lifts editor does. Any weighted lift can be added (up to 5 in all); an added lift gets a baseline and goal e1RM from its history as of now, at the block's preset and experience, and is appended after the others. Removing a lift drops its block goal; adding it back later starts a new baseline. Needs a running block (dpr_status shows it).${PREVIEW_HINT}`,
+      inputSchema: {
+        add: z.array(z.string()).optional().describe("Exercise ids or names to focus"),
+        remove: z.array(z.string()).optional().describe("Exercise ids or names to stop focusing"),
+        dry_run: dryRunParam(false),
+      },
+    },
+    handle(({ dry_run, ...input }) => setPrpFocus(context, { ...input, dryRun: dry_run })),
   );
 
   server.registerTool(

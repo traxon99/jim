@@ -15,6 +15,11 @@ export interface FocusCandidate<T extends FocusCandidateExercise = FocusCandidat
 }
 
 const WEIGHTED_TRACKING = new Set(["weight_reps", "weighted_bodyweight"]);
+
+/** PRP calls a weight, so only weighted lifts can be focused (issue #887). */
+export function isDprFocusable(exercise: { trackingType: string }): boolean {
+  return WEIGHTED_TRACKING.has(exercise.trackingType);
+}
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -37,7 +42,7 @@ export function focusCandidates<T extends FocusCandidateExercise>(
 
   const candidates: FocusCandidate<T>[] = [];
   for (const exercise of exercises) {
-    if (!WEIGHTED_TRACKING.has(exercise.trackingType)) continue;
+    if (!isDprFocusable(exercise)) continue;
     const u = usage.get(exercise.id);
     if (!u) continue;
     candidates.push({ exercise, frequency: u.frequency, lastPerformedAt: u.lastPerformedAt });
