@@ -138,3 +138,34 @@ export async function markStravaFailed(
     .set({ status: "failed", error: error.slice(0, 300), updatedAt: new Date() })
     .where(eq(stravaActivities.sessionId, sessionId));
 }
+
+/**
+ * The workouts among `sessionIds` already on Strava, with their activity ids:
+ * the ones an edit re-sends (issue #882). Strava takes a new name and
+ * description but not a new start or length, so only those follow.
+ */
+export async function postedStravaActivities(
+  db: DbOrTx,
+  userId: string,
+  sessionIds: readonly string[],
+): Promise<{ sessionId: string; stravaActivityId: string }[]> {
+  if (sessionIds.length === 0) return [];
+  const rows = await db
+    .select({
+      sessionId: stravaActivities.sessionId,
+      stravaActivityId: stravaActivities.stravaActivityId,
+    })
+    .from(stravaActivities)
+    .where(
+      and(
+        eq(stravaActivities.userId, userId),
+        inArray(stravaActivities.sessionId, [...sessionIds]),
+        eq(stravaActivities.status, "posted"),
+      ),
+    );
+  return rows.flatMap((row) =>
+    row.stravaActivityId
+      ? [{ sessionId: row.sessionId, stravaActivityId: row.stravaActivityId }]
+      : [],
+  );
+}

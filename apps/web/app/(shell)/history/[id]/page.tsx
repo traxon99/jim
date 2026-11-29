@@ -9,5 +9,5 @@ export default async function SessionDetailPage(props: PageProps<"/history/[id]"
 
   if (!userId) return null;
 
-  return <SessionDetail id={id} />;
+  return <SessionDetail id={id} userId={userId} />;
 }

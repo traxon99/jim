@@ -1,6 +1,7 @@
 import {
   type DbOrTx,
   markStravaFailed,
+  postedStravaActivities,
   queueStravaPosts,
   requeueFailedStravaPost,
   sessions,
@@ -28,7 +29,7 @@ export function stravaQueueConfigured(): boolean {
   return Boolean(process.env.QSTASH_TOKEN) && Boolean(process.env.JIM_WEB_URL);
 }
 
-async function publishPost(userId: string, sessionId: string): Promise<void> {
+async function publishPost(userId: string, sessionId: string, update = false): Promise<void> {
   const destination = new URL("/api/strava/post", process.env.JIM_WEB_URL).href;
   const base = (process.env.QSTASH_URL || QSTASH_DEFAULT_URL).replace(/\/$/, "");
   const response = await fetch(`${base}/v2/publish/${destination}`, {
@@ -39,7 +40,7 @@ async function publishPost(userId: string, sessionId: string): Promise<void> {
       "upstash-delay": `${POST_DELAY_SECONDS}s`,
       "upstash-retries": "4",
     },
-    body: JSON.stringify({ userId, sessionId }),
+    body: JSON.stringify(update ? { userId, sessionId, update: true } : { userId, sessionId }),
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error(`QStash answered ${response.status}`);
@@ -71,6 +72,23 @@ export async function queueLoggedWorkoutForStrava(
     }
   } catch (error) {
     console.error("[strava] queueing a logged workout failed:", error);
+  }
+}
+
+/**
+ * After `edit_workout` changes a workout already on Strava, re-sends its name
+ * and description (issue #882). Never throws: Strava must not fail the edit.
+ */
+export async function queueEditedWorkoutForStrava(
+  context: UserContext,
+  sessionId: string,
+): Promise<void> {
+  if (!stravaQueueConfigured()) return;
+  try {
+    const posted = await postedStravaActivities(context.db, context.userId, [sessionId]);
+    for (const row of posted) await publishPost(context.userId, row.sessionId, true);
+  } catch (error) {
+    console.error("[strava] queueing an activity update failed:", error);
   }
 }
 

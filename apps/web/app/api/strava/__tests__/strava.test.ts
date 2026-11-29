@@ -39,6 +39,8 @@ vi.mock("@upstash/qstash", () => ({
 interface FakeStrava {
   calls: { method: string; path: string; token: string | null; body: URLSearchParams }[];
   activities: Record<string, string>[];
+  /** PUT /api/v3/activities/:id bodies, by activity id. */
+  updates: { id: string; body: Record<string, string> }[];
   /** Access tokens Strava currently accepts. */
   validTokens: Set<string>;
   createStatus: number;
@@ -51,6 +53,7 @@ function resetStrava() {
   strava = {
     calls: [],
     activities: [],
+    updates: [],
     validTokens: new Set(["access-1"]),
     createStatus: 201,
     deauthorized: 0,
@@ -102,6 +105,11 @@ function fakeFetch(input: string | URL | Request, init?: RequestInit) {
     if (strava.createStatus !== 201) return json({ message: "nope" }, strava.createStatus);
     strava.activities.push(Object.fromEntries(body.entries()));
     return json({ id: 9000 + strava.activities.length }, 201);
+  }
+  const update = url.pathname.match(/^\/api\/v3\/activities\/(\d+)$/);
+  if (update?.[1] && method === "PUT") {
+    strava.updates.push({ id: update[1], body: Object.fromEntries(body.entries()) });
+    return json({ id: Number(update[1]) });
   }
   return json({}, 404);
 }
@@ -442,6 +450,38 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Strava sync", () => {
       expect((await admin`SELECT status FROM strava_activities`)[0]?.status).toBe("failed");
     });
 
+    it("re-sends an edited workout's name and description to its activity (#882)", async () => {
+      await connect();
+      await finishedSession(SESSION);
+      await queue(SESSION);
+      await postJob({ userId: USER_A, sessionId: SESSION });
+      await admin`UPDATE sessions SET name = 'Heavy Push' WHERE id = ${SESSION}`;
+
+      const job = { userId: USER_A, sessionId: SESSION, update: true };
+      expect((await postJob(job)).status).toBe(204);
+      expect(strava.activities).toHaveLength(1);
+      expect(strava.updates).toEqual([
+        {
+          id: "9001",
+          body: expect.objectContaining({ name: "Heavy Push", sport_type: "WeightTraining" }),
+        },
+      ]);
+      expect(strava.updates[0]?.body).not.toHaveProperty("start_date_local");
+      expect((await admin`SELECT status FROM strava_activities`)[0]?.status).toBe("posted");
+    });
+
+    it("updates nothing for a workout that isn't on Strava yet", async () => {
+      await connect();
+      await finishedSession(SESSION);
+      await queue(SESSION);
+      expect((await postJob({ userId: USER_A, sessionId: SESSION, update: true })).status).toBe(
+        204,
+      );
+      expect(strava.activities).toHaveLength(0);
+      expect(strava.updates).toHaveLength(0);
+      expect((await admin`SELECT status FROM strava_activities`)[0]?.status).toBe("queued");
+    });
+
     it("retries a failed post from the phone", async () => {
       await connect();
       await finishedSession(SESSION);
@@ -554,6 +594,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Strava sync", () => {
 
       await pushSession(SESSION, { notes: "edited" });
       expect(published).toHaveLength(1);
+
+      // Once it's on Strava, an edit synced from the phone re-sends it (#882).
+      await admin`UPDATE strava_activities SET status = 'posted', strava_activity_id = '9001'`;
+      await pushSession(SESSION, { name: "Heavy Push" });
+      expect(published).toHaveLength(2);
+      expect(published[1]?.body).toEqual({ userId: USER_A, sessionId: SESSION, update: true });
     });
 
     it("queues nothing for an unfinished or deleted workout, or without a connection", async () => {
@@ -604,7 +650,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Strava sync", () => {
         deletedAt: null,
         updatedAt: new Date(Date.now() + 5000).toISOString(),
       });
-      expect(published).toHaveLength(1);
+      // Only a name/description update follows the restore (#882), never a second post.
+      expect(published.filter((job) => !(job.body as { update?: true }).update)).toHaveLength(1);
       expect((await admin`SELECT status FROM strava_activities`)[0]?.status).toBe("posted");
     });
 

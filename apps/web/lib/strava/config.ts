@@ -35,12 +35,15 @@ export function stravaPostUrl(requestUrl: string): string {
 export interface StravaPostPayload {
   userId: string;
   sessionId: string;
+  /** Re-send an edited workout's name and description to its activity (issue #882). */
+  update?: true;
 }
 
 export function isStravaPostPayload(body: unknown): body is StravaPostPayload {
   if (typeof body !== "object" || body === null) return false;
-  const { userId, sessionId } = body as Record<string, unknown>;
+  const { userId, sessionId, update } = body as Record<string, unknown>;
   return (
+    (update === undefined || update === true) &&
     typeof userId === "string" &&
     userId.length > 0 &&
     typeof sessionId === "string" &&

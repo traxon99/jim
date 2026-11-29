@@ -158,6 +158,13 @@ a new session whose `ended_at` is set and in the past, together with its exercis
 It never reads or writes an in-progress session, so there is still only one writer for the live
 workout, and the reasoning above is unchanged.
 
+**Amendment (2026-11-29, #882): editing a finished workout.** `edit_workout` changes a workout whose
+`ended_at` is set, the same rows the phone's Edit workout writes: both run `planWorkoutEdit` in
+`@jim/core`, so an edited set is a superseding row and a removed one a tombstone (ADR-003), and the
+session and its exercises are last-write-wins like any other edit. A workout without `ended_at` is
+refused, and so is an edit that would overlap the one in progress, so the live workout still has one
+writer. It previews by default because it re-checks stored PRs.
+
 ---
 
 ## ADR-008 — Seeded exercise catalog with copy-on-write user edits
@@ -711,6 +718,10 @@ API has no per-set fields, can't delete an activity, and needs OAuth tokens that
   limit). Nothing about injuries, sick days or bodyweight is sent.
 - **Deleting.** Strava's API can't delete an activity, so deleting a posted workout shows its Strava link
   instead of offering to remove it there.
+- **Editing (#882).** A finished workout pushed again (the phone's Edit workout always writes the session
+  row) or changed by `edit_workout` publishes `{ update: true }` for a workout already `posted`, and the job
+  sends `PUT /api/v3/activities/{id}` with the new name, description and sport. Strava's update can't change
+  the start or elapsed time, so a moved workout keeps its first time there. The row stays `posted`.
 
 **Rejected: posting from the phone.** The tokens would have to live in IndexedDB, and a workout finished
 offline would only post when the app is next opened.

@@ -69,6 +69,7 @@ export const WRITE_TOOLS = new Set([
   "delete_program",
   "cancel_scheduled_workout",
   "delete_workout",
+  "edit_workout",
   "log_body_measurement",
   "delete_body_measurement",
   "create_gym",
