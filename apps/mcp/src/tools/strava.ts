@@ -7,6 +7,7 @@ import {
   sessions,
   stravaActivities,
   stravaConnections,
+  stravaUpdateSlot,
 } from "@jim/db";
 import { and, eq, sql } from "drizzle-orm";
 import type { UserContext } from "../context.js";
@@ -37,7 +38,16 @@ async function publishPost(userId: string, sessionId: string, update = false): P
     headers: {
       authorization: `Bearer ${process.env.QSTASH_TOKEN}`,
       "content-type": "application/json",
-      "upstash-delay": `${POST_DELAY_SECONDS}s`,
+      ...(update
+        ? (() => {
+            // One update per workout per window, the same slot the web app uses.
+            const slot = stravaUpdateSlot(sessionId);
+            return {
+              "upstash-not-before": String(slot.notBefore),
+              "upstash-deduplication-id": slot.deduplicationId,
+            };
+          })()
+        : { "upstash-delay": `${POST_DELAY_SECONDS}s` }),
       "upstash-retries": "4",
     },
     body: JSON.stringify(update ? { userId, sessionId, update: true } : { userId, sessionId }),

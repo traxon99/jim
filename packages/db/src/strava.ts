@@ -169,3 +169,23 @@ export async function postedStravaActivities(
       : [],
   );
 }
+
+/** Edits to one workout inside this window share a single Strava update. */
+export const STRAVA_UPDATE_WINDOW_SECONDS = 120;
+
+/**
+ * When an edited workout's Strava update runs, and the QStash deduplication id
+ * that folds every edit in the same window into that one job (issue #882). The
+ * job runs after its window closes and reads the workout then, so the last
+ * edit always lands and a workout is updated at most once per window.
+ */
+export function stravaUpdateSlot(
+  sessionId: string,
+  now = Date.now(),
+): { notBefore: number; deduplicationId: string } {
+  const window = Math.floor(now / 1000 / STRAVA_UPDATE_WINDOW_SECONDS);
+  return {
+    notBefore: (window + 1) * STRAVA_UPDATE_WINDOW_SECONDS + 20,
+    deduplicationId: `strava-update-${sessionId}-${window}`,
+  };
+}

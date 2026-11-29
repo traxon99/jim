@@ -18,11 +18,17 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const published: { url: string; body: unknown; delay?: number }[] = [];
+const published: {
+  url: string;
+  body: unknown;
+  delay?: number;
+  notBefore?: number;
+  deduplicationId?: string;
+}[] = [];
 let signatureValid = true;
 vi.mock("@upstash/qstash", () => ({
   Client: class {
-    async publishJSON(request: { url: string; body: unknown; delay?: number }) {
+    async publishJSON(request: (typeof published)[number]) {
       published.push(request);
       return { messageId: `msg_${published.length}` };
     }
@@ -600,6 +606,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Strava sync", () => {
       await pushSession(SESSION, { name: "Heavy Push" });
       expect(published).toHaveLength(2);
       expect(published[1]?.body).toEqual({ userId: USER_A, sessionId: SESSION, update: true });
+      // Runs after its window closes; edits in the same window share the job.
+      expect(published[1]?.notBefore).toBeGreaterThan(Date.now() / 1000);
+      expect(published[1]?.deduplicationId).toMatch(new RegExp(`^strava-update-${SESSION}-`));
     });
 
     it("queues nothing for an unfinished or deleted workout, or without a connection", async () => {

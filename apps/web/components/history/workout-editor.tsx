@@ -41,6 +41,7 @@ import { SetKindMenu } from "@/components/workout/set-kind-menu";
 import { type ExerciseRow, db } from "@/lib/db/schema";
 import { useGyms } from "@/lib/gyms/use-gyms";
 import { useInjuries } from "@/lib/injuries/use-injuries";
+import { useToday } from "@/lib/pwa/use-today";
 import {
   type SaveWorkoutEditResult,
   WorkoutEditError,
@@ -232,6 +233,8 @@ const BOX =
   "h-11 w-full min-w-0 rounded-xl border-2 bg-zinc-100 px-1 text-center text-lg font-semibold tabular-nums text-zinc-950 dark:bg-zinc-800 dark:text-zinc-50";
 const BOX_SAME = "border-transparent";
 const BOX_CHANGED = "border-accent";
+/** How long after deleting a set another delete tap is ignored. */
+const DELETE_GUARD_MS = 400;
 
 const INTENSITY_ICONS: Record<SessionIntensity, IconComponent> = {
   light: Feather,
@@ -282,17 +285,40 @@ export function WorkoutEditor({
   );
   const seeded = useRef(false);
   const fieldId = useId();
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // A delete brings the next row's minus under the finger (#318): a second
+  // tap that soon after is the same tap, not another delete.
+  const lastDelete = useRef(0);
 
   // Seeded once (#518): the catalog has to be in for set shapes first.
   useEffect(() => {
     if (seeded.current || !exercises) return;
     seeded.current = true;
     const byId = new Map(exercises.map((exercise) => [exercise.id, exercise]));
-    void loadWorkoutForEdit(sessionId).then((loaded) => {
-      setUi(uiOf(loaded.draft, (id) => shapeOf(byId.get(id))));
-      setPain(loaded.pain);
-    });
+    loadWorkoutForEdit(sessionId)
+      .then((loaded) => {
+        setUi(uiOf(loaded.draft, (id) => shapeOf(byId.get(id))));
+        setPain(loaded.pain);
+      })
+      .catch((caught: unknown) => {
+        setLoadError(
+          caught instanceof WorkoutEditError ? caught.message : "Couldn't open this workout.",
+        );
+      });
   }, [exercises, sessionId]);
+
+  if (loadError) {
+    return (
+      <main className="route-fade flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+        <p role="alert" className="text-zinc-500 dark:text-zinc-400">
+          {loadError}
+        </p>
+        <button type="button" onClick={onCancel} className="press font-semibold text-accent">
+          Back to workout
+        </button>
+      </main>
+    );
+  }
 
   if (!ui || !exercises) {
     return (
@@ -457,7 +483,7 @@ export function WorkoutEditor({
       : null;
 
   return (
-    <main className="page-fade-in flex flex-1 flex-col">
+    <main className="route-fade flex flex-1 flex-col">
       <header className="sticky top-(--top-inset) z-10 isolate flex w-full items-center justify-between gap-3 px-4 pt-3 pb-3">
         <div aria-hidden="true" className="floating-header-backdrop" />
         <button
@@ -554,7 +580,7 @@ export function WorkoutEditor({
             <div className={`${ROW} py-1.5`}>
               <Zap className={ROW_ICON} aria-hidden="true" />
               <span className="flex-1">Effort</span>
-              <fieldset className={`${SEGMENTED_TRACK} w-[15.5rem] shrink-0`}>
+              <fieldset className={`${SEGMENTED_TRACK} min-w-0 max-w-[15.5rem] flex-1`}>
                 <legend className="sr-only">Effort</legend>
                 {SESSION_INTENSITIES.map((option) => {
                   const Icon = INTENSITY_ICONS[option];
@@ -623,7 +649,7 @@ export function WorkoutEditor({
               onChange={(event) => update({ notes: event.target.value })}
               placeholder="Notes"
               rows={ui.notes ? 3 : 1}
-              className="min-w-0 flex-1 resize-none bg-transparent text-[15px] placeholder:text-zinc-400"
+              className="min-w-0 flex-1 resize-none bg-transparent text-base placeholder:text-zinc-400"
             />
           </label>
         </div>
@@ -759,8 +785,12 @@ export function WorkoutEditor({
                 <span />
               </div>
               {exercise.sets.map((set, setIndex) => {
-                const box = (field: "weight" | "reps" | "rpe" | "duration" | "distance") =>
-                  `${BOX} ${set.initial && set.initial[field] === set[field] ? BOX_SAME : BOX_CHANGED}`;
+                type Field = "weight" | "reps" | "rpe" | "duration" | "distance";
+                const same = (field: Field) =>
+                  set.initial != null && set.initial[field] === set[field];
+                const box = (field: Field) => `${BOX} ${same(field) ? BOX_SAME : BOX_CHANGED}`;
+                // The ring says "changed" in color; this says it in words.
+                const edited = (field: Field) => (same(field) ? "" : ", changed");
                 const label = setLabels[setIndex] ?? "";
                 return (
                   <div key={set.key} className={`grid ${columns} items-center gap-x-2 px-1 py-1`}>
@@ -775,7 +805,7 @@ export function WorkoutEditor({
                         <input
                           type="text"
                           inputMode="decimal"
-                          aria-label={`Set ${label} ${units}`}
+                          aria-label={`Set ${label} ${units}${edited("weight")}`}
                           value={set.weight}
                           onChange={(event) =>
                             updateSet(exercise.key, set.key, {
@@ -787,7 +817,7 @@ export function WorkoutEditor({
                         <input
                           type="text"
                           inputMode="numeric"
-                          aria-label={`Set ${label} reps`}
+                          aria-label={`Set ${label} reps${edited("reps")}`}
                           value={set.reps}
                           onChange={(event) =>
                             updateSet(exercise.key, set.key, {
@@ -800,7 +830,7 @@ export function WorkoutEditor({
                           <input
                             type="text"
                             inputMode="decimal"
-                            aria-label={`Set ${label} RPE`}
+                            aria-label={`Set ${label} RPE${edited("rpe")}`}
                             value={set.rpe}
                             placeholder="–"
                             onChange={(event) =>
@@ -817,7 +847,7 @@ export function WorkoutEditor({
                         <input
                           type="text"
                           inputMode="decimal"
-                          aria-label={`Set ${label} ${shape === "cardio" ? "minutes" : "seconds"}`}
+                          aria-label={`Set ${label} ${shape === "cardio" ? "minutes" : "seconds"}${edited("duration")}`}
                           value={set.duration}
                           onChange={(event) =>
                             updateSet(exercise.key, set.key, {
@@ -830,7 +860,7 @@ export function WorkoutEditor({
                           <input
                             type="text"
                             inputMode="decimal"
-                            aria-label={`Set ${label} distance`}
+                            aria-label={`Set ${label} distance${edited("distance")}`}
                             value={set.distance}
                             onChange={(event) =>
                               updateSet(exercise.key, set.key, {
@@ -847,7 +877,10 @@ export function WorkoutEditor({
                     <button
                       type="button"
                       aria-label={`Delete set ${label}`}
-                      onClick={() =>
+                      onClick={() => {
+                        const now = Date.now();
+                        if (now - lastDelete.current < DELETE_GUARD_MS) return;
+                        lastDelete.current = now;
                         updateExercises((list) =>
                           list.map((item) =>
                             item.key === exercise.key
@@ -857,8 +890,8 @@ export function WorkoutEditor({
                                 }
                               : item,
                           ),
-                        )
-                      }
+                        );
+                      }}
                       className="press flex min-h-11 min-w-9 items-center justify-center justify-self-end"
                     >
                       <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-red-600 dark:bg-red-500">
@@ -1048,7 +1081,7 @@ function WhenSheet({
       rows.filter((row) => !row.deletedAt && row.endedAt).map((row) => dayKey(row.startedAt)),
     );
   }, []);
-  const today = new Date();
+  const today = useToday();
   const todayKey = dayKey(today);
   const first = month.getDay();
   const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
@@ -1125,7 +1158,9 @@ function WhenSheet({
                   type="button"
                   disabled={future}
                   aria-pressed={selected}
-                  aria-label={date.toLocaleDateString(undefined, { month: "long", day: "numeric" })}
+                  aria-label={`${date.toLocaleDateString(undefined, { month: "long", day: "numeric" })}${
+                    workoutDays?.has(key) ? ", workout logged" : ""
+                  }`}
                   onClick={() => setDay(date)}
                   className="relative flex h-10 items-center justify-center tabular-nums disabled:opacity-30"
                 >
