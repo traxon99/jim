@@ -138,9 +138,9 @@ interface Props {
     muted: boolean;
     onToggle: () => void;
     onNextSetReps: (sessionExerciseId: string, reps: number | null) => void;
-    /** A tempo was set from the ⋯ menu: this lift's next set gets the cues. */
-    onTempoSet: () => void;
   } | null;
+  /** A tempo was set from the ⋯ menu: this lift's next set gets the cues (issue #886). */
+  onTempoSet?: () => void;
   /**
    * The ⋯ menu's items after this section's own (note, sticky note, warm-ups,
    * rest): Replace, superset options, Preferences and Remove (#269, #271).
@@ -174,6 +174,7 @@ export function SessionExerciseSection({
   onSetLogged,
   workSeconds,
   tempoCues = null,
+  onTempoSet,
   actions,
   onNameLongPress,
   injury = null,
@@ -1063,7 +1064,7 @@ export function SessionExerciseSection({
           tempo={item.tempo ?? null}
           // "" rather than null: cleared in this workout, not left as the routine's.
           onSave={(value) => {
-            if (value) tempoCues?.onTempoSet();
+            if (value) onTempoSet?.();
             void saveItem({ tempo: value ?? "" });
           }}
           onClose={closeTempo}

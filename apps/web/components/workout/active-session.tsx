@@ -837,10 +837,10 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
                 muted: mutedCueIds.has(item.id),
                 onToggle: () => toggleCueMute(item.id),
                 onNextSetReps: reportCueReps,
-                onTempoSet: () => setNextSetHintId(item.id),
               }
             : null
         }
+        onTempoSet={() => setNextSetHintId(item.id)}
         onSetLogged={(restSeconds, remainingPlannedSets) =>
           handleSetLogged(item.id, restSeconds, remainingPlannedSets)
         }

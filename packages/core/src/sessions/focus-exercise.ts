@@ -25,7 +25,7 @@ export function resolveFocusedExerciseIndex(candidates: readonly FocusExerciseCa
 
 /**
  * The exercise a Start set tap is for outside focus mode, so its tempo cues
- * play (issue #846): `hintId` (the lift just given a tempo, or the one a
+ * play (issue #846, fix #886): `hintId` (the lift just given a tempo, or the one a
  * logged set points to next, e.g. a superset's next lift) while it still has
  * sets to go; else the first unfinished exercise from the one last logged
  * to, so lifts done out of order or left a set short don't hold the cues on
