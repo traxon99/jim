@@ -138,3 +138,54 @@ export async function markStravaFailed(
     .set({ status: "failed", error: error.slice(0, 300), updatedAt: new Date() })
     .where(eq(stravaActivities.sessionId, sessionId));
 }
+
+/**
+ * The workouts among `sessionIds` already on Strava, with their activity ids:
+ * the ones an edit re-sends (issue #882). Strava takes a new name and
+ * description but not a new start or length, so only those follow.
+ */
+export async function postedStravaActivities(
+  db: DbOrTx,
+  userId: string,
+  sessionIds: readonly string[],
+): Promise<{ sessionId: string; stravaActivityId: string }[]> {
+  if (sessionIds.length === 0) return [];
+  const rows = await db
+    .select({
+      sessionId: stravaActivities.sessionId,
+      stravaActivityId: stravaActivities.stravaActivityId,
+    })
+    .from(stravaActivities)
+    .where(
+      and(
+        eq(stravaActivities.userId, userId),
+        inArray(stravaActivities.sessionId, [...sessionIds]),
+        eq(stravaActivities.status, "posted"),
+      ),
+    );
+  return rows.flatMap((row) =>
+    row.stravaActivityId
+      ? [{ sessionId: row.sessionId, stravaActivityId: row.stravaActivityId }]
+      : [],
+  );
+}
+
+/** Edits to one workout inside this window share a single Strava update. */
+export const STRAVA_UPDATE_WINDOW_SECONDS = 120;
+
+/**
+ * When an edited workout's Strava update runs, and the QStash deduplication id
+ * that folds every edit in the same window into that one job (issue #882). The
+ * job runs after its window closes and reads the workout then, so the last
+ * edit always lands and a workout is updated at most once per window.
+ */
+export function stravaUpdateSlot(
+  sessionId: string,
+  now = Date.now(),
+): { notBefore: number; deduplicationId: string } {
+  const window = Math.floor(now / 1000 / STRAVA_UPDATE_WINDOW_SECONDS);
+  return {
+    notBefore: (window + 1) * STRAVA_UPDATE_WINDOW_SECONDS + 20,
+    deduplicationId: `strava-update-${sessionId}-${window}`,
+  };
+}

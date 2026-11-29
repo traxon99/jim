@@ -161,3 +161,24 @@ export async function createActivity(
   }
   return String(id);
 }
+
+/**
+ * Updates a posted activity after the workout was edited (issue #882).
+ * Strava's update takes the name, description and sport type, but not the
+ * start or elapsed time, so a moved workout keeps its original time there.
+ */
+export async function updateActivity(
+  accessToken: string,
+  activityId: string,
+  activity: Pick<StravaActivity, "name" | "description" | "sport_type">,
+): Promise<void> {
+  await call(`/api/v3/activities/${encodeURIComponent(activityId)}`, {
+    method: "PUT",
+    token: accessToken,
+    body: form({
+      name: activity.name,
+      description: activity.description,
+      sport_type: activity.sport_type,
+    }),
+  });
+}

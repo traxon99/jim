@@ -24,6 +24,7 @@ describe("dry_run defaults on destructive MCP tools (#539)", () => {
       "delete_routine",
       "delete_program",
       "delete_workout",
+      "edit_workout",
       "delete_gym",
       "cancel_scheduled_workout",
       "delete_body_measurement",

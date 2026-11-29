@@ -1,5 +1,10 @@
 import { serviceDb } from "@/lib/db/user-scoped";
-import { markStravaFailed, queueStravaPosts } from "@jim/db";
+import {
+  markStravaFailed,
+  postedStravaActivities,
+  queueStravaPosts,
+  stravaUpdateSlot,
+} from "@jim/db";
 import { Client } from "@upstash/qstash";
 import { type StravaPostPayload, stravaPostUrl, stravaPostingConfigured } from "./config";
 
@@ -50,5 +55,32 @@ export async function enqueueStravaPosts(
     }
   } catch (error) {
     console.error("[strava] queueing posts failed:", error);
+  }
+}
+
+/**
+ * After a push changes workouts already on Strava, publishes an update for
+ * each so the activity's name and description follow the edit (issue #882).
+ * Never throws, like `enqueueStravaPosts`.
+ */
+export async function enqueueStravaUpdates(
+  requestUrl: string,
+  userId: string,
+  sessionIds: readonly string[],
+): Promise<void> {
+  if (sessionIds.length === 0 || !stravaPostingConfigured()) return;
+  try {
+    const posted = await postedStravaActivities(serviceDb(), userId, sessionIds);
+    for (const row of posted) {
+      // One update per workout per window, however often it's saved.
+      await new Client().publishJSON({
+        url: stravaPostUrl(requestUrl),
+        body: { userId, sessionId: row.sessionId, update: true } satisfies StravaPostPayload,
+        retries: POST_RETRIES,
+        ...stravaUpdateSlot(row.sessionId),
+      });
+    }
+  } catch (error) {
+    console.error("[strava] queueing activity updates failed:", error);
   }
 }

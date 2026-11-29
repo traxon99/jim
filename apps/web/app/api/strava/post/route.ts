@@ -1,5 +1,5 @@
 import { serviceDb } from "@/lib/db/user-scoped";
-import { StravaApiError, createActivity } from "@/lib/strava/client";
+import { StravaApiError, createActivity, updateActivity } from "@/lib/strava/client";
 import { isStravaPostPayload, stravaConfig, stravaPostUrl } from "@/lib/strava/config";
 import {
   deleteStravaConnection,
@@ -8,7 +8,13 @@ import {
 } from "@/lib/strava/connection";
 import { loadStravaActivity } from "@/lib/strava/load-activity";
 import { shouldPostToStrava } from "@jim/core";
-import { claimStravaPost, markStravaFailed, markStravaPosted, stravaActivities } from "@jim/db";
+import {
+  claimStravaPost,
+  markStravaFailed,
+  markStravaPosted,
+  postedStravaActivities,
+  stravaActivities,
+} from "@jim/db";
 import { Receiver } from "@upstash/qstash";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -53,6 +59,7 @@ export async function POST(request: Request) {
 
   const { userId, sessionId } = body;
   const db = serviceDb();
+  if (body.update) return updatePosted(userId, sessionId, config);
   const claimed = await claimStravaPost(db, sessionId);
   if (!claimed || claimed.userId !== userId) return new NextResponse(null, { status: 204 });
   if (claimed.attempts > MAX_ATTEMPTS) {
@@ -109,6 +116,38 @@ export async function POST(request: Request) {
     }
     console.error("[strava] posting a workout failed:", error);
     await markStravaFailed(db, sessionId, "Couldn't post to Strava");
+    return new NextResponse(null, { status: 500 });
+  }
+}
+
+/**
+ * An edited workout already on Strava (issue #882): re-sends its name and
+ * description. The row stays `posted` whatever happens; a failure that a
+ * later try can fix answers 503 so QStash retries, anything else is dropped.
+ */
+async function updatePosted(
+  userId: string,
+  sessionId: string,
+  config: NonNullable<ReturnType<typeof stravaConfig>>,
+) {
+  const db = serviceDb();
+  const [posted] = await postedStravaActivities(db, userId, [sessionId]);
+  if (!posted) return new NextResponse(null, { status: 204 });
+  try {
+    const connection = await getStravaConnection(userId);
+    if (!connection) return new NextResponse(null, { status: 204 });
+    const loaded = await loadStravaActivity(userId, sessionId);
+    if (!loaded) return new NextResponse(null, { status: 204 });
+    const token = await validAccessToken(connection, config);
+    if (!token) return new NextResponse(null, { status: 204 });
+    await updateActivity(token, posted.stravaActivityId, loaded.activity);
+    return new NextResponse(null, { status: 204 });
+  } catch (error) {
+    if (error instanceof StravaApiError) {
+      if (error.unauthorized) await deleteStravaConnection(userId);
+      return new NextResponse(null, { status: error.retryable ? 503 : 204 });
+    }
+    console.error("[strava] updating an activity failed:", error);
     return new NextResponse(null, { status: 500 });
   }
 }

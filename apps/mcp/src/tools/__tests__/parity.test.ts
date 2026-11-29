@@ -388,6 +388,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("MCP parity with the app (#435)"
         "list_scheduled_workouts",
         "cancel_scheduled_workout",
         "delete_workout",
+        "edit_workout",
         "log_body_measurement",
         "delete_body_measurement",
         "get_settings",

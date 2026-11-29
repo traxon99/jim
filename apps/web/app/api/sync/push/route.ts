@@ -1,7 +1,7 @@
 import { unauthenticated } from "@/lib/api/route-helpers";
 import { UnauthenticatedError, withUserDb } from "@/lib/db/user-scoped";
 import { deletedPhotoIds, removePhotoObjects } from "@/lib/photos/server-storage";
-import { enqueueStravaPosts } from "@/lib/strava/enqueue";
+import { enqueueStravaPosts, enqueueStravaUpdates } from "@/lib/strava/enqueue";
 import { type ApplyResult, applyMutation } from "@/lib/sync/apply-mutation";
 import { type Mutation, SYNC_TABLES } from "@jim/core";
 import { syncMutations } from "@jim/db";
@@ -109,6 +109,9 @@ export async function POST(request: Request) {
         })
         .map((mutation) => (mutation.entity as { id: string }).id);
       await enqueueStravaPosts(request.url, pushedBy, finished);
+      // A finished workout pushed again was edited: one already on Strava
+      // gets its name and description re-sent (issue #882).
+      await enqueueStravaUpdates(request.url, pushedBy, finished);
     }
 
     // A deleted progress photo's bytes live in Storage, not Postgres (#835).

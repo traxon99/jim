@@ -15,3 +15,4 @@ export * from "./smart-workout";
 export * from "./set-limits";
 export * from "./workout-idle";
 export * from "./post-workout-insights";
+export * from "./edit-workout";
