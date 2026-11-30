@@ -33,10 +33,15 @@ export const SETTINGS_GROUPS: readonly (readonly SettingsScreen[])[] = [
     {
       key: "workout",
       title: "Workout",
-      hint: "Units, rest, idle workouts and body stats",
+      hint: "Units, rest and idle workouts",
       href: "/profile/settings/workout",
     },
-    { key: "gyms", title: "Gyms", hint: "Your gyms and their equipment", href: "/profile/gyms" },
+    {
+      key: "gyms",
+      title: "Gyms",
+      hint: "Your gyms and their equipment",
+      href: "/profile/settings/gyms",
+    },
     {
       key: "advanced",
       title: "Advanced",

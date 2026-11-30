@@ -4,7 +4,6 @@ import {
   Bandage,
   ChartLine,
   Check,
-  ChevronRight,
   Footprints,
   Hourglass,
   type IconComponent,
@@ -15,7 +14,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   Timer,
-  TrendingUp,
   UsersRound,
   Zap,
 } from "@/components/icons/solar";
@@ -24,7 +22,6 @@ import type { SettingsRow } from "@/lib/db/schema";
 import { db } from "@/lib/db/schema";
 import { DEFAULT_SETTINGS, patchSettings, showsSetTimer, showsTempo } from "@/lib/settings";
 import { useLiveQuery } from "dexie-react-hooks";
-import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { DprSettings } from "./dpr-settings";
 import { IconTile, SETTINGS_GROUP, SETTINGS_ROW } from "./settings-rows";
@@ -226,15 +223,6 @@ export function AdvancedSection() {
       <h2 className={`${GROUP_LABEL} mt-4`}>Progression</h2>
       <div className={SETTINGS_GROUP}>
         <DprSettings settings={settings} onSave={save} />
-        <Link href="/progression?from=settings" data-ripple className={SETTINGS_ROW}>
-          <IconTile icon={TrendingUp} className="bg-zinc-500" />
-          <span className="min-w-0 flex-1">Progression</span>
-          <ChevronRight
-            className="h-4 w-4 text-zinc-400 dark:text-zinc-600"
-            strokeWidth={1.75}
-            aria-hidden="true"
-          />
-        </Link>
       </div>
 
       {error && <p className="allow-pwa-select text-xs text-red-600 dark:text-red-500">{error}</p>}

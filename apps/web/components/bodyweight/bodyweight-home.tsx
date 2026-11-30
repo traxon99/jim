@@ -21,6 +21,7 @@ import {
   Upload,
 } from "@/components/icons/solar";
 import { FLOATING_BUTTON, PAGE_BODY, PageHeader } from "@/components/page-header";
+import { BodyStatsSection } from "@/components/profile/body-stats-section";
 import {
   type WeightImportPreview,
   bodyweightSeries,
@@ -504,6 +505,7 @@ export function BodyweightHome({ userId }: { userId: string }) {
           undoLabel={undoableDelete.label}
           onUndo={() => void handleUndoDelete()}
         />
+        <BodyStatsSection />
       </div>
     </main>
   );

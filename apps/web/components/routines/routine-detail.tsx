@@ -56,6 +56,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { RoutineExerciseRow as RoutineExerciseRowItem } from "./routine-exercise-row";
+import { RoutineForm } from "./routine-form";
 import { RoutineIconTile } from "./routine-icon";
 import { TempoRow } from "./tempo-row";
 
@@ -79,6 +80,7 @@ export function RoutineDetail({
   // the pencil switches it to the editor (targets, order, add, remove).
   // A just-created routine starts in the editor instead (issue #565).
   const [editing, setEditing] = useState(startEditing);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const closeSheet = useCallback(() => setSheetOpen(false), []);
@@ -317,7 +319,9 @@ export function RoutineDetail({
             <p className="mt-1 text-sm text-zinc-700 dark:text-zinc-300">{routine.notes}</p>
           )}
         </div>
-        {editing ? (
+        {/* While the details form is open its Save is the way out, so Done
+            can't drop unsaved name, icon or warm-up edits (#893). */}
+        {editing && detailsOpen ? null : editing ? (
           <button
             type="button"
             onClick={() => {
@@ -377,14 +381,25 @@ export function RoutineDetail({
         </div>
       )}
 
-      {editing && (
-        <Link
-          href={`/routines/${routine.id}/edit`}
-          className="self-start text-sm font-medium underline underline-offset-4"
-        >
-          Edit name, icon and warm-up
-        </Link>
-      )}
+      {/* Name, icon and warm-up edit here too, not on a second page (#893). */}
+      {editing &&
+        (detailsOpen ? (
+          <RoutineForm
+            userId={userId}
+            mode="edit"
+            routineId={routine.id}
+            onSaved={() => setDetailsOpen(false)}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setDetailsOpen(true)}
+            aria-expanded={false}
+            className="self-start text-sm font-medium underline underline-offset-4"
+          >
+            Edit name, icon and warm-up
+          </button>
+        ))}
 
       {!isWarmupKind && (linkedWarmup || warmupMinutes != null) && (
         <div className="flex items-center justify-between gap-2 rounded-lg border border-orange-200 bg-orange-50/50 px-3 py-2 dark:border-orange-900/60 dark:bg-orange-950/20">
