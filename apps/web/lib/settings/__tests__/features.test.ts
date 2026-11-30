@@ -197,6 +197,6 @@ describe("showsPartnerMode", () => {
     expect(showsPartnerMode({ advancedFeatures: true, showPartnerMode: false })).toBe(false);
     expect(showsPartnerMode({ advancedFeatures: false, showPartnerMode: true })).toBe(false);
     const { showPartnerMode: _, ...old } = DEFAULT_SETTINGS;
-    expect(showsPartnerMode(old)).toBe(false);
+    expect(showsPartnerMode(old as typeof DEFAULT_SETTINGS)).toBe(false);
   });
 });

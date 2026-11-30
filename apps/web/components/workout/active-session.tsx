@@ -7,6 +7,7 @@ import { PainCheckin } from "@/components/injuries/pain-checkin";
 import { ReportInjuryCard } from "@/components/injuries/report-injury-card";
 import { LoadingText } from "@/components/loading-text";
 import { RoutineIconById, RoutineIconTileById } from "@/components/routines/routine-icon-by-id";
+import { SHELL_SCROLLER_ATTRIBUTE } from "@/components/shell-scroller";
 import {
   preferencesAction,
   removeExerciseAction,
@@ -21,7 +22,6 @@ import { primeRestAlertAudio } from "@/lib/audio/rest-alert";
 import { mutate } from "@/lib/db/mutate";
 import {
   type ExerciseRow,
-  type PartnerSetRow,
   type RoutineExerciseRow,
   type SessionExerciseRow,
   type SetRow,
@@ -31,6 +31,8 @@ import { dprCallFor, dprVolumeSets } from "@/lib/dpr/calls";
 import { useDprContext } from "@/lib/dpr/use-dpr-calls";
 import { useInjuries, useTodayKey } from "@/lib/injuries/use-injuries";
 import {
+  type PartnerSetOnLift,
+  loadPartnerHistory,
   logPartnerSet,
   partnerLastTimes,
   partnerSetsBySection,
@@ -94,7 +96,7 @@ import {
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DoneExerciseRow } from "./done-exercise-row";
 import { FocusView, type FocusViewExercise } from "./focus-view";
 import { PaceTracker } from "./pace-tracker";
@@ -183,6 +185,20 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   // Partner mode (issue #891): whose sets the list shows, and the picker.
   const [lifter, setLifter] = useState<Lifter>("me");
   const [partnerPickerOpen, setPartnerPickerOpen] = useState(false);
+  // The lift whose set was just logged: after the switch flips, the other
+  // side opens on that same lift, not at the old side's scroll (#677).
+  const [turnLiftId, setTurnLiftId] = useState<string | null>(null);
+  const firstLifterRender = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the side changes, reading the lift at that moment.
+  useLayoutEffect(() => {
+    if (firstLifterRender.current) {
+      firstLifterRender.current = false;
+      return;
+    }
+    const lift = turnLiftId ? document.querySelector(`[data-turn-lift="${turnLiftId}"]`) : null;
+    if (lift) lift.scrollIntoView({ block: "center" });
+    else document.querySelector(`[${SHELL_SCROLLER_ATTRIBUTE}]`)?.scrollTo({ top: 0 });
+  }, [lifter]);
   const openInjuries = useMemo(
     () => (injuryData?.injuries ?? []).filter((injury) => isInjuryOpenOn(injury, today)),
     [injuryData, today],
@@ -296,7 +312,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   // last time on a lift and the picker's recent names. Only read with
   // partner mode on.
   const allPartnerSets = useLiveQuery(
-    () => (partnerOn ? db.partnerSets.toArray() : Promise.resolve<PartnerSetRow[]>([])),
+    () => (partnerOn ? loadPartnerHistory() : Promise.resolve<PartnerSetOnLift[]>([])),
     [partnerOn],
   );
   const partnerSetsBySessionExercise = useMemo(
@@ -496,7 +512,10 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   // focus mode moves on to the next exercise in the round by itself.
   function handleSetLogged(itemId: string, restSeconds: number, remainingPlannedSets: number) {
     // Partner mode (issue #891): your set done, it's the partner's turn.
-    if (partnerName) setLifter("partner");
+    if (partnerName) {
+      setTurnLiftId(itemId);
+      setLifter("partner");
+    }
     // The set's time (issue #634) went into the set just saved.
     setTimer.clear();
     const mainIds = new Set(mainItems.map((se) => se.id));
@@ -671,7 +690,10 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     if (!item) return;
     // Removing takes every logged set with it (issue #492), so ask first
     // once anything is logged; an untouched exercise goes in one tap.
-    const loggedCount = setCompletedAtBySessionExerciseId.get(itemId)?.length ?? 0;
+    // A partner's sets on it go too (issue #891).
+    const loggedCount =
+      (setCompletedAtBySessionExerciseId.get(itemId)?.length ?? 0) +
+      (partnerSetsBySessionExercise.get(itemId)?.length ?? 0);
     if (loggedCount > 0) {
       const exercise = exerciseById.get(item.exerciseId);
       const name = exercise ? exerciseDisplayName(exercise) : "this exercise";
@@ -776,8 +798,13 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     void suggestExercisesFromDb(userId, [...excludeExerciseIds]).then(setSuggestedExerciseIds);
   }
 
+  // A partner's sets count too (issue #891): replacing the lift would move
+  // them onto the new one.
   function hasLogged(itemId: string) {
-    return (setCompletedAtBySessionExerciseId.get(itemId)?.length ?? 0) > 0;
+    return (
+      (setCompletedAtBySessionExerciseId.get(itemId)?.length ?? 0) > 0 ||
+      (partnerSetsBySessionExercise.get(itemId)?.length ?? 0) > 0
+    );
   }
 
   function injuryFor(exercise: ExerciseRow | undefined): ExerciseInjury | null {
@@ -1039,6 +1066,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
             return (
               <PartnerExerciseCard
                 key={item.id}
+                turnId={item.id}
                 name={exercise ? exerciseDisplayName(exercise) : "Exercise"}
                 units={settings.units}
                 logged={logged}
@@ -1048,19 +1076,19 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
                   candidate?.loggedSetCount ?? 0,
                   1,
                 )}
-                onLog={(values) => {
-                  void logPartnerSet({
+                onLog={async (values) => {
+                  await logPartnerSet({
                     userId,
                     sessionId: id,
                     sessionExerciseId: item.id,
-                    exerciseId: item.exerciseId,
                     partnerName,
                     ...values,
                   });
-                  // Their set done, it's your turn.
+                  // Their set saved, it's your turn.
+                  setTurnLiftId(item.id);
                   setLifter("me");
                 }}
-                onUnlog={(row) => void unlogPartnerSet(row)}
+                onUnlog={(row) => unlogPartnerSet(row)}
               />
             );
           })}
@@ -1127,6 +1155,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
             return (
               <div
                 key={item.id}
+                data-turn-lift={item.id}
                 className={`flex flex-col gap-1 ${label ? "border-l-4 border-l-accent pl-2" : ""}`}
               >
                 {startsSuperset && (

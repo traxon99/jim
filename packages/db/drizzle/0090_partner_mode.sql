@@ -3,7 +3,6 @@ CREATE TABLE "partner_sets" (
 	"user_id" uuid NOT NULL,
 	"session_id" uuid NOT NULL,
 	"session_exercise_id" uuid NOT NULL,
-	"exercise_id" uuid NOT NULL,
 	"partner_name" text NOT NULL,
 	"set_index" integer NOT NULL,
 	"weight" numeric(7, 2),
@@ -22,7 +21,6 @@ ALTER TABLE "users" ADD COLUMN "show_partner_mode" boolean DEFAULT false NOT NUL
 ALTER TABLE "partner_sets" ADD CONSTRAINT "partner_sets_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "partner_sets" ADD CONSTRAINT "partner_sets_session_id_sessions_id_fk" FOREIGN KEY ("session_id") REFERENCES "public"."sessions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "partner_sets" ADD CONSTRAINT "partner_sets_session_exercise_id_session_exercises_id_fk" FOREIGN KEY ("session_exercise_id") REFERENCES "public"."session_exercises"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "partner_sets" ADD CONSTRAINT "partner_sets_exercise_id_exercises_id_fk" FOREIGN KEY ("exercise_id") REFERENCES "public"."exercises"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "partner_sets_server_seq" ON "partner_sets" USING btree ("server_seq");--> statement-breakpoint
 CREATE INDEX "partner_sets_user_seq" ON "partner_sets" USING btree ("user_id","server_seq");--> statement-breakpoint
 CREATE INDEX "partner_sets_session" ON "partner_sets" USING btree ("session_id");--> statement-breakpoint

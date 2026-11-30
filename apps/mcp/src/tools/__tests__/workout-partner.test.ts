@@ -38,17 +38,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a workout's partner (#891)", ()
       startedAt: "2026-11-21T17:00:00Z",
       exercises: bench,
     });
-    const [section] = await admin<{ id: string; exercise_id: string }[]>`
-      SELECT id, exercise_id FROM session_exercises WHERE session_id = ${logged.id}
+    const [section] = await admin<{ id: string }[]>`
+      SELECT id FROM session_exercises WHERE session_id = ${logged.id}
     `;
     if (!section) throw new Error("no session exercise");
     await admin`UPDATE sessions SET partner_name = 'Sarah' WHERE id = ${logged.id}`;
     await admin`
-      INSERT INTO partner_sets (user_id, session_id, session_exercise_id, exercise_id, partner_name, set_index, weight, reps, deleted_at)
+      INSERT INTO partner_sets (user_id, session_id, session_exercise_id, partner_name, set_index, weight, reps, deleted_at)
       VALUES
-        (${USER_A}, ${logged.id}, ${section.id}, ${section.exercise_id}, 'Sarah', 1, 100, 9, NULL),
-        (${USER_A}, ${logged.id}, ${section.id}, ${section.exercise_id}, 'Sarah', 0, 95, 10, NULL),
-        (${USER_A}, ${logged.id}, ${section.id}, ${section.exercise_id}, 'Sarah', 2, 100, 1, now())
+        (${USER_A}, ${logged.id}, ${section.id}, 'Sarah', 1, 100, 9, NULL),
+        (${USER_A}, ${logged.id}, ${section.id}, 'Sarah', 0, 95, 10, NULL),
+        (${USER_A}, ${logged.id}, ${section.id}, 'Sarah', 2, 100, 1, now())
     `;
     const workout = await getWorkout(context, logged.id);
     expect(workout.partner).toMatchObject({

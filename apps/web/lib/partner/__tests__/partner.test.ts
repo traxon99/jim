@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  type PartnerSetOnLift,
   cleanPartnerName,
+  loadPartnerHistory,
   logPartnerSet,
   partnerLastTimes,
   partnerSetsBySection,
@@ -46,7 +48,7 @@ function session(): SessionRow {
   };
 }
 
-function row(patch: Partial<PartnerSetRow>): PartnerSetRow {
+function row(patch: Partial<PartnerSetOnLift>): PartnerSetOnLift {
   const at = patch.completedAt ?? new Date("2026-11-20T18:00:00Z");
   return {
     id: crypto.randomUUID(),
@@ -100,7 +102,6 @@ describe("logPartnerSet and unlogPartnerSet", () => {
         userId: USER_ID,
         sessionId: "s1",
         sessionExerciseId: "se1",
-        exerciseId: "bench",
         partnerName: "Sarah",
         setIndex: 0,
         weight: 100,
@@ -124,7 +125,6 @@ describe("logPartnerSet and unlogPartnerSet", () => {
           userId: USER_ID,
           sessionId: "s1",
           sessionExerciseId: "se1",
-          exerciseId: "bench",
           partnerName: " ",
           setIndex: 0,
           weight: 100,
@@ -180,5 +180,44 @@ describe("recentPartnerNames", () => {
         row({ partnerName: "Sarah", completedAt: new Date("2026-11-03T00:00:00Z") }),
       ]),
     ).toEqual(["Sarah", "Mike"]);
+  });
+});
+
+describe("loadPartnerHistory", () => {
+  it("leaves out sets from deleted workouts and removed lifts, and follows the lift", async () => {
+    const now = new Date("2026-11-29T18:00:00Z");
+    const base = session();
+    await testDb.sessions.bulkPut([
+      { ...base, id: "kept" },
+      { ...base, id: "gone", deletedAt: now },
+    ]);
+    const section = {
+      sessionId: "kept",
+      exerciseId: "bench",
+      position: 0,
+      supersetGroup: null,
+      notes: null,
+      stickyNote: null,
+      restSeconds: null,
+      warmupSets: 0,
+      userId: USER_ID,
+      deviceId: "d",
+      updatedAt: now,
+      deletedAt: null,
+      serverSeq: 0,
+    };
+    await testDb.sessionExercises.bulkPut([
+      { ...section, id: "se-kept", exerciseId: "incline" },
+      { ...section, id: "se-removed", deletedAt: now },
+      { ...section, id: "se-gone", sessionId: "gone" },
+    ] as never);
+    await testDb.partnerSets.bulkPut([
+      row({ id: "a", sessionId: "kept", sessionExerciseId: "se-kept" }),
+      row({ id: "b", sessionId: "kept", sessionExerciseId: "se-removed" }),
+      row({ id: "c", sessionId: "gone", sessionExerciseId: "se-gone" }),
+      row({ id: "d", sessionId: "kept", sessionExerciseId: "se-kept", deletedAt: now }),
+    ]);
+    const rows = await loadPartnerHistory(testDb);
+    expect(rows.map((r) => [r.id, r.exerciseId])).toEqual([["a", "incline"]]);
   });
 });

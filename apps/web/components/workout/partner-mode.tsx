@@ -6,6 +6,7 @@ import { Check, Plus, Timer, UserMinus } from "@/components/icons/solar";
 import { type PartnerSetRow, type SessionRow, db } from "@/lib/db/schema";
 import { useFriends } from "@/lib/friends/use-friends";
 import { PARTNER_NAME_MAX, cleanPartnerName } from "@/lib/partner";
+import { useLogGuard } from "@/lib/workout/log-guard";
 import { formatSetValue } from "@/lib/workout/set-field-edit";
 import { exerciseDisplayName, normalizeDecimalInput } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -113,6 +114,7 @@ function valueText(value: string | number | null | undefined): string {
  * rows still to do with weight and reps to fill in, and Add Set.
  */
 export function PartnerExerciseCard({
+  turnId,
   name,
   units,
   logged,
@@ -121,6 +123,8 @@ export function PartnerExerciseCard({
   onLog,
   onUnlog,
 }: {
+  /** Marks the card so the switch can bring this lift into view. */
+  turnId: string;
   name: string;
   units: string;
   logged: readonly PartnerSetRow[];
@@ -128,12 +132,21 @@ export function PartnerExerciseCard({
   lastTime: readonly PartnerSetRow[];
   /** How many rows to show before Add Set: your plan for this lift. */
   plannedCount: number;
-  onLog: (values: { setIndex: number; weight: number | null; reps: number | null }) => void;
-  onUnlog: (row: PartnerSetRow) => void;
+  /** Saves the set; the switch flips back to you once it has. */
+  onLog: (values: {
+    setIndex: number;
+    weight: number | null;
+    reps: number | null;
+  }) => Promise<void>;
+  onUnlog: (row: PartnerSetRow) => Promise<void>;
 }) {
   const sizes = sessionSetTableSizes(false);
   const [added, setAdded] = useState(0);
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
+  const [error, setError] = useState<string | null>(null);
+  // A double tap on Log must not save twice (#491), nor land on your own
+  // list once the switch flips back.
+  const guard = useLogGuard(logged);
   const pendingCount = Math.max(plannedCount - logged.length, 0) + added;
   const lastLine = lastTimeLine(
     lastTime.map((row) => ({
@@ -159,29 +172,54 @@ export function PartnerExerciseCard({
   function update(row: number, patch: Partial<Draft>) {
     setDrafts((current) => ({ ...current, [row]: { ...draftFor(row), ...patch } }));
   }
-  function log(row: number) {
+  async function log(row: number) {
     const draft = draftFor(row);
-    onLog({
-      setIndex: logged.length,
-      weight: parseSetDraftNumber(draft.weight),
-      reps: parseSetDraftNumber(draft.reps),
-    });
-    // The rows below move up one: shift their typed values with them.
-    setDrafts((current) => {
-      const next: Record<number, Draft> = {};
-      for (const [key, value] of Object.entries(current)) {
-        const index = Number(key);
-        if (index > row) next[index - 1] = value;
-        else if (index < row) next[index] = value;
-      }
-      return next;
-    });
-    if (row >= Math.max(plannedCount - logged.length, 0)) setAdded((n) => Math.max(n - 1, 0));
+    setError(null);
+    try {
+      await guard.run(async () => {
+        await onLog({
+          setIndex: logged.length,
+          weight: parseSetDraftNumber(draft.weight),
+          reps: parseSetDraftNumber(draft.reps),
+        });
+        // The rows below move up one: shift their typed values with them.
+        setDrafts((current) => {
+          const next: Record<number, Draft> = {};
+          for (const [key, value] of Object.entries(current)) {
+            const index = Number(key);
+            if (index > row) next[index - 1] = value;
+            else if (index < row) next[index] = value;
+          }
+          return next;
+        });
+        if (row >= Math.max(plannedCount - logged.length, 0)) setAdded((n) => Math.max(n - 1, 0));
+      });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Couldn't save. Try again.");
+    }
+  }
+  // Undo puts the set back as the next row with the values it was logged
+  // with (#645), so a stray tap loses nothing.
+  async function unlog(set: PartnerSetRow) {
+    setError(null);
+    try {
+      await onUnlog(set);
+      setDrafts((current) => {
+        const next: Record<number, Draft> = {
+          0: { weight: valueText(set.weight), reps: set.reps == null ? "" : String(set.reps) },
+        };
+        for (const [key, value] of Object.entries(current)) next[Number(key) + 1] = value;
+        return next;
+      });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Couldn't undo. Try again.");
+    }
   }
 
   return (
     <section
       aria-label={name}
+      data-turn-lift={turnId}
       className="surface relative flex flex-col gap-3 rounded-3xl border border-transparent p-4"
     >
       <h2 className={`${sizes.title} min-w-0`}>{name}</h2>
@@ -214,7 +252,7 @@ export function PartnerExerciseCard({
                     type="button"
                     aria-label={`Set ${i + 1} logged. Undo`}
                     onClick={() => {
-                      if (canUnlogSet(row.completedAt, new Date())) onUnlog(row);
+                      if (canUnlogSet(row.completedAt, new Date())) void unlog(row);
                     }}
                     className="press flex min-h-11 min-w-11 items-center justify-center"
                   >
@@ -261,7 +299,7 @@ export function PartnerExerciseCard({
                     <button
                       type="button"
                       aria-label={`Log set ${label}`}
-                      onClick={() => log(row)}
+                      onClick={() => void log(row)}
                       className={row === 0 ? sizes.logButton : sizes.laterLogButton}
                     >
                       <Check className={sizes.rowIcon} strokeWidth={2.25} aria-hidden="true" />
@@ -281,6 +319,11 @@ export function PartnerExerciseCard({
         <Plus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
         Add Set
       </button>
+      {error && (
+        <p role="alert" className="text-sm text-red-600 dark:text-red-500">
+          {error}
+        </p>
+      )}
     </section>
   );
 }
@@ -438,8 +481,8 @@ export function PartnerSetsSummary({
 }: {
   partnerName: string;
   rows: readonly PartnerSetRow[];
-  /** An exercise's display name by exercise id. */
-  nameFor: (exerciseId: string) => string;
+  /** A lift's display name, by session exercise id. */
+  nameFor: (sessionExerciseId: string) => string;
 }) {
   const live = rows.filter((row) => !row.deletedAt);
   if (live.length === 0) return null;
@@ -468,7 +511,7 @@ export function PartnerSetsSummary({
               key={sectionId}
               className="flex flex-col gap-0.5 border-b border-zinc-200 py-3 last:border-b-0 dark:border-zinc-800"
             >
-              <span className="text-base font-semibold">{nameFor(first.exerciseId)}</span>
+              <span className="text-base font-semibold">{nameFor(sectionId)}</span>
               <span className="text-sm tabular-nums text-zinc-500 dark:text-zinc-500">
                 {lastTimeLine(
                   sets.map((row) => ({
@@ -491,8 +534,18 @@ export function SessionPartnerSets({ session }: { session: SessionRow }) {
     () => db.partnerSets.where("sessionId").equals(session.id).toArray(),
     [session.id],
   );
+  const sections = useLiveQuery(
+    () => db.sessionExercises.where("sessionId").equals(session.id).toArray(),
+    [session.id],
+  );
   const exercises = useLiveQuery(() => db.exercises.toArray(), []);
-  const live = (rows ?? []).filter((row) => !row.deletedAt);
+  // A removed lift takes its partner sets with it, like your own.
+  const exerciseBySection = new Map(
+    (sections ?? []).filter((se) => !se.deletedAt).map((se) => [se.id, se.exerciseId]),
+  );
+  const live = (rows ?? []).filter(
+    (row) => !row.deletedAt && exerciseBySection.has(row.sessionExerciseId),
+  );
   const first = live[0];
   if (!first) return null;
   const byId = new Map((exercises ?? []).map((exercise) => [exercise.id, exercise]));
@@ -500,8 +553,8 @@ export function SessionPartnerSets({ session }: { session: SessionRow }) {
     <PartnerSetsSummary
       partnerName={session.partnerName ?? first.partnerName}
       rows={live}
-      nameFor={(exerciseId) => {
-        const exercise = byId.get(exerciseId);
+      nameFor={(sectionId) => {
+        const exercise = byId.get(exerciseBySection.get(sectionId) ?? "");
         return exercise ? exerciseDisplayName(exercise) : "Exercise";
       }}
     />

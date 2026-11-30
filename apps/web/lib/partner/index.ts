@@ -46,7 +46,6 @@ export interface LogPartnerSetInput {
   userId: string;
   sessionId: string;
   sessionExerciseId: string;
-  exerciseId: string;
   partnerName: string;
   setIndex: number;
   weight: number | null;
@@ -65,7 +64,6 @@ export async function logPartnerSet(
     userId: input.userId,
     sessionId: input.sessionId,
     sessionExerciseId: input.sessionExerciseId,
-    exerciseId: input.exerciseId,
     partnerName,
     setIndex: input.setIndex,
     weight: input.weight == null ? null : String(input.weight),
@@ -112,16 +110,48 @@ export function partnerSetsBySection(rows: readonly PartnerSetRow[]): Map<string
   return map;
 }
 
+/** A live partner set with the lift its session exercise is for. */
+export type PartnerSetOnLift = PartnerSetRow & { exerciseId: string };
+
+/**
+ * Every partner set still in the history: not undone, and in a workout and
+ * on a lift that weren't deleted or cancelled. Each carries its session
+ * exercise's lift, so a merge or a replaced lift is followed.
+ */
+export async function loadPartnerHistory(database: JimDatabase = db): Promise<PartnerSetOnLift[]> {
+  const rows = (await database.partnerSets.toArray()).filter((row) => !row.deletedAt);
+  if (rows.length === 0) return [];
+  const sectionIds = [...new Set(rows.map((row) => row.sessionExerciseId))];
+  const sessionIds = [...new Set(rows.map((row) => row.sessionId))];
+  const [sections, sessions] = await Promise.all([
+    database.sessionExercises.bulkGet(sectionIds),
+    database.sessions.bulkGet(sessionIds),
+  ]);
+  const exerciseBySection = new Map<string, string>();
+  for (const section of sections) {
+    if (section && !section.deletedAt) exerciseBySection.set(section.id, section.exerciseId);
+  }
+  const liveSessions = new Set(
+    sessions.filter((session) => session && !session.deletedAt).map((session) => session?.id),
+  );
+  const result: PartnerSetOnLift[] = [];
+  for (const row of rows) {
+    const exerciseId = exerciseBySection.get(row.sessionExerciseId);
+    if (exerciseId && liveSessions.has(row.sessionId)) result.push({ ...row, exerciseId });
+  }
+  return result;
+}
+
 /**
  * The partner's last time on each lift before this workout: the sets from
  * the most recent other workout where they logged it, in set order. Keyed by
  * exercise id.
  */
 export function partnerLastTimes(
-  rows: readonly PartnerSetRow[],
+  rows: readonly PartnerSetOnLift[],
   partnerName: string,
   excludeSessionId: string,
-): Map<string, PartnerSetRow[]> {
+): Map<string, PartnerSetOnLift[]> {
   const latestByExercise = new Map<string, { sessionId: string; at: number }>();
   const live = rows.filter(
     (row) =>
@@ -136,7 +166,7 @@ export function partnerLastTimes(
       latestByExercise.set(row.exerciseId, { sessionId: row.sessionId, at });
     }
   }
-  const result = new Map<string, PartnerSetRow[]>();
+  const result = new Map<string, PartnerSetOnLift[]>();
   for (const row of live) {
     if (latestByExercise.get(row.exerciseId)?.sessionId !== row.sessionId) continue;
     const list = result.get(row.exerciseId) ?? [];

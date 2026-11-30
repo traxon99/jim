@@ -1,5 +1,5 @@
 {
-  "id": "b9dc154b-baf2-4601-8838-d6e261f14b04",
+  "id": "0551c2d6-6967-4680-8f95-926bd9de86fd",
   "prevId": "e6eabfd8-b2fe-4443-8140-9fef83980e3c",
   "version": "7",
   "dialect": "postgresql",
@@ -2559,12 +2559,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "exercise_id": {
-          "name": "exercise_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
         "partner_name": {
           "name": "partner_name",
           "type": "text",
@@ -2708,15 +2702,6 @@
           "tableFrom": "partner_sets",
           "tableTo": "session_exercises",
           "columnsFrom": ["session_exercise_id"],
-          "columnsTo": ["id"],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "partner_sets_exercise_id_exercises_id_fk": {
-          "name": "partner_sets_exercise_id_exercises_id_fk",
-          "tableFrom": "partner_sets",
-          "tableTo": "exercises",
-          "columnsFrom": ["exercise_id"],
           "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"

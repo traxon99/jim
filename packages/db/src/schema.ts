@@ -1039,8 +1039,9 @@ export const painCheckins = pgTable(
 // during one of this user's workouts (partner mode, issue #891). Kept apart
 // from `sets` so a partner's lifting never reaches this user's history, PRs,
 // PRP, volume or streaks. Last-write-wins like sessions; an undo tombstones
-// the row. `partnerName` is matched case-insensitively to find a partner's
-// last time on a lift.
+// the row. The lift is the session exercise's, so a merge or an edit that
+// changes it carries the partner's sets along. `partnerName` is matched
+// case-insensitively to find a partner's last time on a lift.
 export const partnerSets = pgTable(
   "partner_sets",
   {
@@ -1054,9 +1055,6 @@ export const partnerSets = pgTable(
     sessionExerciseId: uuid("session_exercise_id")
       .notNull()
       .references(() => sessionExercises.id, { onDelete: "cascade" }),
-    exerciseId: uuid("exercise_id")
-      .notNull()
-      .references(() => exercises.id, { onDelete: "cascade" }),
     partnerName: text("partner_name").notNull(),
     setIndex: integer("set_index").notNull(),
     weight: numeric("weight", { precision: 7, scale: 2 }),
