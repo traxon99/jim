@@ -195,9 +195,21 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
       firstLifterRender.current = false;
       return;
     }
-    const lift = turnLiftId ? document.querySelector(`[data-turn-lift="${turnLiftId}"]`) : null;
-    if (lift) lift.scrollIntoView({ block: "center" });
-    else document.querySelector(`[${SHELL_SCROLLER_ATTRIBUTE}]`)?.scrollTo({ top: 0 });
+    // Scrolls only the shell scroller, by hand: scrollIntoView can also move
+    // the page itself, which the keyboard guard forbids here (#858).
+    const scroller = document.querySelector<HTMLElement>(`[${SHELL_SCROLLER_ATTRIBUTE}]`);
+    if (!scroller) return;
+    const lift = turnLiftId
+      ? scroller.querySelector<HTMLElement>(`[data-turn-lift="${turnLiftId}"]`)
+      : null;
+    if (!lift) {
+      scroller.scrollTo({ top: 0 });
+      return;
+    }
+    const box = scroller.getBoundingClientRect();
+    const target = lift.getBoundingClientRect();
+    const centered = target.top - box.top + scroller.scrollTop - (box.height - target.height) / 2;
+    scroller.scrollTo({ top: Math.max(0, centered) });
   }, [lifter]);
   const openInjuries = useMemo(
     () => (injuryData?.injuries ?? []).filter((injury) => isInjuryOpenOn(injury, today)),
