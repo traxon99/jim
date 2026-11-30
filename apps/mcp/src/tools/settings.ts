@@ -31,6 +31,7 @@ function toSettings(row: UserRow) {
     tempoCues: row.tempoCues,
     tempoCueStyle: row.tempoCueStyle,
     tempoCountReps: row.tempoCountReps,
+    showPartnerMode: row.showPartnerMode,
     showInjuryRules: row.showInjuryRules,
     injuriesAffectPrp: row.injuriesAffectPrp,
     showInjuryHints: row.showInjuryHints,

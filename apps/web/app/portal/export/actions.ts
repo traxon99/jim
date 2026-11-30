@@ -14,6 +14,7 @@ import {
   gyms,
   injuries,
   painCheckins,
+  partnerSets,
   personalRecords,
   programRoutines,
   programs,
@@ -55,6 +56,7 @@ export async function loadExportTables(): Promise<ExportTables> {
     const sickDayRows = await tx.select().from(sickDays);
     const preferenceRows = await tx.select().from(exercisePreferences);
     const photoRows = await tx.select().from(progressPhotos);
+    const partnerSetRows = await tx.select().from(partnerSets);
     // Gym card codes are stored sealed (issue #878); the owner's export opens them.
     const gymCardRows = openPulledGymCards(await tx.select().from(gymCards));
     // The exercises the history names, plus every custom one the user owns.
@@ -93,6 +95,7 @@ export async function loadExportTables(): Promise<ExportTables> {
       exercisePreferences: preferenceRows,
       progressPhotos: photoRows,
       gymCards: gymCardRows,
+      partnerSets: partnerSetRows,
     };
   });
 }

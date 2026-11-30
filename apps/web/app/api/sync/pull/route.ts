@@ -15,6 +15,7 @@ import {
   gyms,
   injuries,
   painCheckins,
+  partnerSets,
   personalRecords,
   programRoutines,
   programs,
@@ -56,6 +57,7 @@ const PULL_TABLES: Record<SyncTable | "scheduledWorkouts", PgTable & { serverSeq
   exercisePreferences: exercisePreferences,
   progressPhotos: progressPhotos,
   gymCards: gymCards,
+  partnerSets: partnerSets,
   scheduledWorkouts: scheduledWorkouts,
 };
 

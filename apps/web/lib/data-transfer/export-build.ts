@@ -8,6 +8,7 @@ import type {
   GymRow,
   InjuryRow,
   PainCheckinRow,
+  PartnerSetRow,
   PersonalRecordRow,
   ProgramRoutineRow,
   ProgramRow,
@@ -68,6 +69,8 @@ export interface ExportTables extends HistoryTables {
   progressPhotos?: readonly ProgressPhotoRow[];
   /** Gym cards with their codes (issue #878); a door credential, but the user's own. */
   gymCards?: readonly GymCardRow[];
+  /** A training partner's sets (issue #891), logged beside the user's own. */
+  partnerSets?: readonly PartnerSetRow[];
   settings: SettingsRow | undefined;
 }
 
@@ -216,12 +219,14 @@ export function jsonExportFromTables(tables: ExportTables, now: Date = new Date(
     exercisePreferences = [],
     progressPhotos = [],
     gymCards = [],
+    partnerSets = [],
     settings,
   } = tables;
   const exerciseName = new Map(history.exercises.map((exercise) => [exercise.id, exercise.name]));
   const liveRoutineIds = new Set(routines.filter((r) => !r.deletedAt).map((r) => r.id));
   const liveProgramIds = new Set(programs.filter((p) => !p.deletedAt).map((p) => p.id));
   const liveBlockIds = new Set(dprBlocks.filter((b) => !b.deletedAt).map((b) => b.id));
+  const liveSessionIds = new Set(history.sessions.map((session) => session.id));
   const { id: _settingsId, ...userSettings } = settings ?? DEFAULT_SETTINGS;
 
   const data = {
@@ -257,6 +262,8 @@ export function jsonExportFromTables(tables: ExportTables, now: Date = new Date(
     exercisePreferences: live(exercisePreferences),
     progressPhotos: live(progressPhotos),
     gymCards: live(gymCards),
+    // Only those from workouts still in the history (issue #891).
+    partnerSets: live(partnerSets.filter((row) => liveSessionIds.has(row.sessionId))),
   };
   return JSON.stringify(data, null, 2);
 }

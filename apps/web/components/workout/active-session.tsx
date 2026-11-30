@@ -1,12 +1,13 @@
 "use client";
 
 import { ExercisePicker } from "@/components/exercise-picker";
-import { Bandage, Focus } from "@/components/icons/solar";
+import { Bandage, Focus, UsersRound } from "@/components/icons/solar";
 import type { ExerciseInjury } from "@/components/injuries/injury-hint";
 import { PainCheckin } from "@/components/injuries/pain-checkin";
 import { ReportInjuryCard } from "@/components/injuries/report-injury-card";
 import { LoadingText } from "@/components/loading-text";
 import { RoutineIconById, RoutineIconTileById } from "@/components/routines/routine-icon-by-id";
+import { SHELL_SCROLLER_ATTRIBUTE } from "@/components/shell-scroller";
 import {
   preferencesAction,
   removeExerciseAction,
@@ -29,6 +30,16 @@ import {
 import { dprCallFor, dprVolumeSets } from "@/lib/dpr/calls";
 import { useDprContext } from "@/lib/dpr/use-dpr-calls";
 import { useInjuries, useTodayKey } from "@/lib/injuries/use-injuries";
+import {
+  type PartnerSetOnLift,
+  loadPartnerHistory,
+  logPartnerSet,
+  partnerLastTimes,
+  partnerSetsBySection,
+  recentPartnerNames,
+  setSessionPartner,
+  unlogPartnerSet,
+} from "@/lib/partner";
 import { ruleCallFor, ruleOf } from "@/lib/progression/calls";
 import { useRuleSnapshot } from "@/lib/progression/use-rule-snapshot";
 import { cancelSession, finalizeSession } from "@/lib/sessions/finalize-session";
@@ -39,6 +50,7 @@ import {
   DEFAULT_SETTINGS,
   showsInjuryHints,
   showsPaceTracker,
+  showsPartnerMode,
   showsSetTimer,
   showsTempoCues,
 } from "@/lib/settings";
@@ -84,10 +96,11 @@ import {
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DoneExerciseRow } from "./done-exercise-row";
 import { FocusView, type FocusViewExercise } from "./focus-view";
 import { PaceTracker } from "./pace-tracker";
+import { type Lifter, LifterSwitch, PartnerExerciseCard, PartnerPickerCard } from "./partner-mode";
 import { ReorderExercisesSheet } from "./reorder-exercises-sheet";
 import { RestTimerBar } from "./rest-timer-bar";
 import { SessionExerciseSection } from "./session-exercise-section";
@@ -169,6 +182,35 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   const injuryData = useInjuries();
   const today = useTodayKey();
   const [reportingInjury, setReportingInjury] = useState(false);
+  // Partner mode (issue #891): whose sets the list shows, and the picker.
+  const [lifter, setLifter] = useState<Lifter>("me");
+  const [partnerPickerOpen, setPartnerPickerOpen] = useState(false);
+  // The lift whose set was just logged: after the switch flips, the other
+  // side opens on that same lift, not at the old side's scroll (#677).
+  const [turnLiftId, setTurnLiftId] = useState<string | null>(null);
+  const firstLifterRender = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the side changes, reading the lift at that moment.
+  useLayoutEffect(() => {
+    if (firstLifterRender.current) {
+      firstLifterRender.current = false;
+      return;
+    }
+    // Scrolls only the shell scroller, by hand: scrollIntoView can also move
+    // the page itself, which the keyboard guard forbids here (#858).
+    const scroller = document.querySelector<HTMLElement>(`[${SHELL_SCROLLER_ATTRIBUTE}]`);
+    if (!scroller) return;
+    const lift = turnLiftId
+      ? scroller.querySelector<HTMLElement>(`[data-turn-lift="${turnLiftId}"]`)
+      : null;
+    if (!lift) {
+      scroller.scrollTo({ top: 0 });
+      return;
+    }
+    const box = scroller.getBoundingClientRect();
+    const target = lift.getBoundingClientRect();
+    const centered = target.top - box.top + scroller.scrollTop - (box.height - target.height) / 2;
+    scroller.scrollTo({ top: Math.max(0, centered) });
+  }, [lifter]);
   const openInjuries = useMemo(
     () => (injuryData?.injuries ?? []).filter((injury) => isInjuryOpenOn(injury, today)),
     [injuryData, today],
@@ -276,6 +318,25 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     [idsKey],
   );
 
+  const partnerOn = showsPartnerMode(settings);
+  const partnerName = partnerOn ? (session?.partnerName ?? null) : null;
+  // Every partner set on this phone: this workout's, plus each partner's
+  // last time on a lift and the picker's recent names. Only read with
+  // partner mode on.
+  const allPartnerSets = useLiveQuery(
+    () => (partnerOn ? loadPartnerHistory() : Promise.resolve<PartnerSetOnLift[]>([])),
+    [partnerOn],
+  );
+  const partnerSetsBySessionExercise = useMemo(
+    () => partnerSetsBySection((allPartnerSets ?? []).filter((row) => row.sessionId === id)),
+    [allPartnerSets, id],
+  );
+  const partnerLastByExercise = useMemo(
+    () => (partnerName ? partnerLastTimes(allPartnerSets ?? [], partnerName, id) : new Map()),
+    [allPartnerSets, partnerName, id],
+  );
+  const viewingPartner = partnerName !== null && lifter === "partner";
+
   const setCompletedAtBySessionExerciseId = useMemo(() => {
     const map = new Map<string, Date[]>();
     for (const set of resolveCurrentRows(rawSets ?? []).filter((s) => !s.deletedAt)) {
@@ -381,6 +442,37 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     return hasLoggedSets && isWorkoutComplete(main.length > 0 ? main : focusCandidates);
   }, [mainItems, focusCandidates, hasLoggedSets]);
 
+  // Partner mode's switch counts (issue #891): working sets logged against
+  // the plan, yours and theirs. The partner side lists the main strength
+  // lifts; cardio and warm-ups stay yours.
+  const partnerItems = useMemo(
+    () =>
+      mainItems.filter((se) => {
+        const exercise = exerciseById.get(se.exerciseId);
+        return !exercise || (!isCardioExercise(exercise) && !isWarmupExercise(exercise));
+      }),
+    [mainItems, exerciseById],
+  );
+  const myWorkingSetCount = useMemo(
+    () =>
+      partnerItems.reduce((n, se) => n + (workingSetCountBySessionExerciseId.get(se.id) ?? 0), 0),
+    [partnerItems, workingSetCountBySessionExerciseId],
+  );
+  const partnerSetCount = useMemo(
+    () =>
+      partnerItems.reduce((n, se) => n + (partnerSetsBySessionExercise.get(se.id)?.length ?? 0), 0),
+    [partnerItems, partnerSetsBySessionExercise],
+  );
+  const plannedWorkingSetCount = useMemo(() => {
+    let total = 0;
+    for (const se of partnerItems) {
+      const target = focusCandidates.find((c) => c.id === se.id)?.targetSetCount;
+      if (target == null) return null;
+      total += target;
+    }
+    return total > 0 ? total : null;
+  }, [partnerItems, focusCandidates]);
+
   const warmupComplete = useMemo(() => {
     const warmupIds = new Set(warmupItems.map((se) => se.id));
     return isWarmupComplete(focusCandidates.filter((candidate) => warmupIds.has(candidate.id)));
@@ -431,6 +523,11 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   // superset (issue #228) the rest comes after each round, not each set, and
   // focus mode moves on to the next exercise in the round by itself.
   function handleSetLogged(itemId: string, restSeconds: number, remainingPlannedSets: number) {
+    // Partner mode (issue #891): your set done, it's the partner's turn.
+    if (partnerName) {
+      setTurnLiftId(itemId);
+      setLifter("partner");
+    }
     // The set's time (issue #634) went into the set just saved.
     setTimer.clear();
     const mainIds = new Set(mainItems.map((se) => se.id));
@@ -605,7 +702,10 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     if (!item) return;
     // Removing takes every logged set with it (issue #492), so ask first
     // once anything is logged; an untouched exercise goes in one tap.
-    const loggedCount = setCompletedAtBySessionExerciseId.get(itemId)?.length ?? 0;
+    // A partner's sets on it go too (issue #891).
+    const loggedCount =
+      (setCompletedAtBySessionExerciseId.get(itemId)?.length ?? 0) +
+      (partnerSetsBySessionExercise.get(itemId)?.length ?? 0);
     if (loggedCount > 0) {
       const exercise = exerciseById.get(item.exerciseId);
       const name = exercise ? exerciseDisplayName(exercise) : "this exercise";
@@ -710,8 +810,13 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     void suggestExercisesFromDb(userId, [...excludeExerciseIds]).then(setSuggestedExerciseIds);
   }
 
+  // A partner's sets count too (issue #891): replacing the lift would move
+  // them onto the new one.
   function hasLogged(itemId: string) {
-    return (setCompletedAtBySessionExerciseId.get(itemId)?.length ?? 0) > 0;
+    return (
+      (setCompletedAtBySessionExerciseId.get(itemId)?.length ?? 0) > 0 ||
+      (partnerSetsBySessionExercise.get(itemId)?.length ?? 0) > 0
+    );
   }
 
   function injuryFor(exercise: ExerciseRow | undefined): ExerciseInjury | null {
@@ -895,6 +1000,16 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
           >
             <Bandage className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
           </button>
+          {partnerOn && !partnerName && (
+            <button
+              type="button"
+              onClick={() => setPartnerPickerOpen(true)}
+              aria-label="Add a partner"
+              className="press flex h-11 w-11 items-center justify-center rounded-full bg-zinc-200/70 dark:bg-zinc-800"
+            >
+              <UsersRound className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          )}
           {sessionExercises.length > 0 && (
             <button
               type="button"
@@ -941,7 +1056,56 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
         />
       )}
 
-      {focusMode && focusedItem ? (
+      {partnerName && (
+        <LifterSwitch
+          partnerName={partnerName}
+          value={lifter}
+          onChange={setLifter}
+          myCount={myWorkingSetCount}
+          partnerCount={partnerSetCount}
+          plannedCount={plannedWorkingSetCount}
+          restRemaining={restTimer.active ? restTimer.remaining : null}
+          onEditPartner={() => setPartnerPickerOpen(true)}
+        />
+      )}
+
+      {viewingPartner && partnerName ? (
+        <div className="flex flex-col gap-3">
+          {partnerItems.map((item) => {
+            const exercise = exerciseById.get(item.exerciseId);
+            const candidate = focusCandidates.find((c) => c.id === item.id);
+            const logged = partnerSetsBySessionExercise.get(item.id) ?? [];
+            return (
+              <PartnerExerciseCard
+                key={item.id}
+                turnId={item.id}
+                name={exercise ? exerciseDisplayName(exercise) : "Exercise"}
+                units={settings.units}
+                logged={logged}
+                lastTime={partnerLastByExercise.get(item.exerciseId) ?? []}
+                plannedCount={Math.max(
+                  candidate?.targetSetCount ?? 0,
+                  candidate?.loggedSetCount ?? 0,
+                  1,
+                )}
+                onLog={async (values) => {
+                  await logPartnerSet({
+                    userId,
+                    sessionId: id,
+                    sessionExerciseId: item.id,
+                    partnerName,
+                    ...values,
+                  });
+                  // Their set saved, it's your turn.
+                  setTurnLiftId(item.id);
+                  setLifter("me");
+                }}
+                onUnlog={(row) => unlogPartnerSet(row)}
+              />
+            );
+          })}
+        </div>
+      ) : focusMode && focusedItem ? (
         <FocusView
           title={session.name ?? "Workout"}
           titleIcon={<RoutineIconById routineId={session.routineId} />}
@@ -1003,6 +1167,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
             return (
               <div
                 key={item.id}
+                data-turn-lift={item.id}
                 className={`flex flex-col gap-1 ${label ? "border-l-4 border-l-accent pl-2" : ""}`}
               >
                 {startsSuperset && (
@@ -1144,7 +1309,22 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
         <ReportInjuryCard userId={userId} onClose={() => setReportingInjury(false)} />
       )}
 
-      {!(focusMode && focusedItem) && timerBar(true)}
+      {partnerPickerOpen && session && (
+        <PartnerPickerCard
+          current={partnerName}
+          recentNames={recentPartnerNames(allPartnerSets ?? [])}
+          onPick={(name) => {
+            void setSessionPartner(session, name);
+          }}
+          onRemove={() => {
+            void setSessionPartner(session, null);
+            setLifter("me");
+          }}
+          onClose={() => setPartnerPickerOpen(false)}
+        />
+      )}
+
+      {(viewingPartner || !(focusMode && focusedItem)) && timerBar(true)}
     </main>
   );
 }

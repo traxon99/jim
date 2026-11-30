@@ -119,6 +119,17 @@ export function showsTempoCues(
 }
 
 /**
+ * Whether partner mode (issue #891) is offered during a workout: add a
+ * training partner and log their sets beside yours. Off by default, so a
+ * settings row cached before it existed counts as off.
+ */
+export function showsPartnerMode(
+  settings: Pick<SettingsRow, "advancedFeatures" | "showPartnerMode">,
+): boolean {
+  return settings.advancedFeatures !== false && settings.showPartnerMode === true;
+}
+
+/**
  * Whether to open the setup walkthrough on launch (issue #464): only for a
  * settings row the server sent with `onboardedAt` null, i.e. a new account.
  * No cached row yet (first fetch still in flight), or one cached before the

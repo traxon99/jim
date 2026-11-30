@@ -319,6 +319,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("MCP parity with the app (#435)"
       tempoCueStyle: "voice",
       // The spoken rep count (issue #867) starts off.
       tempoCountReps: false,
+      // Partner mode (issue #891) starts off.
+      showPartnerMode: false,
       showInjuryRules: true,
       // Injury switches (issue #731) start on.
       injuriesAffectPrp: true,

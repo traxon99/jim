@@ -104,6 +104,7 @@ export const ADMIN_SETTINGS_GROUPS: SettingsGroup[] = [
       { key: "showTempo", label: "Tempo", kind: "toggle" },
       { key: "tempoCues", label: "Tempo cues", kind: "toggle" },
       { key: "tempoCountReps", label: "Count reps", kind: "toggle" },
+      { key: "showPartnerMode", label: "Partner mode", kind: "toggle" },
       {
         key: "tempoCueStyle",
         label: "Tempo cue style",

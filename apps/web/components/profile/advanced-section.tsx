@@ -16,6 +16,7 @@ import {
   Sparkles,
   Timer,
   TrendingUp,
+  UsersRound,
   Zap,
 } from "@/components/icons/solar";
 import { SWITCH_CLASS } from "@/components/switch-class";
@@ -37,6 +38,7 @@ type FeatureKey =
   | "showMuscleDetail"
   | "showSetTimer"
   | "showTempo"
+  | "showPartnerMode"
   | "showInjuryRules";
 
 type InjuryKey = "injuriesAffectPrp" | "showInjuryHints";
@@ -65,6 +67,13 @@ const DURING: Feature<FeatureKey>[] = [
   { key: "showPaceTracker", label: "Pace tracker", icon: Footprints, tile: "bg-green-500" },
   { key: "showRestStats", label: "Rest stats", icon: ChartLine, tile: "bg-violet-500" },
   { key: "showStrengthHints", label: "Strength standards", icon: Medal, tile: "bg-amber-500" },
+  {
+    key: "showPartnerMode",
+    label: "Partner mode",
+    icon: UsersRound,
+    tile: "bg-fuchsia-500",
+    defaultOn: false,
+  },
 ];
 const STATS: Feature<FeatureKey>[] = [
   { key: "showMuscleDetail", label: "Muscle detail", icon: PersonStanding, tile: "bg-rose-500" },

@@ -275,6 +275,9 @@ export const users = pgTable(
     // Counts each finished rep out loud with the tempo cues (issue #867),
     // whichever cue style is picked. Off by default.
     tempoCountReps: boolean("tempo_count_reps").notNull().default(false),
+    // Partner mode (issue #891): log a training partner's sets beside yours
+    // during a workout. Off until turned on, like the set timer.
+    showPartnerMode: boolean("show_partner_mode").notNull().default(false),
     // Exercise rules on Profile → Injuries (issue #724). Rules already set
     // still apply with it off; it only hides the editor.
     showInjuryRules: boolean("show_injury_rules").notNull().default(true),
@@ -705,6 +708,9 @@ export const sessions = pgTable(
     // Whether this workout goes to Strava (issue #836): null follows the
     // Settings switch, false skips it, true posts it even with auto-post off.
     stravaPost: boolean("strava_post"),
+    // Partner mode (issue #891): who is training alongside, by name; null
+    // when nobody is. Their sets live in partner_sets, never in sets.
+    partnerName: text("partner_name"),
     deviceId: text("device_id").notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -1029,6 +1035,45 @@ export const painCheckins = pgTable(
 ).enableRLS();
 
 // ---------------------------------------------------------------------------
+// partner_sets — a training partner's sets, logged on this user's phone
+// during one of this user's workouts (partner mode, issue #891). Kept apart
+// from `sets` so a partner's lifting never reaches this user's history, PRs,
+// PRP, volume or streaks. Last-write-wins like sessions; an undo tombstones
+// the row. The lift is the session exercise's, so a merge or an edit that
+// changes it carries the partner's sets along. `partnerName` is matched
+// case-insensitively to find a partner's last time on a lift.
+export const partnerSets = pgTable(
+  "partner_sets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    sessionExerciseId: uuid("session_exercise_id")
+      .notNull()
+      .references(() => sessionExercises.id, { onDelete: "cascade" }),
+    partnerName: text("partner_name").notNull(),
+    setIndex: integer("set_index").notNull(),
+    weight: numeric("weight", { precision: 7, scale: 2 }),
+    reps: integer("reps"),
+    completedAt: timestamp("completed_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deviceId: text("device_id").default("").notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    serverSeq: bigint("server_seq", { mode: "number" }).notNull().default(nextSyncSeq),
+  },
+  (table) => [
+    ...ownRowPolicies("partner_sets", table.userId),
+    index("partner_sets_server_seq").on(table.serverSeq),
+    index("partner_sets_user_seq").on(table.userId, table.serverSeq),
+    index("partner_sets_session").on(table.sessionId),
+  ],
+).enableRLS();
+
 // sick_days — a local calendar day the user marked as sick (issue #779).
 // Marking a day again reuses its live row; unmarking tombstones it. Readers
 // treat a day as sick while any live row has it, in case two devices each

@@ -274,7 +274,7 @@ export function createMcpServer(context: UserContext): McpServer {
     {
       title: "Get workout",
       description:
-        "Full detail for one workout session: every exercise, every set (with rest taken vs target), PRs achieved, the session's intensity pick and the gym it was at.",
+        "Full detail for one workout session: every exercise, every set (with rest taken vs target), PRs achieved, the session's intensity pick, the gym it was at, and `partner`: a training partner's name and sets when partner mode logged them (never part of the user's own stats).",
       inputSchema: { sessionId: z.string().describe("Session id") },
     },
     handle(({ sessionId }) => getWorkout(context, sessionId)),
@@ -1674,6 +1674,12 @@ export function createMcpServer(context: UserContext): McpServer {
           .optional()
           .describe(
             "Count reps (off by default, issue #867): each finished rep is counted out loud with the tempo cues, in either cue style. Only takes effect while tempoCues does",
+          ),
+        showPartnerMode: z
+          .boolean()
+          .optional()
+          .describe(
+            "Partner mode (off by default, issue #891): during a workout, add a training partner and log their sets beside yours with a You / partner switch. Partner sets never count toward your own history, PRs or PRP; get_workout returns them under `partner`",
           ),
         showInjuryRules: z
           .boolean()

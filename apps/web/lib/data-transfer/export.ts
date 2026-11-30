@@ -42,6 +42,7 @@ export async function buildJsonExport(database: JimDatabase = db): Promise<strin
     exercisePreferences,
     progressPhotos,
     gymCards,
+    partnerSets,
     settings,
   ] = await Promise.all([
     database.sessions.toArray(),
@@ -63,6 +64,7 @@ export async function buildJsonExport(database: JimDatabase = db): Promise<strin
     database.exercisePreferences.toArray(),
     database.progressPhotos.toArray(),
     database.gymCards.toArray(),
+    database.partnerSets.toArray(),
     database.settings.get("me"),
   ]);
   return jsonExportFromTables({
@@ -85,6 +87,7 @@ export async function buildJsonExport(database: JimDatabase = db): Promise<strin
     exercisePreferences,
     progressPhotos,
     gymCards,
+    partnerSets,
     settings,
   });
 }

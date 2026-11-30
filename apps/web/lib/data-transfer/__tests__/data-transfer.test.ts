@@ -225,6 +225,34 @@ describe("export", () => {
     ).toEqual(expect.arrayContaining(["Barbell Bench Press - Medium Grip", "Zercher Carry"]));
   });
 
+  it("carries a partner's sets from workouts still in the history (#891)", async () => {
+    await importFile(STRONG, "lb");
+    const [first, second] = await sessionsByStart();
+    if (!first || !second) throw new Error("expected two sessions");
+    await testDb.sessions.put({ ...second, deletedAt: new Date() });
+    const partnerRow = (sessionId: string) => ({
+      id: crypto.randomUUID(),
+      userId: USER_ID,
+      sessionId,
+      sessionExerciseId: "se",
+      partnerName: "Sarah",
+      setIndex: 0,
+      weight: "95",
+      reps: 10,
+      completedAt: new Date(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      deviceId: "d",
+      deletedAt: null,
+      serverSeq: 1,
+    });
+    await testDb.partnerSets.bulkPut([partnerRow(first.id), partnerRow(second.id)]);
+    const json = JSON.parse(await buildJsonExport(testDb));
+    expect(json.partnerSets).toHaveLength(1);
+    expect(json.partnerSets[0]).toMatchObject({ sessionId: first.id, partnerName: "Sarah" });
+    expect(json.sets).toHaveLength(4);
+  });
+
   it("round-trips through the Strong import", async () => {
     await importFile(STRONG, "lb");
     const csv = await buildStrongCsvExport(testDb);
