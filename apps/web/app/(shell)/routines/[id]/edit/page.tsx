@@ -1,13 +1,7 @@
-import { RoutineForm } from "@/components/routines/routine-form";
-import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
 
-export default async function EditRoutinePage(props: PageProps<"/routines/[id]/edit">) {
+/** Routines edit in one place, the routine's own editor (#893); old links land there. */
+export default async function EditRoutineRedirect(props: PageProps<"/routines/[id]/edit">) {
   const { id } = await props.params;
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const userId = data?.claims.sub;
-
-  if (!userId) return null;
-
-  return <RoutineForm mode="edit" userId={userId} routineId={id} />;
+  redirect(`/routines/${encodeURIComponent(id)}?edit=1`);
 }

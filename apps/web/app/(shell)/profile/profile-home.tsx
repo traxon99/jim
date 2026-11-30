@@ -21,17 +21,24 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+/** `?tab=records` (or body) opens that tab; PRs land here from History (#893). */
+function profileTabFromParam(value: string | null): ProfileTab {
+  return value === "records" || value === "body" ? value : "posts";
+}
+
 export function ProfileHome() {
   const today = useToday();
   const searchParams = useSearchParams();
   const header = useOwnProfileHeader(today);
-  const [tab, setTab] = useState<ProfileTab>("posts");
+  const [tab, setTab] = useState<ProfileTab>(() => profileTabFromParam(searchParams.get("tab")));
   const [profile, setProfile] = useState<ProfilePayload | null>(null);
   const [lifts, setLifts] = useState<ProfileLiftHighlight[]>([]);
   const [shareOpen, setShareOpen] = useState(false);
 
   useEffect(() => {
     if (searchParams.get("share") === "1") setShareOpen(true);
+    const fromParam = searchParams.get("tab");
+    if (fromParam) setTab(profileTabFromParam(fromParam));
   }, [searchParams]);
 
   useEffect(() => {
@@ -108,7 +115,7 @@ export function ProfileHome() {
           </p>
           {bio && <p className="text-sm text-zinc-600 dark:text-zinc-400">{bio}</p>}
           {gymLine && (
-            <Link href="/profile/gyms" className="text-sm font-medium text-accent">
+            <Link href="/profile/settings/gyms" className="text-sm font-medium text-accent">
               🏋️ {gymLine}
             </Link>
           )}

@@ -1,12 +1,6 @@
-import { MuscleVolume } from "@/components/history/muscle-volume";
-import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
 
-export default async function VolumePage() {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const userId = data?.claims.sub;
-
-  if (!userId) return null;
-
-  return <MuscleVolume />;
+/** Volume by muscle moved onto History → Insights (#893); old links land there. */
+export default function VolumeRedirect() {
+  redirect("/history/insights");
 }

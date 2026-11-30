@@ -2,6 +2,7 @@
 
 import { AchievementBadge } from "@/components/achievements/achievement-badge";
 import { PR_KIND_LABELS, formatPrValue } from "@/components/history/pr-badges";
+import { PrList } from "@/components/history/pr-list";
 import { AchievementShareButton } from "@/components/share-card/achievement-share-button";
 import type { FriendRecordRow } from "@/lib/friends/types";
 import { useAchievements } from "@/lib/history/use-achievements";
@@ -129,16 +130,7 @@ function OwnRecordsTab() {
           )}
         </section>
       )}
-      <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-semibold text-zinc-500 dark:text-zinc-500">Personal records</h3>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Your full PR history lives on{" "}
-          <a href="/history/prs" className="font-medium underline underline-offset-2">
-            History → PRs
-          </a>
-          .
-        </p>
-      </section>
+      <PrList />
     </div>
   );
 }

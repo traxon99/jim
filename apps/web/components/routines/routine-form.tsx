@@ -58,9 +58,14 @@ interface Props {
   routineId?: string;
   /** What a new routine starts as; edit mode loads the routine's own. */
   initialKind?: RoutineKind;
+  /**
+   * Edit mode inside the routine's own editor (#893): just the form, and
+   * saving calls this instead of navigating.
+   */
+  onSaved?: () => void;
 }
 
-export function RoutineForm({ userId, mode, routineId, initialKind = "strength" }: Props) {
+export function RoutineForm({ userId, mode, routineId, initialKind = "strength", onSaved }: Props) {
   const router = useRouter();
   // undefined while loading, null when there's no such routine (#518).
   const existing = useLiveQuery(
@@ -210,7 +215,10 @@ export function RoutineForm({ userId, mode, routineId, initialKind = "strength" 
     // A new routine has no exercises yet, so it opens straight in the
     // editor (issue #565). Replace, so Back skips the spent New form.
     if (mode === "new") router.replace(`/routines/${entity.id}?edit=1`);
-    else router.push(`/routines/${entity.id}`);
+    else if (onSaved) {
+      setSaving(false);
+      onSaved();
+    } else router.push(`/routines/${entity.id}`);
   }
 
   if (mode === "edit" && existing === undefined) {
@@ -230,6 +238,170 @@ export function RoutineForm({ userId, mode, routineId, initialKind = "strength" 
     );
   }
 
+  const form = (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <label className="flex flex-col gap-1 text-sm font-medium">
+        Name
+        <input
+          type="text"
+          required
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          className="rounded-lg border border-zinc-300 bg-white px-4 py-3 text-base font-normal text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+        />
+      </label>
+
+      <label className="flex flex-col gap-1 text-sm font-medium">
+        Folder
+        <input
+          type="text"
+          value={folder}
+          onChange={(event) => setFolder(event.target.value)}
+          placeholder="Push/Pull/Legs, 5/3/1…"
+          className="rounded-lg border border-zinc-300 bg-white px-4 py-3 text-base font-normal text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+        />
+      </label>
+
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm font-medium">Icon</legend>
+        <div className="flex flex-wrap gap-2">
+          {ROUTINE_ICON_SHAPES.map((shape) => (
+            <button
+              key={shape}
+              type="button"
+              aria-pressed={iconShape === shape}
+              aria-label={SHAPE_LABELS[shape]}
+              title={SHAPE_LABELS[shape]}
+              onClick={() => setIconShape(shape)}
+              className={`flex h-11 w-11 items-center justify-center rounded-lg border ${
+                iconShape === shape ? "border-zinc-950 dark:border-zinc-50" : "border-transparent"
+              }`}
+            >
+              <RoutineIcon shape={shape} color={iconColor} className="h-6 w-6" />
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {ROUTINE_ICON_COLORS.map((color) => (
+            <button
+              key={color}
+              type="button"
+              aria-pressed={iconColor === color}
+              aria-label={COLOR_LABELS[color]}
+              title={COLOR_LABELS[color]}
+              onClick={() => setIconColor(color)}
+              className={`flex h-11 w-11 items-center justify-center rounded-lg border ${
+                iconColor === color ? "border-zinc-950 dark:border-zinc-50" : "border-transparent"
+              }`}
+            >
+              <RoutineIcon shape={iconShape} color={color} className="h-6 w-6" />
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-1">
+        <legend className="text-sm font-medium">Type</legend>
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-900">
+          {(
+            [
+              { value: "strength", label: "Workout" },
+              { value: "warmup", label: "Warm-up" },
+            ] as const
+          ).map((option) => {
+            const selected = kind === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setKind(option.value)}
+                className={`min-h-11 rounded-lg px-3 text-sm font-medium ${
+                  selected
+                    ? "bg-white text-zinc-950 shadow-sm dark:bg-zinc-700 dark:text-zinc-50"
+                    : "text-zinc-500 dark:text-zinc-400"
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+        {kind === "warmup" && (
+          <span className="text-xs text-zinc-500 dark:text-zinc-500">
+            A reusable warm-up you can attach to any workout routine.
+          </span>
+        )}
+      </fieldset>
+
+      {kind === "strength" && (
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Warm-up
+          <select
+            value={warmupChoice}
+            onChange={(event) => setWarmupChoice(event.target.value)}
+            className="rounded-lg border border-zinc-300 bg-white px-3 py-3 text-base font-normal text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          >
+            <WarmupOptions warmupRoutines={warmupRoutines} />
+          </select>
+        </label>
+      )}
+
+      <label className="flex flex-col gap-1 text-sm font-medium">
+        Warm-up length (minutes)
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          value={warmupMinutes}
+          onChange={(event) => setWarmupMinutes(event.target.value)}
+          placeholder={defaultWarmupMinutes?.toString() ?? "No timer"}
+          className="rounded-lg border border-zinc-300 bg-white px-4 py-3 text-base font-normal text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+        />
+        <span className="text-xs font-normal text-zinc-500 dark:text-zinc-500">
+          Times the warm-up block at the start of the workout.
+        </span>
+      </label>
+
+      {notesOpen ? (
+        <label className="flex flex-col gap-1 text-sm font-medium">
+          Notes
+          <textarea
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            rows={3}
+            className="rounded-lg border border-zinc-300 bg-white px-4 py-3 text-base font-normal text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          />
+        </label>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setNotesOpen(true)}
+          data-ripple
+          className="self-start rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
+        >
+          Add notes
+        </button>
+      )}
+
+      <button
+        type="submit"
+        disabled={saving}
+        className="rounded-lg bg-accent px-4 py-3 text-base font-medium text-accent-foreground disabled:opacity-50"
+      >
+        {saving ? "Saving…" : "Save"}
+      </button>
+
+      {saveError && (
+        <p role="alert" className="allow-pwa-select text-sm text-red-600 dark:text-red-500">
+          {saveError}
+        </p>
+      )}
+    </form>
+  );
+
+  if (onSaved) return form;
+
   return (
     <main className="flex flex-1 flex-col gap-4 px-4 py-4">
       <div className="self-start">
@@ -241,165 +413,7 @@ export function RoutineForm({ userId, mode, routineId, initialKind = "strength" 
       </div>
       <h1 className="text-xl font-semibold">{mode === "new" ? "New routine" : "Edit routine"}</h1>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Name
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            className="rounded-lg border border-zinc-300 bg-white px-4 py-3 text-base font-normal text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-          />
-        </label>
-
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Folder
-          <input
-            type="text"
-            value={folder}
-            onChange={(event) => setFolder(event.target.value)}
-            placeholder="Push/Pull/Legs, 5/3/1…"
-            className="rounded-lg border border-zinc-300 bg-white px-4 py-3 text-base font-normal text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-          />
-        </label>
-
-        <fieldset className="flex flex-col gap-2">
-          <legend className="text-sm font-medium">Icon</legend>
-          <div className="flex flex-wrap gap-2">
-            {ROUTINE_ICON_SHAPES.map((shape) => (
-              <button
-                key={shape}
-                type="button"
-                aria-pressed={iconShape === shape}
-                aria-label={SHAPE_LABELS[shape]}
-                title={SHAPE_LABELS[shape]}
-                onClick={() => setIconShape(shape)}
-                className={`flex h-11 w-11 items-center justify-center rounded-lg border ${
-                  iconShape === shape ? "border-zinc-950 dark:border-zinc-50" : "border-transparent"
-                }`}
-              >
-                <RoutineIcon shape={shape} color={iconColor} className="h-6 w-6" />
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {ROUTINE_ICON_COLORS.map((color) => (
-              <button
-                key={color}
-                type="button"
-                aria-pressed={iconColor === color}
-                aria-label={COLOR_LABELS[color]}
-                title={COLOR_LABELS[color]}
-                onClick={() => setIconColor(color)}
-                className={`flex h-11 w-11 items-center justify-center rounded-lg border ${
-                  iconColor === color ? "border-zinc-950 dark:border-zinc-50" : "border-transparent"
-                }`}
-              >
-                <RoutineIcon shape={iconShape} color={color} className="h-6 w-6" />
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <fieldset className="flex flex-col gap-1">
-          <legend className="text-sm font-medium">Type</legend>
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-900">
-            {(
-              [
-                { value: "strength", label: "Workout" },
-                { value: "warmup", label: "Warm-up" },
-              ] as const
-            ).map((option) => {
-              const selected = kind === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => setKind(option.value)}
-                  className={`min-h-11 rounded-lg px-3 text-sm font-medium ${
-                    selected
-                      ? "bg-white text-zinc-950 shadow-sm dark:bg-zinc-700 dark:text-zinc-50"
-                      : "text-zinc-500 dark:text-zinc-400"
-                  }`}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
-          {kind === "warmup" && (
-            <span className="text-xs text-zinc-500 dark:text-zinc-500">
-              A reusable warm-up you can attach to any workout routine.
-            </span>
-          )}
-        </fieldset>
-
-        {kind === "strength" && (
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            Warm-up
-            <select
-              value={warmupChoice}
-              onChange={(event) => setWarmupChoice(event.target.value)}
-              className="rounded-lg border border-zinc-300 bg-white px-3 py-3 text-base font-normal text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-            >
-              <WarmupOptions warmupRoutines={warmupRoutines} />
-            </select>
-          </label>
-        )}
-
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Warm-up length (minutes)
-          <input
-            type="number"
-            inputMode="numeric"
-            min={1}
-            value={warmupMinutes}
-            onChange={(event) => setWarmupMinutes(event.target.value)}
-            placeholder={defaultWarmupMinutes?.toString() ?? "No timer"}
-            className="rounded-lg border border-zinc-300 bg-white px-4 py-3 text-base font-normal text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-          />
-          <span className="text-xs font-normal text-zinc-500 dark:text-zinc-500">
-            Times the warm-up block at the start of the workout.
-          </span>
-        </label>
-
-        {notesOpen ? (
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            Notes
-            <textarea
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              rows={3}
-              className="rounded-lg border border-zinc-300 bg-white px-4 py-3 text-base font-normal text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-            />
-          </label>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setNotesOpen(true)}
-            data-ripple
-            className="self-start rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
-          >
-            Add notes
-          </button>
-        )}
-
-        <button
-          type="submit"
-          disabled={saving}
-          className="rounded-lg bg-accent px-4 py-3 text-base font-medium text-accent-foreground disabled:opacity-50"
-        >
-          {saving ? "Saving…" : "Save"}
-        </button>
-
-        {saveError && (
-          <p role="alert" className="allow-pwa-select text-sm text-red-600 dark:text-red-500">
-            {saveError}
-          </p>
-        )}
-      </form>
+      {form}
     </main>
   );
 }

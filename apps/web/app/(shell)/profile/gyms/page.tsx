@@ -1,12 +1,6 @@
-import { GymsHome } from "@/components/gyms/gyms-home";
-import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
 
-export default async function GymsPage() {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const userId = data?.claims.sub;
-
-  if (!userId) return null;
-
-  return <GymsHome userId={userId} />;
+/** Gyms is a Settings screen, so its path says so (#893); old links land there. */
+export default function GymsRedirect() {
+  redirect("/profile/settings/gyms");
 }

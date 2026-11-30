@@ -1,12 +1,6 @@
-import { PrList } from "@/components/history/pr-list";
-import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
 
-export default async function PrsPage() {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const userId = data?.claims.sub;
-
-  if (!userId) return null;
-
-  return <PrList />;
+/** PRs moved into Profile → Records (#893); old links land there. */
+export default function PrsRedirect() {
+  redirect("/profile?tab=records");
 }

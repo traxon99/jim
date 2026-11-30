@@ -1,27 +1,10 @@
 "use client";
 
-import { ChevronRight } from "@/components/icons/solar";
-import { logBodyweight } from "@/lib/bodyweight";
 import { db } from "@/lib/db/schema";
 import { DEFAULT_SETTINGS, patchSettings } from "@/lib/settings";
 import { cmToFeetInches, feetInchesToCm } from "@/lib/settings/height";
-import { runSyncCycle } from "@/lib/sync/engine";
-import { normalizeDecimalInput } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
-import Link from "next/link";
 import { useEffect, useState } from "react";
-
-/**
- * Postgres numeric columns round-trip as fixed-scale strings ("178.0",
- * "175.00") — displaying that back in the input a user typed "178" or "175"
- * into reads as "did my value change?" on top of an already-silent save.
- * Strips the trailing precision back down to what a person actually typed.
- */
-function formatNumericField(value: string | null | undefined): string {
-  if (value == null) return "";
-  const n = Number(value);
-  return Number.isFinite(n) ? String(n) : "";
-}
 
 function feetField(heightCm: string | null | undefined): string {
   const height = cmToFeetInches(heightCm);
@@ -37,15 +20,18 @@ function inchesField(heightCm: string | null | undefined): string {
  * Height is still stored in cm (`users.height_cm`); it's only entered and
  * shown in feet and inches — see lib/settings/height.ts.
  *
- * Sex, birthdate and bodyweight feed the strength-standards lookup
+ * Sex and birthdate (with the latest weigh-in) feed the strength-standards lookup
  * (@jim/core's strength-standards module) so PRs and suggested weights can
  * be placed against a standard. Height is collected too (per the request
  * that started this), but none of the published bodyweight-ratio standards
  * this app uses factor it in — it's stored for the user's own record and any
  * future feature, not read by strength-standards today. Every field is
  * optional: leaving them blank just means no standard is shown.
+ *
+ * Lives on the Bodyweight page beside the weigh-ins (#893); it used to sit in
+ * Settings → Workout with its own bodyweight field.
  */
-export function BodyStatsSection({ userId }: { userId?: string }) {
+export function BodyStatsSection() {
   const cached = useLiveQuery(() => db.settings.get("me"), []);
   const settings = cached ?? DEFAULT_SETTINGS;
 
@@ -53,7 +39,6 @@ export function BodyStatsSection({ userId }: { userId?: string }) {
   const [birthdate, setBirthdate] = useState(settings.birthdate ?? "");
   const [heightFeet, setHeightFeet] = useState(feetField(settings.heightCm));
   const [heightInches, setHeightInches] = useState(inchesField(settings.heightCm));
-  const [bodyweight, setBodyweight] = useState(formatNumericField(settings.bodyweight));
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -65,7 +50,6 @@ export function BodyStatsSection({ userId }: { userId?: string }) {
     setBirthdate(cached.birthdate ?? "");
     setHeightFeet(feetField(cached.heightCm));
     setHeightInches(inchesField(cached.heightCm));
-    setBodyweight(formatNumericField(cached.bodyweight));
   }, [cached]);
 
   // A save as you go otherwise leaves no trace, which reads as "did that
@@ -90,37 +74,15 @@ export function BodyStatsSection({ userId }: { userId?: string }) {
       setError("Height must be feet plus 0–11 inches");
       return;
     }
-    if (
-      bodyweight.trim() !== "" &&
-      (!Number.isFinite(Number(bodyweight)) || Number(bodyweight) <= 0)
-    ) {
-      setStatus("error");
-      setError("Bodyweight must be a positive number");
-      return;
-    }
 
     setStatus("saving");
     setError(null);
-    const previousBodyweight = settings.bodyweight == null ? null : Number(settings.bodyweight);
     const result = await patchSettings({
       sex: sexValue === "" ? null : sexValue,
       birthdate: birthdateValue === "" ? null : birthdateValue,
       heightCm: heightCm === null ? null : String(heightCm),
-      bodyweight: bodyweight.trim() === "" ? null : String(Number(bodyweight)),
     });
     if (result.ok) {
-      // A changed bodyweight is also today's weigh-in (issue #377), so the
-      // history on the Bodyweight page picks it up.
-      const nextBodyweight = bodyweight.trim() === "" ? null : Number(bodyweight);
-      if (userId && nextBodyweight != null && nextBodyweight !== previousBodyweight) {
-        await logBodyweight({
-          userId,
-          value: nextBodyweight,
-          unit: settings.units,
-          measuredAt: new Date(),
-        });
-        void runSyncCycle();
-      }
       setStatus("saved");
     } else {
       setStatus("error");
@@ -133,10 +95,6 @@ export function BodyStatsSection({ userId }: { userId?: string }) {
       <h2 className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-500">
         Body stats
       </h2>
-      <p className="text-xs text-zinc-500 dark:text-zinc-500">
-        Used to show where your PRs rank against strength standards, and to suggest a starting
-        weight.
-      </p>
 
       <label className="flex flex-col gap-1 text-xs font-medium">
         Sex
@@ -201,26 +159,6 @@ export function BodyStatsSection({ userId }: { userId?: string }) {
           </label>
         </div>
       </fieldset>
-
-      <label className="flex flex-col gap-1 text-xs font-medium">
-        Bodyweight ({settings.units})
-        <input
-          type="text"
-          inputMode="decimal"
-          value={bodyweight}
-          onChange={(event) => setBodyweight(normalizeDecimalInput(event.target.value))}
-          onBlur={() => void handleSave()}
-          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-        />
-      </label>
-      <Link
-        href="/profile/weight"
-        data-ripple
-        className="flex min-h-11 w-full items-center justify-between rounded-lg border border-zinc-300 px-4 text-sm font-medium dark:border-zinc-700"
-      >
-        Bodyweight history
-        <ChevronRight className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-      </Link>
 
       {error && <p className="allow-pwa-select text-xs text-red-600 dark:text-red-500">{error}</p>}
 

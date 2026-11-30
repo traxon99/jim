@@ -457,7 +457,7 @@ export function ExerciseForm({
                   {onSaved ? (
                     "Settings → Gyms"
                   ) : (
-                    <Link href="/profile/gyms" className="underline underline-offset-4">
+                    <Link href="/profile/settings/gyms" className="underline underline-offset-4">
                       Settings → Gyms
                     </Link>
                   )}{" "}

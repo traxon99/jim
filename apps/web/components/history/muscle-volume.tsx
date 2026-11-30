@@ -3,7 +3,6 @@
 import { BodyMap } from "@/components/exercises/body-map";
 import { ChevronRight } from "@/components/icons/solar";
 import { LoadingText } from "@/components/loading-text";
-import { PAGE_BODY, PageHeader } from "@/components/page-header";
 import { db } from "@/lib/db/schema";
 import { buildMuscleVolumeSets } from "@/lib/history/muscle-volume-data";
 import { DEFAULT_SETTINGS, showsMuscleDetail } from "@/lib/settings";
@@ -446,19 +445,18 @@ export function MuscleVolume() {
 
   if (loading) {
     return (
-      <main className="flex flex-1 items-center justify-center">
+      <div className="flex items-center justify-center py-8">
         <LoadingText />
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="flex flex-1 flex-col">
-      <PageHeader
-        title="Volume by muscle"
-        back={{ href: "/history/insights", label: "Insights" }}
-      />
-      <div className={PAGE_BODY}>
+    <section aria-labelledby="muscle-volume-title" className="flex flex-col gap-3">
+      <h2 id="muscle-volume-title" className="text-lg font-semibold tracking-[-0.01em]">
+        Volume by muscle
+      </h2>
+      <div className="flex flex-col">
         {weeks.length === 0 ? (
           <p className="py-8 text-center text-sm text-zinc-500 dark:text-zinc-500">
             No workouts finished yet.
@@ -553,6 +551,6 @@ export function MuscleVolume() {
           </div>
         )}
       </div>
-    </main>
+    </section>
   );
 }

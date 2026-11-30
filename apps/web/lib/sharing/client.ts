@@ -62,7 +62,8 @@ export type ShareOrigin = "settings";
 
 /** Where the share preview's Back button goes: the screen named by `?from=`, else Routines. */
 export function shareBackTarget(from: string | undefined): { href: string; label: string } {
-  if (from === "settings") return { href: "/profile/settings/social", label: "Social" };
+  // Shared links live in Share profile (#752), so Back reopens that sheet.
+  if (from === "settings") return { href: "/profile?share=1", label: "Profile" };
   return { href: "/routines", label: "Routines" };
 }
 
