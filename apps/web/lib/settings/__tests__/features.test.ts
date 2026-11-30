@@ -7,6 +7,7 @@ import {
   showsInjuryHints,
   showsInjuryRules,
   showsPaceTracker,
+  showsPartnerMode,
   showsRestStats,
   showsRpe,
   showsSetTimer,
@@ -187,5 +188,15 @@ describe("showsTempoCues", () => {
 
   it("is hidden in Simple mode", () => {
     expect(showsTempoCues({ ...allOn, advancedFeatures: false })).toBe(false);
+  });
+});
+
+describe("showsPartnerMode", () => {
+  it("is off until turned on, and only in Advanced mode", () => {
+    expect(showsPartnerMode({ advancedFeatures: true, showPartnerMode: true })).toBe(true);
+    expect(showsPartnerMode({ advancedFeatures: true, showPartnerMode: false })).toBe(false);
+    expect(showsPartnerMode({ advancedFeatures: false, showPartnerMode: true })).toBe(false);
+    const { showPartnerMode: _, ...old } = DEFAULT_SETTINGS;
+    expect(showsPartnerMode(old)).toBe(false);
   });
 });

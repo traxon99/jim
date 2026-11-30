@@ -1,5 +1,13 @@
 import { isShortRest, resolveCurrentRows, restStats } from "@jim/core";
-import { exercises, gyms, personalRecords, sessionExercises, sessions, sets } from "@jim/db";
+import {
+  exercises,
+  gyms,
+  partnerSets,
+  personalRecords,
+  sessionExercises,
+  sessions,
+  sets,
+} from "@jim/db";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { UserContext } from "../context.js";
 import { withUser } from "../context.js";
@@ -63,6 +71,37 @@ export async function getWorkout(context: UserContext, sessionId: string) {
       else setsBySessionExercise.set(set.sessionExerciseId, [set]);
     }
 
+    // Partner mode (issue #891): a training partner's sets, logged on the
+    // user's phone beside their own. Never part of the user's own stats.
+    const partnerRows = (
+      await tx
+        .select()
+        .from(partnerSets)
+        .where(and(eq(partnerSets.sessionId, sessionId), isNull(partnerSets.deletedAt)))
+    ).sort((a, b) => a.setIndex - b.setIndex);
+    const partnerName = session.partnerName ?? partnerRows[0]?.partnerName ?? null;
+    const partner =
+      partnerName === null
+        ? null
+        : {
+            name: partnerName,
+            exercises: exerciseRows
+              .map((row) => ({
+                sessionExerciseId: row.id,
+                exerciseId: row.exerciseId,
+                exerciseName: exerciseNames.get(row.exerciseId) ?? "Unknown exercise",
+                sets: partnerRows
+                  .filter((set) => set.sessionExerciseId === row.id)
+                  .map((set) => ({
+                    setIndex: set.setIndex,
+                    weight: set.weight == null ? null : Number(set.weight),
+                    reps: set.reps,
+                    completedAt: set.completedAt.toISOString(),
+                  })),
+              }))
+              .filter((entry) => entry.sets.length > 0),
+          };
+
     return {
       id: session.id,
       name: session.name,
@@ -77,6 +116,8 @@ export async function getWorkout(context: UserContext, sessionId: string) {
       gym: gym && !gym.deletedAt ? { id: gym.id, name: gym.name } : null,
       // Rest compliance across the session (issue #233).
       rest: restStats(setRows),
+      // Who trained alongside and their sets (partner mode); null when nobody did.
+      partner,
       exercises: exerciseRows.map((row) => ({
         sessionExerciseId: row.id,
         exerciseId: row.exerciseId,

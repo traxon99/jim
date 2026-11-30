@@ -66,6 +66,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET/PATCH /api/settings", () =>
       tempoCues: false,
       tempoCueStyle: "voice",
       tempoCountReps: false,
+      showPartnerMode: false,
       showInjuryRules: true,
       injuriesAffectPrp: true,
       showInjuryHints: true,
@@ -240,6 +241,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET/PATCH /api/settings", () =>
       tempoCues: true,
       tempoCueStyle: "sounds",
       tempoCountReps: true,
+      showPartnerMode: true,
       autoEndWorkoutMinutes: null,
       pushWorkoutReminders: false,
       pushWhatsNew: false,
@@ -279,6 +281,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET/PATCH /api/settings", () =>
     expect(again.tempoCues).toBe(true);
     expect(again.tempoCueStyle).toBe("sounds");
     expect(again.tempoCountReps).toBe(true);
+    expect(again.showPartnerMode).toBe(true);
     expect(again.autoEndWorkoutMinutes).toBeNull();
     expect(again.pushRestTimer).toBe(true);
     expect(again.pushWorkoutReminders).toBe(false);

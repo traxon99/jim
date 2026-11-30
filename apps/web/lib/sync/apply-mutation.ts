@@ -17,6 +17,7 @@ import {
   gyms,
   injuries,
   painCheckins,
+  partnerSets,
   personalRecords,
   programRoutines,
   programs,
@@ -164,6 +165,8 @@ export const LWW_TABLES: Record<Exclude<SyncTable, "sets">, LwwTable> = {
       "gymId",
       // Per-workout Strava choice (issue #836).
       "stravaPost",
+      // Partner mode (issue #891).
+      "partnerName",
     ],
   },
   sessionExercises: {
@@ -289,6 +292,11 @@ export const LWW_TABLES: Record<Exclude<SyncTable, "sets">, LwwTable> = {
   gymCards: {
     table: gymCards,
     updatable: ["gymId", "name", "format", "code", "color", "position"],
+  },
+  // A partner's sets (issue #891): weight and reps can be fixed after logging.
+  partnerSets: {
+    table: partnerSets,
+    updatable: ["partnerName", "weight", "reps", "completedAt"],
   },
 };
 

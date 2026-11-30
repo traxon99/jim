@@ -9,6 +9,7 @@ import { RoutineIconById } from "@/components/routines/routine-icon-by-id";
 import { ShareImageButton } from "@/components/share-card/share-image-button";
 import { UndoBar, useUndoable } from "@/components/undo-bar";
 import { keepOneOff } from "@/components/workout/one-off-cards";
+import { SessionPartnerSets } from "@/components/workout/partner-mode";
 import { RestStatsLine, WorkStatsLine } from "@/components/workout/rest-stats-line";
 import { ShareWorkoutButton } from "@/components/workout/share-workout-button";
 import { StravaPostRow } from "@/components/workout/strava-post-row";
@@ -368,6 +369,8 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
               </section>
             ))}
         </div>
+
+        <SessionPartnerSets session={session} />
 
         <div className="mt-4 flex flex-col gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
           {session.endedAt && <StravaPostRow session={session} mode="history" />}

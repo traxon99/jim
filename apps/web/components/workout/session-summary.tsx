@@ -50,6 +50,7 @@ import {
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
+import { SessionPartnerSets } from "./partner-mode";
 
 interface Props {
   session: SessionRow;
@@ -494,6 +495,8 @@ export function SessionSummary({ session, sessionExercises }: Props) {
               </ul>
             </section>
           )}
+
+          <SessionPartnerSets session={session} />
 
           <SaveRoutineChangesCard session={session} />
 

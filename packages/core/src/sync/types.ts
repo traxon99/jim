@@ -23,6 +23,7 @@ export const SYNC_TABLES = [
   "exercisePreferences",
   "progressPhotos",
   "gymCards",
+  "partnerSets",
 ] as const;
 
 export type SyncTable = (typeof SYNC_TABLES)[number];

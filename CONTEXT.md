@@ -54,6 +54,17 @@ day, like a layoff. A sick day can also hold a workout (#781): the workout count
 the day still shows as sick. Private to the user, like injuries.
 _Avoid_: Illness, off day, rest day (a rest day is part of a program)
 
+## Partner mode
+
+**Partner**:
+Someone training alongside the user, named for one workout (issue #891): a friend's username or any
+name typed. With partner mode on (Settings → Advanced, off by default) the workout screen has a
+You / partner switch, and the partner's sets are logged on the user's phone. They are kept apart
+from the user's own sets (`partner_sets`), so they never count toward the user's history, PRs, PRP,
+volume or streaks, and they stay in the user's account; nothing reaches the partner's own Jim
+account. A partner's last time on a lift comes from earlier workouts with the same name.
+_Avoid_: Guest, spotter, buddy, second lifter
+
 ## Gym cards
 
 **Gym card**:

@@ -9,6 +9,7 @@ import type {
   gyms,
   injuries,
   painCheckins,
+  partnerSets,
   personalRecords,
   programRoutines,
   programs,
@@ -34,11 +35,11 @@ export type RoutineExerciseRow = Omit<RoutineExerciseSelect, "tempo"> &
   Partial<Pick<RoutineExerciseSelect, "tempo">>;
 type SessionSelect = typeof sessions.$inferSelect;
 /**
- * The session's gym (issue #454) and Strava choice (issue #836) are optional
- * here, like an exercise's machine details: rows cached before the columns
+ * The session's gym (issue #454), Strava choice (issue #836) and partner
+ * (issue #891) are optional here, like an exercise's machine details: rows cached before the columns
  * existed don't carry them.
  */
-type SessionOptionalFields = "gymId" | "stravaPost";
+type SessionOptionalFields = "gymId" | "stravaPost" | "partnerName";
 export type SessionRow = Omit<SessionSelect, SessionOptionalFields> &
   Partial<Pick<SessionSelect, SessionOptionalFields>>;
 type SessionExerciseSelect = typeof sessionExercises.$inferSelect;
@@ -84,6 +85,8 @@ export type GymRow = Omit<GymSelect, "latitude" | "longitude"> &
 export type InjuryRow = typeof injuries.$inferSelect;
 export type PainCheckinRow = typeof painCheckins.$inferSelect;
 export type SickDayRow = typeof sickDays.$inferSelect;
+/** A training partner's set, logged during one of this user's workouts (issue #891). */
+export type PartnerSetRow = typeof partnerSets.$inferSelect;
 export type ExercisePreferenceRow = typeof exercisePreferences.$inferSelect;
 export type ProgressPhotoRow = typeof progressPhotos.$inferSelect;
 /** A gym card (issue #878). On the phone `code` is the code itself; only the server stores it sealed. */
@@ -145,6 +148,7 @@ export interface SyncTableRowMap {
   exercisePreferences: ExercisePreferenceRow;
   progressPhotos: ProgressPhotoRow;
   gymCards: GymCardRow;
+  partnerSets: PartnerSetRow;
 }
 
 /** A pending outbox entry — its id (a UUIDv7) doubles as the FIFO drain order. */
@@ -200,6 +204,7 @@ export type SettingsRow = Pick<
   | "tempoCues"
   | "tempoCueStyle"
   | "tempoCountReps"
+  | "showPartnerMode"
   | "showInjuryRules"
   | "injuriesAffectPrp"
   | "showInjuryHints"
@@ -245,6 +250,7 @@ export class JimDatabase extends Dexie {
   photoThumbs!: EntityTable<PhotoThumbRow, "id">;
   gymCards!: EntityTable<GymCardRow, "id">;
   gymCardArt!: EntityTable<GymCardArtRow, "id">;
+  partnerSets!: EntityTable<PartnerSetRow, "id">;
   outbox!: EntityTable<OutboxEntry, "id">;
   syncMeta!: EntityTable<SyncMetaRow, "id">;
   settings!: EntityTable<SettingsRow, "id">;
@@ -299,6 +305,10 @@ export class JimDatabase extends Dexie {
     this.version(9).stores({
       gymCards: "id, gymId, updatedAt, deletedAt",
       gymCardArt: "id",
+    });
+    // Partner mode (issue #891): a training partner's sets, apart from `sets`.
+    this.version(10).stores({
+      partnerSets: "id, sessionId, exerciseId, partnerName",
     });
   }
 }

@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: SettingsRow = {
   tempoCues: false,
   tempoCueStyle: "voice",
   tempoCountReps: false,
+  showPartnerMode: false,
   showInjuryRules: true,
   injuriesAffectPrp: true,
   showInjuryHints: true,

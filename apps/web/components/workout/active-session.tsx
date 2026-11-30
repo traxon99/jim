@@ -1,7 +1,7 @@
 "use client";
 
 import { ExercisePicker } from "@/components/exercise-picker";
-import { Bandage, Focus } from "@/components/icons/solar";
+import { Bandage, Focus, UsersRound } from "@/components/icons/solar";
 import type { ExerciseInjury } from "@/components/injuries/injury-hint";
 import { PainCheckin } from "@/components/injuries/pain-checkin";
 import { ReportInjuryCard } from "@/components/injuries/report-injury-card";
@@ -21,6 +21,7 @@ import { primeRestAlertAudio } from "@/lib/audio/rest-alert";
 import { mutate } from "@/lib/db/mutate";
 import {
   type ExerciseRow,
+  type PartnerSetRow,
   type RoutineExerciseRow,
   type SessionExerciseRow,
   type SetRow,
@@ -29,6 +30,14 @@ import {
 import { dprCallFor, dprVolumeSets } from "@/lib/dpr/calls";
 import { useDprContext } from "@/lib/dpr/use-dpr-calls";
 import { useInjuries, useTodayKey } from "@/lib/injuries/use-injuries";
+import {
+  logPartnerSet,
+  partnerLastTimes,
+  partnerSetsBySection,
+  recentPartnerNames,
+  setSessionPartner,
+  unlogPartnerSet,
+} from "@/lib/partner";
 import { ruleCallFor, ruleOf } from "@/lib/progression/calls";
 import { useRuleSnapshot } from "@/lib/progression/use-rule-snapshot";
 import { cancelSession, finalizeSession } from "@/lib/sessions/finalize-session";
@@ -39,6 +48,7 @@ import {
   DEFAULT_SETTINGS,
   showsInjuryHints,
   showsPaceTracker,
+  showsPartnerMode,
   showsSetTimer,
   showsTempoCues,
 } from "@/lib/settings";
@@ -88,6 +98,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { DoneExerciseRow } from "./done-exercise-row";
 import { FocusView, type FocusViewExercise } from "./focus-view";
 import { PaceTracker } from "./pace-tracker";
+import { type Lifter, LifterSwitch, PartnerExerciseCard, PartnerPickerCard } from "./partner-mode";
 import { ReorderExercisesSheet } from "./reorder-exercises-sheet";
 import { RestTimerBar } from "./rest-timer-bar";
 import { SessionExerciseSection } from "./session-exercise-section";
@@ -169,6 +180,9 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   const injuryData = useInjuries();
   const today = useTodayKey();
   const [reportingInjury, setReportingInjury] = useState(false);
+  // Partner mode (issue #891): whose sets the list shows, and the picker.
+  const [lifter, setLifter] = useState<Lifter>("me");
+  const [partnerPickerOpen, setPartnerPickerOpen] = useState(false);
   const openInjuries = useMemo(
     () => (injuryData?.injuries ?? []).filter((injury) => isInjuryOpenOn(injury, today)),
     [injuryData, today],
@@ -276,6 +290,25 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     [idsKey],
   );
 
+  const partnerOn = showsPartnerMode(settings);
+  const partnerName = partnerOn ? (session?.partnerName ?? null) : null;
+  // Every partner set on this phone: this workout's, plus each partner's
+  // last time on a lift and the picker's recent names. Only read with
+  // partner mode on.
+  const allPartnerSets = useLiveQuery(
+    () => (partnerOn ? db.partnerSets.toArray() : Promise.resolve<PartnerSetRow[]>([])),
+    [partnerOn],
+  );
+  const partnerSetsBySessionExercise = useMemo(
+    () => partnerSetsBySection((allPartnerSets ?? []).filter((row) => row.sessionId === id)),
+    [allPartnerSets, id],
+  );
+  const partnerLastByExercise = useMemo(
+    () => (partnerName ? partnerLastTimes(allPartnerSets ?? [], partnerName, id) : new Map()),
+    [allPartnerSets, partnerName, id],
+  );
+  const viewingPartner = partnerName !== null && lifter === "partner";
+
   const setCompletedAtBySessionExerciseId = useMemo(() => {
     const map = new Map<string, Date[]>();
     for (const set of resolveCurrentRows(rawSets ?? []).filter((s) => !s.deletedAt)) {
@@ -381,6 +414,37 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     return hasLoggedSets && isWorkoutComplete(main.length > 0 ? main : focusCandidates);
   }, [mainItems, focusCandidates, hasLoggedSets]);
 
+  // Partner mode's switch counts (issue #891): working sets logged against
+  // the plan, yours and theirs. The partner side lists the main strength
+  // lifts; cardio and warm-ups stay yours.
+  const partnerItems = useMemo(
+    () =>
+      mainItems.filter((se) => {
+        const exercise = exerciseById.get(se.exerciseId);
+        return !exercise || (!isCardioExercise(exercise) && !isWarmupExercise(exercise));
+      }),
+    [mainItems, exerciseById],
+  );
+  const myWorkingSetCount = useMemo(
+    () =>
+      partnerItems.reduce((n, se) => n + (workingSetCountBySessionExerciseId.get(se.id) ?? 0), 0),
+    [partnerItems, workingSetCountBySessionExerciseId],
+  );
+  const partnerSetCount = useMemo(
+    () =>
+      partnerItems.reduce((n, se) => n + (partnerSetsBySessionExercise.get(se.id)?.length ?? 0), 0),
+    [partnerItems, partnerSetsBySessionExercise],
+  );
+  const plannedWorkingSetCount = useMemo(() => {
+    let total = 0;
+    for (const se of partnerItems) {
+      const target = focusCandidates.find((c) => c.id === se.id)?.targetSetCount;
+      if (target == null) return null;
+      total += target;
+    }
+    return total > 0 ? total : null;
+  }, [partnerItems, focusCandidates]);
+
   const warmupComplete = useMemo(() => {
     const warmupIds = new Set(warmupItems.map((se) => se.id));
     return isWarmupComplete(focusCandidates.filter((candidate) => warmupIds.has(candidate.id)));
@@ -431,6 +495,8 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   // superset (issue #228) the rest comes after each round, not each set, and
   // focus mode moves on to the next exercise in the round by itself.
   function handleSetLogged(itemId: string, restSeconds: number, remainingPlannedSets: number) {
+    // Partner mode (issue #891): your set done, it's the partner's turn.
+    if (partnerName) setLifter("partner");
     // The set's time (issue #634) went into the set just saved.
     setTimer.clear();
     const mainIds = new Set(mainItems.map((se) => se.id));
@@ -895,6 +961,16 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
           >
             <Bandage className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
           </button>
+          {partnerOn && !partnerName && (
+            <button
+              type="button"
+              onClick={() => setPartnerPickerOpen(true)}
+              aria-label="Add a partner"
+              className="press flex h-11 w-11 items-center justify-center rounded-full bg-zinc-200/70 dark:bg-zinc-800"
+            >
+              <UsersRound className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          )}
           {sessionExercises.length > 0 && (
             <button
               type="button"
@@ -941,7 +1017,55 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
         />
       )}
 
-      {focusMode && focusedItem ? (
+      {partnerName && (
+        <LifterSwitch
+          partnerName={partnerName}
+          value={lifter}
+          onChange={setLifter}
+          myCount={myWorkingSetCount}
+          partnerCount={partnerSetCount}
+          plannedCount={plannedWorkingSetCount}
+          restRemaining={restTimer.active ? restTimer.remaining : null}
+          onEditPartner={() => setPartnerPickerOpen(true)}
+        />
+      )}
+
+      {viewingPartner && partnerName ? (
+        <div className="flex flex-col gap-3">
+          {partnerItems.map((item) => {
+            const exercise = exerciseById.get(item.exerciseId);
+            const candidate = focusCandidates.find((c) => c.id === item.id);
+            const logged = partnerSetsBySessionExercise.get(item.id) ?? [];
+            return (
+              <PartnerExerciseCard
+                key={item.id}
+                name={exercise ? exerciseDisplayName(exercise) : "Exercise"}
+                units={settings.units}
+                logged={logged}
+                lastTime={partnerLastByExercise.get(item.exerciseId) ?? []}
+                plannedCount={Math.max(
+                  candidate?.targetSetCount ?? 0,
+                  candidate?.loggedSetCount ?? 0,
+                  1,
+                )}
+                onLog={(values) => {
+                  void logPartnerSet({
+                    userId,
+                    sessionId: id,
+                    sessionExerciseId: item.id,
+                    exerciseId: item.exerciseId,
+                    partnerName,
+                    ...values,
+                  });
+                  // Their set done, it's your turn.
+                  setLifter("me");
+                }}
+                onUnlog={(row) => void unlogPartnerSet(row)}
+              />
+            );
+          })}
+        </div>
+      ) : focusMode && focusedItem ? (
         <FocusView
           title={session.name ?? "Workout"}
           titleIcon={<RoutineIconById routineId={session.routineId} />}
@@ -1144,7 +1268,22 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
         <ReportInjuryCard userId={userId} onClose={() => setReportingInjury(false)} />
       )}
 
-      {!(focusMode && focusedItem) && timerBar(true)}
+      {partnerPickerOpen && session && (
+        <PartnerPickerCard
+          current={partnerName}
+          recentNames={recentPartnerNames(allPartnerSets ?? [])}
+          onPick={(name) => {
+            void setSessionPartner(session, name);
+          }}
+          onRemove={() => {
+            void setSessionPartner(session, null);
+            setLifter("me");
+          }}
+          onClose={() => setPartnerPickerOpen(false)}
+        />
+      )}
+
+      {(viewingPartner || !(focusMode && focusedItem)) && timerBar(true)}
     </main>
   );
 }

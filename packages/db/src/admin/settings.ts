@@ -51,6 +51,7 @@ export interface SettingsPayload {
   tempoCues: boolean;
   tempoCueStyle: "voice" | "sounds";
   tempoCountReps: boolean;
+  showPartnerMode: boolean;
   showInjuryRules: boolean;
   injuriesAffectPrp: boolean;
   showInjuryHints: boolean;
@@ -99,6 +100,7 @@ export function toSettingsPayload(row: typeof users.$inferSelect): SettingsPaylo
     tempoCues: row.tempoCues,
     tempoCueStyle: row.tempoCueStyle,
     tempoCountReps: row.tempoCountReps,
+    showPartnerMode: row.showPartnerMode,
     showInjuryRules: row.showInjuryRules,
     injuriesAffectPrp: row.injuriesAffectPrp,
     showInjuryHints: row.showInjuryHints,
@@ -201,6 +203,9 @@ export function isValidSettingsPatch(body: unknown): body is Partial<SettingsPay
     return false;
   }
   if ("tempoCountReps" in candidate && typeof candidate.tempoCountReps !== "boolean") {
+    return false;
+  }
+  if ("showPartnerMode" in candidate && typeof candidate.showPartnerMode !== "boolean") {
     return false;
   }
   if ("showInjuryRules" in candidate && typeof candidate.showInjuryRules !== "boolean") {
@@ -342,6 +347,7 @@ export function toSettingsColumns(
   if (body.tempoCues !== undefined) patch.tempoCues = body.tempoCues;
   if (body.tempoCueStyle !== undefined) patch.tempoCueStyle = body.tempoCueStyle;
   if (body.tempoCountReps !== undefined) patch.tempoCountReps = body.tempoCountReps;
+  if (body.showPartnerMode !== undefined) patch.showPartnerMode = body.showPartnerMode;
   if (body.showInjuryRules !== undefined) patch.showInjuryRules = body.showInjuryRules;
   if (body.showMuscleDetail !== undefined) patch.showMuscleDetail = body.showMuscleDetail;
   if (body.injuriesAffectPrp !== undefined) patch.injuriesAffectPrp = body.injuriesAffectPrp;
