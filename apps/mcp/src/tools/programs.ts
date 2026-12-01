@@ -1,4 +1,4 @@
-import { programWeekProgress, uuidv7 } from "@jim/core";
+import { programDprGoal, programWeekProgress, uuidv7 } from "@jim/core";
 import { type DbOrTx, programRoutines, programs, routines } from "@jim/db";
 import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { UserContext } from "../context.js";
@@ -106,6 +106,7 @@ export async function listPrograms(context: UserContext) {
         isActive: program.isActive,
         notes: program.notes,
         durationWeeks: program.durationWeeks,
+        prpGoal: programDprGoal(program),
         progress: programWeekProgress(program, now),
         entries: describeEntries(own, program.mode, nameById),
       };

@@ -150,3 +150,13 @@ export function autoEndWorkoutMinutes(
   const minutes = settings.autoEndWorkoutMinutes;
   return minutes === undefined ? DEFAULT_SETTINGS.autoEndWorkoutMinutes : minutes;
 }
+
+/**
+ * Whether the PRP page shows each focused lift's tier picker (issue #907):
+ * only in Advanced. Tiers are inferred either way.
+ */
+export function showsPrpTiers(
+  settings: Pick<SettingsRow, "advancedFeatures" | "dprEnabled">,
+): boolean {
+  return settings.advancedFeatures !== false && settings.dprEnabled;
+}

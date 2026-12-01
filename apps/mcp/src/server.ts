@@ -1,8 +1,10 @@
 import {
   COMMENT_MAX_LENGTH,
+  DPR_GOALS,
   INJURY_RULE_EFFECTS,
   INJURY_RULE_NOTE_MAX,
   INJURY_RULE_REPS_MAX,
+  LIFT_TIERS,
   MAX_AUTO_END_MINUTES,
   MEASUREMENT_KINDS,
   MIN_AUTO_END_MINUTES,
@@ -100,6 +102,7 @@ import { mergeExercises } from "./tools/merge-exercises.js";
 import { listOneOffWorkouts, saveOneOffAsRoutine } from "./tools/one-off.js";
 import { createProgram, deleteProgram, listPrograms, updateProgram } from "./tools/programs.js";
 import { setPrpFocus } from "./tools/prp-focus.js";
+import { setPrpGoal, setPrpTier } from "./tools/prp-tiers.js";
 import { scheduleDateSchema, scheduleWorkout } from "./tools/schedule-workout.js";
 import { cancelScheduledWorkout, listScheduledWorkouts } from "./tools/scheduled-workouts.js";
 import { searchExercisesTool } from "./tools/search-exercises.js";
@@ -359,7 +362,7 @@ export function createMcpServer(context: UserContext): McpServer {
     {
       title: "PRP status",
       description:
-        "Read-only. Whether PR Progression (PRP, formerly DPR) is on, the current training block, and for each focused lift: its rep ranges, PRP's next call (increase / hold / deload / reenter / insufficient) with weight, target reps, target RPE (stay at or under) and reason, baseline / current / goal e1RM with on-track status, and the last 5 decisions.",
+        "Read-only. Whether PR Progression (PRP, formerly DPR) is on, the PRP goal (strength, size or both) of the block's program, the current training block, and for each focused lift: its tier (main, secondary or accessory, with the inferred tier and any override), its rep ranges, PRP's next call (increase / hold / deload / reenter / insufficient) with weight, target reps, target RPE (stay at or under) and reason, baseline / current / goal e1RM with on-track status, and the last 5 decisions.",
       inputSchema: {},
     },
     handle(() => dprStatus(context)),
@@ -384,6 +387,39 @@ export function createMcpServer(context: UserContext): McpServer {
     handle(({ dry_run, add_program_lifts, ...input }) =>
       setPrpFocus(context, { ...input, addProgramLifts: add_program_lifts, dryRun: dry_run }),
     ),
+  );
+
+  // PRP goal and lift tiers (issue #907).
+  server.registerTool(
+    "set_prp_goal",
+    {
+      title: "Set PRP goal",
+      description:
+        "Set what a program's PRP trains for, as the PRP page's and the program editor's Goal does: strength, size or both (the default). Omit program for the running PRP block's program, else the active one. The goal is stored on the program; dpr_status shows it. Calls don't change with it yet. Pass dry_run: true to preview.",
+      inputSchema: {
+        goal: z.enum(DPR_GOALS).describe("strength, size or both"),
+        program: z.string().optional().describe("Program id or name; defaults to the PRP program"),
+        dry_run: dryRunParam(false),
+      },
+    },
+    handle(({ dry_run, ...input }) => setPrpGoal(context, { ...input, dryRun: dry_run })),
+  );
+
+  server.registerTool(
+    "set_prp_tier",
+    {
+      title: "Set PRP lift tier",
+      description:
+        "Override one lift's PRP tier, as the PRP page's Advanced tier picker does. PRP infers main (barbell squat, bench, deadlift, overhead press and close variants), secondary (other compounds) or accessory (isolation) from the lift's equipment, mechanic and name; this overrides it for that lift. tier: auto clears the override. dpr_status shows each lift's tier, inferred tier and override. Pass dry_run: true to preview.",
+      inputSchema: {
+        exercise: z.string().describe("Exercise id or name"),
+        tier: z
+          .enum([...LIFT_TIERS, "auto"])
+          .describe("main, secondary, accessory, or auto to clear"),
+        dry_run: dryRunParam(false),
+      },
+    },
+    handle(({ dry_run, ...input }) => setPrpTier(context, { ...input, dryRun: dry_run })),
   );
 
   server.registerTool(

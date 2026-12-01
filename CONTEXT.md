@@ -22,6 +22,19 @@ reps, RPE cap, rep range, preset and engine version, kept once on the workout's 
 backtest <export.json>`), never an input: calls stay derived from set history (ADR-016).
 _Avoid_: PRP call history, saved call
 
+**PRP goal**:
+What a program's PRP trains for (issue #907): Strength, Size or Both (the default), stored on the
+program (`dpr_goal`). Visible in Simple mode. It picks which progression profile each tier runs
+(profiles land in a later issue); today it changes no call.
+_Avoid_: Program focus, PRP mode
+
+**Lift tier**:
+How central a lift is to a program: main (barbell squat, bench, deadlift, overhead press and close
+barbell variants), secondary (other compounds) or accessory (isolation). Inferred from equipment,
+mechanic and name by `liftTier`; the user can override it per lift in Advanced
+(`users.dpr_tier_overrides`).
+_Avoid_: Lift class, lift level
+
 ## Tempo
 
 **Tempo**:

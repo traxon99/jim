@@ -1,12 +1,21 @@
 "use client";
 
+import { GoalPicker } from "@/components/dpr/goal-picker";
 import { LoadingText } from "@/components/loading-text";
 import { BackLink } from "@/components/page-header";
 import { mutate } from "@/lib/db/mutate";
 import { type ProgramRow, db } from "@/lib/db/schema";
 import { setActiveProgram } from "@/lib/programs/set-active";
+import { DEFAULT_SETTINGS } from "@/lib/settings";
 import { getDeviceId } from "@/lib/sync/engine";
-import { PROGRAM_DURATION_OPTIONS, type ProgramMode, uuidv7 } from "@jim/core";
+import {
+  DEFAULT_DPR_GOAL,
+  type DprGoal,
+  PROGRAM_DURATION_OPTIONS,
+  type ProgramMode,
+  programDprGoal,
+  uuidv7,
+} from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -39,11 +48,13 @@ export function ProgramForm({ userId, mode, programId }: Props) {
     [programId],
   );
 
+  const settings = useLiveQuery(() => db.settings.get("me"), []) ?? DEFAULT_SETTINGS;
   const [name, setName] = useState("");
   const [programMode, setProgramMode] = useState<ProgramMode>("sequence");
   const [active, setActive] = useState(true);
   const [notes, setNotes] = useState("");
   const [durationWeeks, setDurationWeeks] = useState<number | null>(null);
+  const [dprGoal, setDprGoal] = useState<DprGoal>(DEFAULT_DPR_GOAL);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const seededFrom = useRef<string | null>(null);
@@ -58,6 +69,7 @@ export function ProgramForm({ userId, mode, programId }: Props) {
     setActive(existing.isActive);
     setNotes(existing.notes ?? "");
     setDurationWeeks(existing.durationWeeks);
+    setDprGoal(programDprGoal(existing));
   }, [existing]);
 
   // A failed save frees the button and says so instead of sticking on
@@ -90,6 +102,7 @@ export function ProgramForm({ userId, mode, programId }: Props) {
         notes: notes.trim() || null,
         position: await db.programs.count(),
         durationWeeks,
+        dprGoal,
         activatedAt: null,
         createdAt: now,
         updatedAt: now,
@@ -104,6 +117,7 @@ export function ProgramForm({ userId, mode, programId }: Props) {
         mode: programMode,
         notes: notes.trim() || null,
         durationWeeks,
+        dprGoal,
         // An already-active program getting a length for the first time
         // starts its week count now.
         activatedAt:
@@ -219,6 +233,13 @@ export function ProgramForm({ userId, mode, programId }: Props) {
               ))}
           </select>
         </label>
+
+        {settings.dprEnabled && (
+          <div className="flex flex-col gap-1 text-sm font-medium">
+            PRP goal
+            <GoalPicker value={dprGoal} onChange={setDprGoal} />
+          </div>
+        )}
 
         <label className="flex items-center gap-3 text-sm font-medium">
           <input

@@ -46,5 +46,6 @@ export const DEFAULT_SETTINGS: SettingsRow = {
   dprDefaultRepLow: 6,
   dprDefaultRepHigh: 10,
   dprPromptDismissedAt: null,
+  dprTierOverrides: {},
   onboardedAt: null,
 };

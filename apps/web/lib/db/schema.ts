@@ -71,7 +71,9 @@ type ExerciseMachineFields =
   | "secondaryTargets";
 export type ExerciseRow = Omit<ExerciseSelect, ExerciseMachineFields> &
   Partial<Pick<ExerciseSelect, ExerciseMachineFields>>;
-export type ProgramRow = typeof programs.$inferSelect;
+type ProgramSelect = typeof programs.$inferSelect;
+/** Rows cached before the PRP goal column (issue #907) don't carry it; read it with `programDprGoal`. */
+export type ProgramRow = Omit<ProgramSelect, "dprGoal"> & Partial<Pick<ProgramSelect, "dprGoal">>;
 export type ProgramRoutineRow = typeof programRoutines.$inferSelect;
 export type DprBlockRow = typeof dprBlocks.$inferSelect;
 export type DprBlockLiftRow = typeof dprBlockLifts.$inferSelect;
@@ -225,6 +227,7 @@ export type SettingsRow = Pick<
   | "dprDefaultRepLow"
   | "dprDefaultRepHigh"
   | "dprPromptDismissedAt"
+  | "dprTierOverrides"
   | "onboardedAt"
 > & { id: "me" };
 
