@@ -228,6 +228,9 @@ describe("dpr_status", () => {
         defaultRepRange: call.profile.repRange,
         backoffPct: call.profile.backoffPct,
       },
+      e1rm: call.e1rm === null ? null : Math.round(call.e1rm * 100) / 100,
+      e1rmBand: call.e1rmBand,
+      uncertain: call.uncertain,
     });
     expect(bench?.e1rm.current).toBeCloseTo(progress.currentE1rm ?? 0, 2);
     expect(bench?.status).toBe(progress.status);
@@ -247,6 +250,14 @@ describe("dpr_status", () => {
       repRange: { low: 6, high: 8 },
     });
     expect(bench?.repRanges).toEqual([{ low: 6, high: 8 }]);
+    // PRP's personal e1RM estimate (issue #909): five sessions with RPE, a sure band.
+    expect(bench?.nextCall.e1rm).toBeGreaterThan(235);
+    expect(bench?.nextCall.e1rm).toBeLessThan(260);
+    expect(bench?.nextCall.e1rmBand?.low).toBeLessThan(bench?.nextCall.e1rm ?? 0);
+    expect(bench?.nextCall.e1rmBand?.high).toBeGreaterThan(bench?.nextCall.e1rm ?? 0);
+    expect(bench?.nextCall.uncertain).toBe(false);
+    // One squat session, no RPE: a guess with a wide band.
+    expect(squat?.nextCall.uncertain).toBe(true);
     expect(bench?.e1rm).toMatchObject({ baseline: 240, goal: 260 });
     // Squat has no RPE yet.
     expect(squat?.nextCall).toMatchObject({ call: "insufficient", reason: "Add RPE for PRP" });

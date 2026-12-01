@@ -362,7 +362,7 @@ export function createMcpServer(context: UserContext): McpServer {
     {
       title: "PRP status",
       description:
-        "Read-only. Whether PR Progression (PRP, formerly DPR) is on, the PRP goal (strength, size or both) of the block's program, the current training block, and for each focused lift: its tier (main, secondary or accessory, with the inferred tier and any override), its rep ranges, PRP's next call (increase / hold / deload / reenter / insufficient) with weight, target reps, target RPE (stay at or under) and reason, baseline / current / goal e1RM with on-track status, and the last 5 decisions.",
+        "Read-only. Whether PR Progression (PRP, formerly DPR) is on, the PRP goal (strength, size or both) of the block's program, the current training block, and for each focused lift: its tier (main, secondary or accessory, with the inferred tier and any override), its rep ranges, PRP's next call (increase / hold / deload / reenter / insufficient) with weight, target reps, target RPE (stay at or under), reason, and PRP's personal e1RM estimate for the lift with its 80% band and whether it is uncertain (a new lift, a layoff, a rep range or tempo change, an injury), baseline / current / goal e1RM with on-track status, and the last 5 decisions.",
       inputSchema: {},
     },
     handle(() => dprStatus(context)),

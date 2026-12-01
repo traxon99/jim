@@ -16,3 +16,4 @@ export * from "./profile";
 export * from "./backtest";
 export * from "./backtest-export";
 export * from "./tempo";
+export * from "./estimate";

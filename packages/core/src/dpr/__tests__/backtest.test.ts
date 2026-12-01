@@ -151,6 +151,9 @@ describe("DprSuggestion", () => {
     repRange: range,
     increment: 5,
     rpeCap: 8,
+    e1rm: 240,
+    e1rmBand: { low: 230, high: 250 },
+    uncertain: false,
   };
 
   it("keeps the call, weight, target, cap, range, preset and engine version", () => {
@@ -162,6 +165,8 @@ describe("DprSuggestion", () => {
       repRange: range,
       preset: "moderate",
       version: DPR_ENGINE_VERSION,
+      e1rm: 240,
+      uncertain: false,
     });
   });
 

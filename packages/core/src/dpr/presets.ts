@@ -77,22 +77,6 @@ export const FAILURE_RPE = 10;
 export const SHORT_REST_RPE_CREDIT = 0.5;
 
 /**
- * RPE sanity check (issue #385): a session's RPE is compared with what the
- * lifter's recent e1RM (the median of up to this many earlier sessions at
- * the same rep range, needing at least two) says that weight × reps should
- * feel like.
- */
-export const RPE_BASELINE_SESSIONS = 3;
-
-/**
- * An RPE this many points off what history expects is treated as a
- * mislog or a one-off: too low and DPR judges the session at the expected
- * RPE instead; too high and the session neither qualifies nor counts as a
- * miss.
- */
-export const RPE_ABNORMAL_POINTS = 3;
-
-/**
  * Outperforming DPR (issue #385): beating the suggested weight (or the top
  * of the rep range at it) with an RPE at least this far under the preset's
  * cap means history underestimates the lifter.
