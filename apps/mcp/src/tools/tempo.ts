@@ -3,8 +3,17 @@ import {
   isCardioExercise,
   isWarmupExercise,
   isWarmupRoutine,
+  parseTierOverrides,
+  suggestedTempoChanges,
 } from "@jim/core";
-import { type DbOrTx, exercises, programRoutines, routineExercises, routines } from "@jim/db";
+import {
+  type DbOrTx,
+  exercises,
+  programRoutines,
+  routineExercises,
+  routines,
+  users,
+} from "@jim/db";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { UserContext } from "../context.js";
 import { withUserWrite } from "../context.js";
@@ -22,6 +31,12 @@ export interface SetTempoInput {
   tempo?: string | null;
   /** Per-lift tempos, applied after `tempo`. */
   exercises?: { exercise: string; tempo: string | null; routine?: string }[];
+  /**
+   * Apply the suggested tempos (issue #916), as the Tempo sheet's "Apply
+   * suggested tempos": each lift with no tempo gets its tier's, never a
+   * deadlift, Olympic lift or single. Applied before `tempo` and `exercises`.
+   */
+  applySuggested?: boolean;
   dryRun?: boolean;
 }
 
@@ -32,6 +47,8 @@ interface Lift {
   exerciseId: string;
   name: string;
   tempo: string | null;
+  exercise: typeof exercises.$inferSelect;
+  targetRepsHigh: number | null;
 }
 
 /** The routines a program runs, in order, each once; rest days and warm-ups left out. */
@@ -53,8 +70,10 @@ export async function setTempo(context: UserContext, input: SetTempoInput) {
   if ((input.routine == null) === (input.program == null)) {
     throw new Error("Pass exactly one of routine or program.");
   }
-  if (input.tempo === undefined && !input.exercises?.length) {
-    throw new Error("Pass tempo (for every lift), exercises (per lift), or both.");
+  if (input.tempo === undefined && !input.exercises?.length && !input.applySuggested) {
+    throw new Error(
+      "Pass tempo (for every lift), exercises (per lift), applySuggested, or a mix of them.",
+    );
   }
   return withUserWrite(context, input.dryRun ?? false, async (tx) => {
     const scope = input.routine
@@ -101,6 +120,8 @@ export async function setTempo(context: UserContext, input: SetTempoInput) {
           exerciseId: exercise.id,
           name: exerciseDisplayName(exercise),
           tempo: item.tempo,
+          exercise,
+          targetRepsHigh: item.targetRepsHigh,
         });
       }
     }
@@ -109,6 +130,24 @@ export async function setTempo(context: UserContext, input: SetTempoInput) {
     }
 
     const next = new Map(lifts.map((lift) => [lift.id, lift.tempo]));
+    const suggested: { exercise: string; tempo: string }[] = [];
+    if (input.applySuggested) {
+      const [user] = await tx.select().from(users).where(eq(users.id, context.userId));
+      const changes = suggestedTempoChanges(
+        lifts.map((lift) => ({
+          key: lift.id,
+          current: lift.tempo,
+          exercise: lift.exercise,
+          targetRepsHigh: lift.targetRepsHigh,
+        })),
+        parseTierOverrides(user?.dprTierOverrides),
+      );
+      for (const change of changes) {
+        next.set(change.key, change.tempo);
+        const lift = lifts.find((candidate) => candidate.id === change.key);
+        if (lift) suggested.push({ exercise: lift.name, tempo: change.tempo });
+      }
+    }
     if (input.tempo !== undefined) {
       const tempo = routineTempo(input.tempo, "every lift");
       for (const lift of lifts) next.set(lift.id, tempo);
@@ -174,6 +213,10 @@ export async function setTempo(context: UserContext, input: SetTempoInput) {
       group.lifts.push({ exercise: lift.name, tempo: next.get(lift.id) ?? null });
       byRoutine.set(lift.routineId, group);
     }
-    return { changed, routines: [...byRoutine.values()] };
+    return {
+      changed,
+      ...(input.applySuggested ? { suggested } : {}),
+      routines: [...byRoutine.values()],
+    };
   });
 }

@@ -919,7 +919,15 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
         target={target}
         settings={settings}
         dpr={
-          dprContext ? dprCallFor(dprContext, item.exerciseId, target, session?.intensity) : null
+          dprContext
+            ? dprCallFor(
+                dprContext,
+                item.exerciseId,
+                target,
+                session?.intensity,
+                item.tempo ?? null,
+              )
+            : null
         }
         volumeSets={dprVolumeSets(dprContext, item.exerciseId, target)}
         rule={

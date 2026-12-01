@@ -24,9 +24,10 @@ import {
 import { type OnTrackStatus, layoffDays, onTrackStatus } from "./goal";
 import { applyIntensity } from "./intensity";
 import { DELOAD_PCT, DPR_PRESETS, type DprPresetName } from "./presets";
-import { type DprProfile, profileForLift, profilePreset } from "./profile";
+import { type DprProfile, loadTargetReps, profileForLift, profilePreset } from "./profile";
 import { countsForDpr, dprSetRpe } from "./set-kinds";
 import { type DprSnapshot, e1rmSeries, predictionSetsFromHistory } from "./snapshot";
+import { currentTempo, tempoKey, tempoSeedWeight } from "./tempo";
 
 /**
  * Per-lift DPR status shared by the web app and the MCP server (issues
@@ -62,6 +63,8 @@ export interface DprLiftCall {
   exerciseId: string;
   decision: DprDecision;
   repRange: RepRange;
+  /** The tempo the call's history is keyed on (issue #916); null for none. */
+  tempo?: string | null;
   increment: number;
   /** The RPE the lift's working sets should stay at or under to count toward UP (the preset's cap). */
   rpeCap: number;
@@ -91,6 +94,12 @@ export function callForLift(input: {
   equipment: string | null | undefined;
   settings: DprUserSettings;
   target?: { targetRepsLow: number | null; targetRepsHigh: number | null } | null;
+  /**
+   * The tempo the lift will be done at (issue #916): the routine lift's, null
+   * for none. Left out, it is the lift's current routine tempo, else the one
+   * it was last done at.
+   */
+  tempo?: string | null;
   fallbackWeight?: number | null;
   block?: DprBlockInfo | null;
   /** The session's "how hard today?" pick (issue #235); ignored in a deload week. */
@@ -117,13 +126,31 @@ export function callForLift(input: {
   );
   const basePreset = DPR_PRESETS[settings.aggressiveness];
   const preset = profile ? profilePreset(profile, basePreset) : basePreset;
+  const tempo =
+    input.tempo === undefined ? currentTempo(snapshot, exerciseId) : tempoKey(input.tempo);
+  const sessions = sessionsForKey(snapshot.history, exerciseId, repRange, tempo);
+  // A tempo with no history yet starts a fresh comparison seeded from the
+  // lift's e1RM at its other tempo (issue #916), like a new rep range.
+  const loadFirst = profile?.mode === "load";
+  const seed =
+    sessions.length === 0
+      ? tempoSeedWeight({
+          history: snapshot.history,
+          exerciseId,
+          repRange,
+          tempo,
+          repsToFailure:
+            (loadFirst ? loadTargetReps(repRange) : repRange.low) + (10 - preset.rpeCap),
+          increment,
+        })
+      : null;
   let decision = decideNextWeight({
-    sessions: sessionsForKey(snapshot.history, exerciseId, repRange),
+    sessions,
     repRange,
     preset: basePreset,
     increment,
     now,
-    fallbackWeight: input.fallbackWeight ?? null,
+    fallbackWeight: seed ?? input.fallbackWeight ?? null,
     profile,
   });
 
@@ -143,7 +170,7 @@ export function callForLift(input: {
     decision = applyInjuryEffect(decision, input.injuryEffect, increment);
   }
   decision = applyInjuryLimit(decision, input.injuryLimit, increment);
-  return { exerciseId, decision, repRange, increment, rpeCap: preset.rpeCap, profile };
+  return { exerciseId, decision, repRange, tempo, increment, rpeCap: preset.rpeCap, profile };
 }
 
 /**
@@ -218,6 +245,8 @@ export function liftProgress(
 export interface DprLogEntry {
   sessionDate: Date;
   repRange: RepRange;
+  /** The tempo the session was done at (issue #916); null for none. */
+  tempo: string | null;
   decision: DprDecision;
 }
 
@@ -239,21 +268,28 @@ export function liftDecisionLog(input: {
     settings.increments,
     settings.plates,
   );
-  const ranges = new Map<string, RepRange>();
+  const keys = new Map<string, { range: RepRange; tempo: string | null }>();
   for (const entry of snapshot.history) {
     if (entry.exerciseId !== exerciseId) continue;
-    ranges.set(`${entry.repRange.low}-${entry.repRange.high}`, entry.repRange);
+    const tempo = tempoKey(entry.tempo);
+    keys.set(`${entry.repRange.low}-${entry.repRange.high}@${tempo ?? ""}`, {
+      range: entry.repRange,
+      tempo,
+    });
   }
   const entries: DprLogEntry[] = [];
-  for (const repRange of ranges.values()) {
-    for (const logged of decisionLog(sessionsForKey(snapshot.history, exerciseId, repRange), {
-      repRange,
-      preset: DPR_PRESETS[settings.aggressiveness],
-      increment,
-      now,
-      profile: profileForLift(snapshot.profiles, exerciseId),
-    })) {
-      entries.push({ ...logged, repRange });
+  for (const { range: repRange, tempo } of keys.values()) {
+    for (const logged of decisionLog(
+      sessionsForKey(snapshot.history, exerciseId, repRange, tempo),
+      {
+        repRange,
+        preset: DPR_PRESETS[settings.aggressiveness],
+        increment,
+        now,
+        profile: profileForLift(snapshot.profiles, exerciseId),
+      },
+    )) {
+      entries.push({ ...logged, repRange, tempo });
     }
   }
   return entries.sort((a, b) => b.sessionDate.getTime() - a.sessionDate.getTime());

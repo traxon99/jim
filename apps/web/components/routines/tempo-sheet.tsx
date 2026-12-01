@@ -1,7 +1,9 @@
 "use client";
 
+import { db } from "@/lib/db/schema";
 import { type TempoGroup, saveLiftTempos } from "@/lib/routines/tempo-groups";
-import { sharedTempo } from "@jim/core";
+import { parseTierOverrides, sharedTempo, suggestedTempoChanges } from "@jim/core";
+import { useLiveQuery } from "dexie-react-hooks";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { RoutineIcon } from "./routine-icon";
@@ -29,6 +31,32 @@ export function TempoSheet({
 }) {
   const lifts = groups.flatMap((group) => group.lifts);
   const all = sharedTempo(lifts.map((lift) => lift.item.tempo));
+  const settings = useLiveQuery(() => db.settings.get("me"), []);
+  // Lifts with no tempo get their tier's (issue #916); the button shows only
+  // while there is something to apply, so it is offered once.
+  const suggestions = suggestedTempoChanges(
+    lifts.map((lift) => ({
+      key: lift.item.id,
+      current: lift.item.tempo,
+      exercise: lift.exercise,
+      targetRepsHigh: lift.item.targetRepsHigh,
+    })),
+    parseTierOverrides(settings?.dprTierOverrides),
+  );
+
+  async function applySuggested() {
+    const byTempo = new Map<string, typeof lifts>();
+    for (const change of suggestions) {
+      const lift = lifts.find((candidate) => candidate.item.id === change.key);
+      if (lift) byTempo.set(change.tempo, [...(byTempo.get(change.tempo) ?? []), lift]);
+    }
+    for (const [tempo, group] of byTempo) {
+      await saveLiftTempos(
+        group.map((lift) => lift.item),
+        tempo,
+      );
+    }
+  }
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -77,6 +105,16 @@ export function TempoSheet({
         style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
       >
         <div className="flex flex-col gap-4">
+          {suggestions.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void applySuggested()}
+              className="min-h-11 rounded-lg border border-zinc-300 px-4 text-base font-medium transition-transform active:scale-[0.97] dark:border-zinc-700"
+            >
+              Apply suggested tempos
+            </button>
+          )}
+
           {lifts.length > 1 && (
             <div className="rounded-lg border border-zinc-200 px-3 py-3 dark:border-zinc-800">
               <TempoField

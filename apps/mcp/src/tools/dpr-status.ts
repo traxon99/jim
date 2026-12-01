@@ -198,7 +198,7 @@ export function dprStatusFromRows(input: DprStatusInput) {
         baselineE1rm: numberOrNull(lift.baselineE1rm),
         goalE1rm: numberOrNull(lift.goalE1rm),
       };
-      const { decision, repRange, rpeCap, profile } = callForLift({
+      const { decision, repRange, tempo, rpeCap, profile } = callForLift({
         snapshot,
         exerciseId: lift.exerciseId,
         equipment: exercise?.equipment,
@@ -242,6 +242,8 @@ export function dprStatusFromRows(input: DprStatusInput) {
           targetRpe: rpeCap,
           reason: decision.reason,
           repRange,
+          // The tempo the call's history is keyed on (issue #916); null for none.
+          tempo,
           // The tier × goal rules the call was made on (issue #908).
           profile: profile && {
             name: profile.name,
@@ -259,6 +261,7 @@ export function dprStatusFromRows(input: DprStatusInput) {
         recentDecisions: log.slice(0, RECENT_DECISIONS).map((entry) => ({
           after: entry.sessionDate.toISOString(),
           repRange: entry.repRange,
+          tempo: entry.tempo,
           call: entry.decision.call,
           from: entry.decision.previousWeight,
           weight: entry.decision.weight,

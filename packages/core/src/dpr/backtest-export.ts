@@ -149,6 +149,7 @@ export function backtestExport(raw: unknown, options: BacktestExportOptions = {}
       id: str(item.id),
       sessionId: str(item.sessionId),
       exerciseId: str(item.exerciseId),
+      tempo: (item.tempo as string | null | undefined) ?? null,
       deletedAt: null,
     })),
     sets,
