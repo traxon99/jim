@@ -3,6 +3,7 @@ import type {
   DprBlockRow,
   ExerciseRow,
   InjuryRow,
+  ProgramRow,
   RoutineExerciseRow,
   RoutineRow,
   SessionExerciseRow,
@@ -44,6 +45,8 @@ export interface PortalProgressionData {
   injuries?: InjuryRow[];
   /** Sick days push the block's end back as on the phone (issue #779). */
   sickDays?: SickDayRow[];
+  /** The PRP goal comes from the block's program, as on the phone (issue #908). */
+  programs?: ProgramRow[];
 }
 
 export interface PortalBlockRecap {
@@ -105,6 +108,7 @@ export function buildProgressionView(
         exercises: data.exercises,
         snapshot,
         injuries: data.injuries,
+        programs: data.programs,
         now,
       })
     : null;

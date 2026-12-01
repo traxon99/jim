@@ -24,6 +24,7 @@ import {
 import { type OnTrackStatus, layoffDays, onTrackStatus } from "./goal";
 import { applyIntensity } from "./intensity";
 import { DELOAD_PCT, DPR_PRESETS, type DprPresetName } from "./presets";
+import { type DprProfile, profileForLift, profilePreset } from "./profile";
 import { countsForDpr, dprSetRpe } from "./set-kinds";
 import { type DprSnapshot, e1rmSeries, predictionSetsFromHistory } from "./snapshot";
 
@@ -64,6 +65,8 @@ export interface DprLiftCall {
   increment: number;
   /** The RPE the lift's working sets should stay at or under to count toward UP (the preset's cap). */
   rpeCap: number;
+  /** The progression profile the call was made on (issue #908); null or absent runs the v1 rules. */
+  profile?: DprProfile | null;
 }
 
 /** The block DPR is running now (active or in its deload week); newest started wins. */
@@ -99,11 +102,12 @@ export function callForLift(input: {
   now: Date;
 }): DprLiftCall {
   const { snapshot, exerciseId, settings, now } = input;
+  const profile = profileForLift(snapshot.profiles, exerciseId);
   const repRange = resolveRepRange(
     exerciseId,
     input.target ?? null,
     snapshot.routineRanges,
-    settings.defaultRange,
+    profile?.repRange ?? settings.defaultRange,
   );
   const increment = resolveIncrement(
     input.equipment,
@@ -111,14 +115,16 @@ export function callForLift(input: {
     settings.increments,
     settings.plates,
   );
-  const preset = DPR_PRESETS[settings.aggressiveness];
+  const basePreset = DPR_PRESETS[settings.aggressiveness];
+  const preset = profile ? profilePreset(profile, basePreset) : basePreset;
   let decision = decideNextWeight({
     sessions: sessionsForKey(snapshot.history, exerciseId, repRange),
     repRange,
-    preset,
+    preset: basePreset,
     increment,
     now,
     fallbackWeight: input.fallbackWeight ?? null,
+    profile,
   });
 
   if (isDeloadWeek(input.block ?? null, now)) {
@@ -137,7 +143,7 @@ export function callForLift(input: {
     decision = applyInjuryEffect(decision, input.injuryEffect, increment);
   }
   decision = applyInjuryLimit(decision, input.injuryLimit, increment);
-  return { exerciseId, decision, repRange, increment, rpeCap: preset.rpeCap };
+  return { exerciseId, decision, repRange, increment, rpeCap: preset.rpeCap, profile };
 }
 
 /**
@@ -245,6 +251,7 @@ export function liftDecisionLog(input: {
       preset: DPR_PRESETS[settings.aggressiveness],
       increment,
       now,
+      profile: profileForLift(snapshot.profiles, exerciseId),
     })) {
       entries.push({ ...logged, repRange });
     }

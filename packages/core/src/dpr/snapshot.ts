@@ -13,10 +13,11 @@ import {
   type RepRange,
   type RoutineRepRangeSource,
   type SessionIntensity,
-  resolveRepRange,
+  routineRepRange,
 } from "./decide";
 import { sessionE1rm } from "./e1rm";
 import type { E1rmPoint } from "./goal";
+import { type DprProfileContext, profileForLift } from "./profile";
 import { countsForDpr, dprSetRpe } from "./set-kinds";
 
 /**
@@ -36,6 +37,8 @@ export interface DprSnapshot {
   completedSessionCount: number;
   /** Sick days (issue #779), YYYY-MM-DD: they push a block's end back like a layoff. */
   sickDays?: string[];
+  /** Each lift's tier and the program goal (issue #908), set by `applyDprProfiles`. */
+  profiles?: DprProfileContext | null;
 }
 
 /** The subset of each synced row the snapshot reads — Dexie and Drizzle rows both fit. */
@@ -154,14 +157,15 @@ export function buildDprSnapshot(rows: DprSourceRows, defaultRange: RepRange): D
     const routineItem = session.routineId
       ? rangeByRoutineExercise.get(`${session.routineId}:${sessionExercise.exerciseId}`)
       : undefined;
+    const routineRange = routineRepRange(
+      sessionExercise.exerciseId,
+      routineItem ?? null,
+      routineRanges,
+    );
     history.push({
       exerciseId: sessionExercise.exerciseId,
-      repRange: resolveRepRange(
-        sessionExercise.exerciseId,
-        routineItem ?? null,
-        routineRanges,
-        defaultRange,
-      ),
+      repRange: routineRange ?? { low: defaultRange.low, high: defaultRange.high },
+      rangeFromDefault: routineRange === null,
       date: session.startedAt,
       sets,
       intensity: session.intensity ?? null,
@@ -181,6 +185,25 @@ export function buildDprSnapshot(rows: DprSourceRows, defaultRange: RepRange): D
     completedSessionCount: completed.size,
     sickDays: sickDayKeys(rows.sickDays ?? []),
   };
+}
+
+/**
+ * Runs each lift on its progression profile (issue #908): sessions no routine
+ * set a range for are re-keyed to the profile's range, so the call, the log
+ * and the history all read the same (exercise, rep range) key. Lifts with no
+ * known tier keep the user's default range.
+ */
+export function applyDprProfiles(
+  snapshot: DprSnapshot,
+  profiles: DprProfileContext | null | undefined,
+): DprSnapshot {
+  if (!profiles) return snapshot;
+  const history = snapshot.history.map((entry) => {
+    if (!entry.rangeFromDefault) return entry;
+    const profile = profileForLift(profiles, entry.exerciseId);
+    return profile ? { ...entry, repRange: { ...profile.repRange } } : entry;
+  });
+  return { ...snapshot, history, profiles };
 }
 
 /**

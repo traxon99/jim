@@ -594,6 +594,7 @@ export async function loadProgressionData(): Promise<PortalProgressionData> {
     const routineExerciseRows = await tx.select().from(routineExercises);
     const injuryRows = await tx.select().from(injuries);
     const sickDayRows = await tx.select().from(sickDays);
+    const programRows = await tx.select().from(programs);
     const exerciseIds = [
       ...new Set([
         ...sessionExerciseRows.map((row) => row.exerciseId),
@@ -616,6 +617,7 @@ export async function loadProgressionData(): Promise<PortalProgressionData> {
       routineExercises: routineExerciseRows,
       injuries: injuryRows,
       sickDays: sickDayRows,
+      programs: programRows,
     };
   });
 }

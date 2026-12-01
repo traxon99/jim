@@ -16,16 +16,20 @@ function pct(n: number): string {
   return `${Math.round(n * 1000) / 10}%`;
 }
 
-/** e.g. "Add ~2.5% once you hit the top of your range at RPE ≤8 · goal +10% e1RM in 12 wks" */
+/**
+ * e.g. "~5% jumps · RPE caps 1 higher · goal +12% e1RM in 12 wks". A preset
+ * scales each lift's progression profile (issue #908): the % jump applies to
+ * double progression only, and the cap shifts from the profile's own.
+ */
 export function presetSummary(name: DprPresetName, level: ExperienceLevel): string {
   const preset = DPR_PRESETS[name];
-  const jump = preset.jumpPct === null ? "one small step" : `~${pct(preset.jumpPct)}`;
+  const jump = preset.jumpPct === null ? "One-step jumps" : `~${pct(preset.jumpPct)} jumps`;
   const when =
-    preset.qualifyingSessions > 1
-      ? `after ${preset.qualifyingSessions} sessions in a row at the top of your range`
-      : "once you hit the top of your range";
+    preset.qualifyingSessions > 1 ? ` after ${preset.qualifyingSessions} sessions in a row` : "";
+  const shift = preset.rpeCap - DPR_PRESETS.moderate.rpeCap;
+  const cap = shift === 0 ? "" : ` · RPE caps ${Math.abs(shift)} ${shift > 0 ? "higher" : "lower"}`;
   const goal = pct(GOAL_TABLE[level][preset.goalPoint]);
-  return `Add ${jump} ${when} at RPE ≤${preset.rpeCap} · goal +${goal} e1RM in 12 wks`;
+  return `${jump}${when}${cap} · goal +${goal} e1RM in 12 wks`;
 }
 
 export function formatWeight(value: number | null, units: string): string {

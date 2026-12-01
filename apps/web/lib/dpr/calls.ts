@@ -3,6 +3,7 @@ import type {
   DprBlockRow,
   ExerciseRow,
   InjuryRow,
+  ProgramRow,
   RoutineExerciseRow,
   SettingsRow,
 } from "@/lib/db/schema";
@@ -18,13 +19,18 @@ import {
   type MuscleVolumePlan,
   type OnTrackStatus,
   type SessionIntensity,
+  applyDprProfiles,
+  buildProfileContext,
   callForLift,
   dayKey,
+  goalProgramOf,
   injuryLimit,
   injuryPrpEffect,
   liftProgress,
   markInjuredHistory,
   mesocycleVolumePlan,
+  parseTierOverrides,
+  programDprGoal,
   progressionSystemFor,
   volumeAdjustedSets,
   workingSetWeights,
@@ -62,6 +68,8 @@ export function buildDprContext(input: {
   exercises: readonly ExerciseRow[];
   snapshot: DprSnapshot;
   injuries?: readonly InjuryRow[];
+  /** For the PRP goal of the block's (else the active) program (issue #908). */
+  programs?: readonly ProgramRow[];
   now: Date;
 }): DprContext | null {
   if (!input.settings.dprEnabled) return null;
@@ -80,10 +88,19 @@ export function buildDprContext(input: {
     (id) => exercises.get(id),
     (date) => dayKey(date),
   );
-  const snapshot =
+  const marked =
     history === input.snapshot.history
       ? input.snapshot
       : { ...input.snapshot, history: [...history] };
+  // Each lift runs its tier × goal profile (issue #908).
+  const snapshot = applyDprProfiles(
+    marked,
+    buildProfileContext({
+      exercises: input.exercises,
+      overrides: parseTierOverrides(input.settings.dprTierOverrides),
+      goal: programDprGoal(goalProgramOf(input.programs ?? [], block.programId)),
+    }),
+  );
   // Rows synced before the column existed have no volumeMode: off.
   const volume = block.volumeMode
     ? new Map(
@@ -345,8 +362,16 @@ export function dprTargetLine(
   if (decision.call !== "light" && decision.call !== "insufficient") {
     text += ` @ RPE ${formatWeight(info.rpeCap)}`;
   }
-  const steps = [...new Set(workingSetWeights(decision, workingSets ?? 0, info.increment))];
-  if (steps.length > 1) text += ` · sets build ${steps.map(formatWeight).join(" → ")}`;
+  const backoffPct = info.profile?.backoffPct ?? null;
+  const steps = [
+    ...new Set(workingSetWeights(decision, workingSets ?? 0, info.increment, backoffPct)),
+  ];
+  if (steps.length > 1) {
+    text +=
+      backoffPct === null
+        ? ` · sets build ${steps.map(formatWeight).join(" → ")}`
+        : ` · back-offs ${formatWeight(steps[1] as number)}`;
+  }
   return text;
 }
 
@@ -363,7 +388,9 @@ export function dprWeightPlaceholder(
   set?: { ordinal: number; count: number },
 ): string | null {
   if (!info || kind !== "working" || info.decision.weight === null) return null;
-  const ramp = set ? workingSetWeights(info.decision, set.count, info.increment) : [];
+  const ramp = set
+    ? workingSetWeights(info.decision, set.count, info.increment, info.profile?.backoffPct)
+    : [];
   return formatWeight(ramp[set?.ordinal ?? -1] ?? info.decision.weight);
 }
 

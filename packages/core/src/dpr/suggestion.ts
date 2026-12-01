@@ -3,6 +3,7 @@ import type { DprCall, DprSet, RepRange } from "./decide";
 import { rpeAdjustedE1rm } from "./e1rm";
 import type { DprLiftCall } from "./lift-status";
 import { DPR_PRESET_NAMES, type DprPresetName } from "./presets";
+import { DPR_PROFILE_NAMES, type DprProfileName } from "./profile";
 import { countsForDpr, dprSetRpe } from "./set-kinds";
 
 /**
@@ -12,8 +13,11 @@ import { countsForDpr, dprSetRpe } from "./set-kinds";
  * here feeds back into `decideNextWeight`.
  */
 
-/** Bump when the engine's rules change, so old suggestions aren't scored as the new engine's. */
-export const DPR_ENGINE_VERSION = 1;
+/**
+ * Bump when the engine's rules change, so old suggestions aren't scored as
+ * the new engine's. 2: tier × goal progression profiles (issue #908).
+ */
+export const DPR_ENGINE_VERSION = 2;
 
 export interface DprSuggestion {
   call: DprCall;
@@ -24,6 +28,8 @@ export interface DprSuggestion {
   repRange: RepRange;
   preset: DprPresetName;
   version: number;
+  /** The lift's progression profile (issue #908); absent on version 1 and on lifts with no tier. */
+  profile?: DprProfileName;
 }
 
 const CALLS: readonly DprCall[] = [
@@ -44,6 +50,7 @@ export function dprSuggestionFrom(info: DprLiftCall, preset: DprPresetName): Dpr
     repRange: { low: info.repRange.low, high: info.repRange.high },
     preset,
     version: DPR_ENGINE_VERSION,
+    ...(info.profile ? { profile: info.profile.name } : {}),
   };
 }
 
@@ -82,6 +89,9 @@ export function parseDprSuggestion(value: unknown): DprSuggestion | null {
     repRange: { low: range.low, high: range.high },
     preset: raw.preset as DprPresetName,
     version,
+    ...(DPR_PROFILE_NAMES.includes(raw.profile as DprProfileName)
+      ? { profile: raw.profile as DprProfileName }
+      : {}),
   };
 }
 

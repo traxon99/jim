@@ -16,12 +16,13 @@ export const EXPERIENCE_LEVELS: readonly ExperienceLevel[] = ["novice", "interme
  * steeply with training age — ranges informed by the dose-response and
  * training-status meta-analyses: Rhea et al. 2003 (Med Sci Sports Exerc
  * 35:456–464) and Peterson, Rhea & Alvar 2004/2005 (J Strength Cond Res
- * 18:377–382; 19:950–958).
+ * 18:377–382; 19:950–958). The advanced row (1/2/4%) follows competitive
+ * powerlifters' long-run rates (Latella et al. 2024, Sports Med; issue #908).
  */
 export const GOAL_TABLE: Readonly<Record<ExperienceLevel, Record<DprGoalPoint, number>>> = {
   novice: { low: 0.2, mid: 0.25, high: 0.3 },
   intermediate: { low: 0.08, mid: 0.1, high: 0.12 },
-  advanced: { low: 0.02, mid: 0.035, high: 0.05 },
+  advanced: { low: 0.01, mid: 0.02, high: 0.04 },
 };
 
 const TIER_TO_LEVEL: Record<StrengthStandardTier, ExperienceLevel> = {

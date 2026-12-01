@@ -6,12 +6,15 @@ import {
   type IncrementOverrides,
   type InjuryLike,
   type LiftTier,
+  applyDprProfiles,
   blockEffectiveEnd,
   blockHasEnded,
   buildDprSnapshot,
+  buildProfileContext,
   callForLift,
   currentBlockOf,
   dayKey,
+  goalProgramOf,
   injuryLimit,
   injuryPrpEffect,
   isValidTimeZone,
@@ -145,19 +148,23 @@ export function dprStatusFromRows(input: DprStatusInput) {
         }
       : undefined;
   };
-  // As on the phone: sessions logged while injured count as light days.
-  const built = buildDprSnapshot(input.rows, defaultRange);
-  const snapshot = {
-    ...built,
-    history: [...markInjuredHistory(built.history, injuryRows, musclesOf, dayKeyOf)],
-  };
-
-  const livePrograms = (input.programs ?? []).filter((program) => !program.deletedAt);
-  const goalProgram =
-    livePrograms.find((program) => program.id === block?.programId) ??
-    livePrograms.find((program) => program.isActive) ??
-    null;
+  const goalProgram = goalProgramOf(input.programs ?? [], block?.programId);
   const tierOverrides = parseTierOverrides(user.dprTierOverrides);
+
+  // As on the phone: sessions logged while injured count as light days, and
+  // each lift runs its tier × goal profile (issue #908).
+  const built = buildDprSnapshot(input.rows, defaultRange);
+  const snapshot = applyDprProfiles(
+    {
+      ...built,
+      history: [...markInjuredHistory(built.history, injuryRows, musclesOf, dayKeyOf)],
+    },
+    buildProfileContext({
+      exercises: input.exercises,
+      overrides: tierOverrides,
+      goal: programDprGoal(goalProgram),
+    }),
+  );
 
   const lifts = block
     ? input.lifts
@@ -191,7 +198,7 @@ export function dprStatusFromRows(input: DprStatusInput) {
         baselineE1rm: numberOrNull(lift.baselineE1rm),
         goalE1rm: numberOrNull(lift.goalE1rm),
       };
-      const { decision, repRange, rpeCap } = callForLift({
+      const { decision, repRange, rpeCap, profile } = callForLift({
         snapshot,
         exerciseId: lift.exerciseId,
         equipment: exercise?.equipment,
@@ -235,6 +242,13 @@ export function dprStatusFromRows(input: DprStatusInput) {
           targetRpe: rpeCap,
           reason: decision.reason,
           repRange,
+          // The tier × goal rules the call was made on (issue #908).
+          profile: profile && {
+            name: profile.name,
+            mode: profile.mode,
+            defaultRepRange: profile.repRange,
+            backoffPct: profile.backoffPct,
+          },
         },
         e1rm: {
           baseline: round(goal.baselineE1rm),

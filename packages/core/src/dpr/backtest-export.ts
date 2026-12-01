@@ -1,7 +1,19 @@
 import { type BacktestRow, backtestHistory, summarizeBacktest } from "./backtest";
 import type { DprSetKind, RepRange } from "./decide";
 import { DPR_PRESETS, type DprPresetName } from "./presets";
-import { type DprSourceRows, type DprSourceSet, buildDprSnapshot, toDprSet } from "./snapshot";
+import {
+  type DprProfileContext,
+  buildProfileContext,
+  goalProgramOf,
+  profileForLift,
+} from "./profile";
+import {
+  type DprSourceRows,
+  type DprSourceSet,
+  applyDprProfiles,
+  buildDprSnapshot,
+  toDprSet,
+} from "./snapshot";
 import {
   type BacktestSummary,
   type SuggestionScore,
@@ -10,6 +22,7 @@ import {
   scoreSuggestion,
   summarizeScores,
 } from "./suggestion";
+import { type TierExercise, parseTierOverrides, programDprGoal } from "./tier";
 
 /**
  * The backtest on a JSON data export (issue #242's `jim-export-*.json`), for
@@ -20,6 +33,7 @@ import {
 
 export interface BacktestReport {
   units: "lb" | "kg";
+  engine: BacktestEngine;
   preset: DprPresetName;
   increment: number;
   /** What PRP would suggest today, replayed over the whole history. */
@@ -47,10 +61,49 @@ function str(value: unknown): string {
   return String(value);
 }
 
+/** v1: one rule set for every lift. v2: tier × goal profiles (issue #908). */
+export type BacktestEngine = "v1" | "v2";
+
 export interface BacktestExportOptions {
   /** The smallest loadable step; defaults to 5 lb or 2.5 kg. */
   increment?: number;
   preset?: DprPresetName;
+  /** Defaults to v2. */
+  engine?: BacktestEngine;
+}
+
+/**
+ * The export's profiles: the active program's goal, and a tier for each
+ * lift the export can say one for (custom exercises carry their fields;
+ * catalog exercises only by the user's tier overrides). Other lifts replay
+ * on the v1 rules.
+ */
+function exportProfiles(data: Json, settings: Json): DprProfileContext {
+  const programs = rows(data, "programs").map((program) => ({
+    id: str(program.id),
+    isActive: program.isActive === true,
+    dprGoal: (program.dprGoal as string | null) ?? null,
+    deletedAt: null,
+  }));
+  const exercises = rows(data, "customExercises").map(
+    (exercise) =>
+      ({
+        id: str(exercise.id),
+        name: str(exercise.name),
+        equipment: (exercise.equipment as string | null) ?? null,
+        mechanic: (exercise.mechanic as TierExercise["mechanic"]) ?? null,
+        category: (exercise.category as TierExercise["category"]) ?? null,
+        primaryMuscles: (exercise.primaryMuscles as string[] | null) ?? [],
+        secondaryMuscles: (exercise.secondaryMuscles as string[] | null) ?? [],
+      }) satisfies TierExercise & { id: string },
+  );
+  const overrides = parseTierOverrides(settings.dprTierOverrides);
+  const context = buildProfileContext({
+    exercises,
+    overrides,
+    goal: programDprGoal(goalProgramOf(programs)),
+  });
+  return { ...context, tiers: { ...overrides, ...context.tiers } };
 }
 
 export function backtestExport(raw: unknown, options: BacktestExportOptions = {}): BacktestReport {
@@ -114,10 +167,13 @@ export function backtestExport(raw: unknown, options: BacktestExportOptions = {}
     })),
   };
 
-  const snapshot = buildDprSnapshot(source, defaultRange);
+  const engine = options.engine ?? "v2";
+  const profiles = engine === "v2" ? exportProfiles(data, settings) : null;
+  const snapshot = applyDprProfiles(buildDprSnapshot(source, defaultRange), profiles);
   const replayRows: BacktestRow[] = backtestHistory(snapshot.history, {
     preset,
     incrementFor: () => increment,
+    profileFor: (exerciseId) => profileForLift(profiles, exerciseId),
   });
 
   const setsBySessionExercise = new Map<string, DprSourceSet[]>();
@@ -142,6 +198,7 @@ export function backtestExport(raw: unknown, options: BacktestExportOptions = {}
 
   return {
     units,
+    engine,
     preset: preset.name,
     increment,
     replay: summarizeBacktest(replayRows),

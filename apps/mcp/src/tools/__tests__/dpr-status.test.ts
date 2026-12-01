@@ -1,6 +1,8 @@
 import {
   type DprSourceRows,
+  applyDprProfiles,
   buildDprSnapshot,
+  buildProfileContext,
   callForLift,
   liftDecisionLog,
   liftProgress,
@@ -154,7 +156,10 @@ describe("dpr_status", () => {
   });
 
   it("matches the core functions the web app uses", () => {
-    const snapshot = buildDprSnapshot(input.rows, { low: 6, high: 10 });
+    const snapshot = applyDprProfiles(
+      buildDprSnapshot(input.rows, { low: 6, high: 10 }),
+      buildProfileContext({ exercises: input.exercises, goal: "both" }),
+    );
     const settings = {
       units: "lb" as const,
       aggressiveness: "moderate" as const,
@@ -194,6 +199,12 @@ describe("dpr_status", () => {
       targetRpe: call.rpeCap,
       reason: call.decision.reason,
       repRange: call.repRange,
+      profile: call.profile && {
+        name: call.profile.name,
+        mode: call.profile.mode,
+        defaultRepRange: call.profile.repRange,
+        backoffPct: call.profile.backoffPct,
+      },
     });
     expect(bench?.e1rm.current).toBeCloseTo(progress.currentE1rm ?? 0, 2);
     expect(bench?.status).toBe(progress.status);
@@ -301,5 +312,24 @@ describe("dpr_status goal and tiers (issue #907)", () => {
       ],
     });
     expect(status.goal).toEqual({ goal: "strength", program: { id: "p", name: "PPL" } });
+  });
+  it("makes each call on the lift's tier × goal profile (issue #908)", () => {
+    const [bench, squat] = dprStatusFromRows(withTiers).lifts;
+    // Main × Both runs the strength profile: the top set judged alone, back-offs 10% lighter.
+    expect(bench?.nextCall.profile).toEqual({
+      name: "strength",
+      mode: "load",
+      defaultRepRange: { low: 3, high: 6 },
+      backoffPct: 0.1,
+    });
+    // The routine's 6–8 still wins over the profile's 3–6.
+    expect(bench?.nextCall.repRange).toEqual({ low: 6, high: 8 });
+    // No routine sets the squat's range, so it runs the accessory override's 10–20.
+    expect(squat?.nextCall.profile?.name).toBe("accessory");
+    expect(squat?.nextCall.repRange).toEqual({ low: 10, high: 20 });
+    expect(squat?.nextCall.targetRpe).toBe(9);
+
+    const size = dprStatusFromRows({ ...withTiers, programs: [program({ dprGoal: "size" })] });
+    expect(size.lifts[0]?.nextCall.profile?.name).toBe("size");
   });
 });

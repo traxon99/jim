@@ -1,5 +1,6 @@
 import { type DprHistoryEntry, type RepRange, decideNextWeight, sessionsForKey } from "./decide";
 import type { DprPreset } from "./presets";
+import { type DprProfile, profilePreset } from "./profile";
 import {
   type BacktestSummary,
   type SuggestionScore,
@@ -20,6 +21,11 @@ export interface BacktestOptions {
   preset: DprPreset;
   /** The smallest loadable step for a lift. */
   incrementFor: (exerciseId: string) => number;
+  /**
+   * A lift's progression profile (issue #908). Absent, or null for a lift,
+   * replays the v1 rules, so the two engines can be compared on one history.
+   */
+  profileFor?: (exerciseId: string) => DprProfile | null;
 }
 
 export interface BacktestRow {
@@ -45,6 +51,8 @@ export function backtestHistory(
   for (const [exerciseId, entries] of byExercise) {
     const oldestFirst = [...entries].sort((a, b) => a.date.getTime() - b.date.getTime());
     const increment = options.incrementFor(exerciseId);
+    const profile = options.profileFor?.(exerciseId) ?? null;
+    const rpeCap = profile ? profilePreset(profile, options.preset).rpeCap : options.preset.rpeCap;
     for (const entry of oldestFirst) {
       const logged = loggedTopSets(entry.sets);
       if (!logged) continue;
@@ -56,13 +64,14 @@ export function backtestHistory(
         increment,
         now: entry.date,
         fallbackWeight: null,
+        profile,
       });
       const score = scoreSuggestion(
         {
           call: decision.call,
           weight: decision.weight,
           targetReps: decision.targetReps,
-          rpeCap: options.preset.rpeCap,
+          rpeCap,
           repRange: entry.repRange,
         },
         logged,
