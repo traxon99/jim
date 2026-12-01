@@ -1,4 +1,4 @@
-import { uuidv7 } from "@jim/core";
+import { programDprGoal, uuidv7 } from "@jim/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mutate } from "../../db/mutate";
 import {
@@ -21,6 +21,7 @@ import {
   updateBlockFocus,
 } from "../block";
 import { buildDprSnapshot, e1rmSeries, loadDprSnapshot } from "../data";
+import { setProgramGoal } from "../goal";
 
 const USER_ID = "11111111-1111-1111-1111-111111111111";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -410,5 +411,33 @@ describe("settings defaults", () => {
       dprDefaultRepHigh: 10,
       dprPromptDismissedAt: null,
     });
+  });
+});
+
+describe("program PRP goal (issue #907)", () => {
+  it("stores the goal on the program row", async () => {
+    const program: ProgramRow = {
+      id: uuidv7(),
+      userId: USER_ID,
+      name: "PPL",
+      mode: "sequence",
+      isActive: true,
+      notes: null,
+      position: 0,
+      durationWeeks: null,
+      activatedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      deviceId: "d",
+      deletedAt: null,
+      serverSeq: 0,
+    };
+    await mutate("programs", program, testDb);
+    expect(programDprGoal(await testDb.programs.get(program.id))).toBe("both");
+
+    await setProgramGoal(program, "strength", testDb);
+    const saved = await testDb.programs.get(program.id);
+    expect(saved?.dprGoal).toBe("strength");
+    expect(programDprGoal(saved)).toBe("strength");
   });
 });

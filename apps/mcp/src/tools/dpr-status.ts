@@ -5,6 +5,7 @@ import {
   type ExperienceLevel,
   type IncrementOverrides,
   type InjuryLike,
+  type LiftTier,
   blockEffectiveEnd,
   blockHasEnded,
   buildDprSnapshot,
@@ -17,13 +18,17 @@ import {
   liftDecisionLog,
   liftProgress,
   liftRepRanges,
+  liftTier,
   markInjuredHistory,
+  parseTierOverrides,
+  programDprGoal,
 } from "@jim/core";
 import {
   dprBlockLifts,
   dprBlocks,
   exercises,
   injuries,
+  programs,
   routineExercises,
   routines,
   sessionExercises,
@@ -51,9 +56,20 @@ export interface DprStatusInput {
     availablePlates?: readonly (number | string)[];
     /** Off, injuries are tracking only and PRP ignores them (issue #731). */
     injuriesAffectPrp?: boolean;
+    /** Per-lift tier overrides, by exercise id (issue #907). */
+    dprTierOverrides?: Record<string, LiftTier>;
   };
+  /** Programs, for the PRP goal of the block's (else the active) program (issue #907). */
+  programs?: readonly {
+    id: string;
+    name: string;
+    isActive: boolean;
+    dprGoal?: string | null;
+    deletedAt: Date | null;
+  }[];
   blocks: readonly (DprBlockInfo & {
     id: string;
+    programId?: string | null;
     aggressiveness: DprPresetName;
     experience: ExperienceLevel;
     deletedAt: Date | null;
@@ -70,6 +86,8 @@ export interface DprStatusInput {
     id: string;
     name: string;
     equipment: string | null;
+    mechanic?: "compound" | "isolation" | null;
+    category?: "strength" | "warmup" | "cardio" | null;
     primaryMuscles?: readonly string[];
     secondaryMuscles?: readonly string[];
   }[];
@@ -83,6 +101,15 @@ export interface DprStatusInput {
 
 function numberOrNull(value: string | null): number | null {
   return value === null ? null : Number(value);
+}
+
+/** A lift's tier (issue #907): the one PRP uses, what was inferred, and any override. */
+function liftTierInfo(
+  exercise: DprStatusInput["exercises"][number] | undefined,
+  override: LiftTier | undefined,
+) {
+  const inferred = exercise ? liftTier(exercise) : null;
+  return { tier: override ?? inferred, inferred, override: override ?? null };
 }
 
 const round = (n: number | null) => (n === null ? null : Math.round(n * 100) / 100);
@@ -125,6 +152,13 @@ export function dprStatusFromRows(input: DprStatusInput) {
     history: [...markInjuredHistory(built.history, injuryRows, musclesOf, dayKeyOf)],
   };
 
+  const livePrograms = (input.programs ?? []).filter((program) => !program.deletedAt);
+  const goalProgram =
+    livePrograms.find((program) => program.id === block?.programId) ??
+    livePrograms.find((program) => program.isActive) ??
+    null;
+  const tierOverrides = parseTierOverrides(user.dprTierOverrides);
+
   const lifts = block
     ? input.lifts
         .filter((lift) => lift.blockId === block.id && !lift.deletedAt)
@@ -135,6 +169,11 @@ export function dprStatusFromRows(input: DprStatusInput) {
   return {
     enabled: user.dprEnabled,
     preset: user.dprAggressiveness,
+    // What the program trains for (issue #907): the running block's program, else the active one.
+    goal: {
+      goal: programDprGoal(goalProgram),
+      program: goalProgram && { id: goalProgram.id, name: goalProgram.name },
+    },
     experience: user.dprExperience,
     units: user.units,
     block: block && {
@@ -186,6 +225,7 @@ export function dprStatusFromRows(input: DprStatusInput) {
       });
       return {
         exercise: { id: lift.exerciseId, name: exercise?.name ?? null },
+        tier: liftTierInfo(exercise, tierOverrides[lift.exerciseId]),
         repRanges: liftRepRanges(snapshot, lift.exerciseId),
         nextCall: {
           call: decision.call,
@@ -231,6 +271,7 @@ export async function dprStatus(context: UserContext) {
     const itemRows = await tx.select().from(routineExercises);
     const injuryRows = await tx.select().from(injuries);
     const sickDayRows = await tx.select().from(sickDays);
+    const programRows = await tx.select().from(programs);
     const exerciseIds = [...new Set(liftRows.map((lift) => lift.exerciseId))];
     const exerciseRows = exerciseIds.length
       ? await tx
@@ -238,6 +279,8 @@ export async function dprStatus(context: UserContext) {
             id: exercises.id,
             name: exercises.name,
             equipment: exercises.equipment,
+            mechanic: exercises.mechanic,
+            category: exercises.category,
             primaryMuscles: exercises.primaryMuscles,
             secondaryMuscles: exercises.secondaryMuscles,
           })
@@ -249,6 +292,7 @@ export async function dprStatus(context: UserContext) {
       user,
       blocks: blockRows,
       lifts: liftRows,
+      programs: programRows,
       exercises: exerciseRows,
       rows: {
         sessions: sessionRows,

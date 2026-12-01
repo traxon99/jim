@@ -264,3 +264,42 @@ describe("dpr_status with injuries (issue #731)", () => {
     expect(benchCall(tracking)).not.toBe("light");
   });
 });
+
+describe("dpr_status goal and tiers (issue #907)", () => {
+  const withTiers: DprStatusInput = {
+    ...input,
+    user: { ...input.user, dprTierOverrides: { squat: "accessory" } },
+    exercises: [
+      { id: "bench", name: "Bench Press", equipment: "barbell", mechanic: "compound" },
+      { id: "squat", name: "Barbell Squat", equipment: "barbell", mechanic: "compound" },
+    ],
+  };
+  const program = (over: Partial<NonNullable<DprStatusInput["programs"]>[number]>) => ({
+    id: "p",
+    name: "PPL",
+    isActive: true,
+    deletedAt: null,
+    ...over,
+  });
+
+  it("shows each lift's tier, the inferred one and any override", () => {
+    const [bench, squat] = dprStatusFromRows(withTiers).lifts;
+    expect(bench?.tier).toEqual({ tier: "main", inferred: "main", override: null });
+    expect(squat?.tier).toEqual({ tier: "accessory", inferred: "main", override: "accessory" });
+  });
+
+  it("defaults the goal to both with no program", () => {
+    expect(dprStatusFromRows(withTiers).goal).toEqual({ goal: "both", program: null });
+  });
+
+  it("reads the goal from the active program", () => {
+    const status = dprStatusFromRows({
+      ...withTiers,
+      programs: [
+        program({ id: "old", name: "Old", isActive: false, dprGoal: "size" }),
+        program({ dprGoal: "strength" }),
+      ],
+    });
+    expect(status.goal).toEqual({ goal: "strength", program: { id: "p", name: "PPL" } });
+  });
+});

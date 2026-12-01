@@ -11,5 +11,6 @@ export * from "./ramp";
 export * from "./set-kinds";
 export * from "./volume";
 export * from "./suggestion";
+export * from "./tier";
 export * from "./backtest";
 export * from "./backtest-export";

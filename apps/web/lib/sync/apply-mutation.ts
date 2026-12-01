@@ -227,7 +227,16 @@ export const LWW_TABLES: Record<Exclude<SyncTable, "sets">, LwwTable> = {
   },
   programs: {
     table: programs,
-    updatable: ["name", "mode", "isActive", "notes", "position", "durationWeeks", "activatedAt"],
+    updatable: [
+      "name",
+      "mode",
+      "isActive",
+      "notes",
+      "position",
+      "durationWeeks",
+      "activatedAt",
+      "dprGoal",
+    ],
   },
   programRoutines: {
     table: programRoutines,

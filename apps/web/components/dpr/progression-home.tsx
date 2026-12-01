@@ -195,6 +195,7 @@ export function ProgressionHome({ userId }: { userId: string }) {
           snapshot={snapshot}
           settings={settings}
           programLiftIds={programLiftIds}
+          program={blockProgram ?? activeProgram}
         />
         <div className="flex flex-col gap-2">
           <Link

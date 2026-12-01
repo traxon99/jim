@@ -148,6 +148,8 @@ export const dprAggressivenessEnum = pgEnum("dpr_aggressiveness", [
   "aggressive",
 ]);
 export const dprExperienceEnum = pgEnum("dpr_experience", ["novice", "intermediate", "advanced"]);
+// A program's PRP goal (issue #907). Mirrors @jim/core's DprGoal.
+export const dprGoalEnum = pgEnum("dpr_goal", ["strength", "size", "both"]);
 export const dprBlockStatusEnum = pgEnum("dpr_block_status", ["active", "deload", "completed"]);
 // A DPR user's "how hard today?" pick for one session (issue #235). Mirrors
 // @jim/core's SessionIntensity.
@@ -332,6 +334,12 @@ export const users = pgTable(
     dprDefaultRepLow: integer("dpr_default_rep_low").notNull().default(6),
     dprDefaultRepHigh: integer("dpr_default_rep_high").notNull().default(10),
     dprPromptDismissedAt: timestamp("dpr_prompt_dismissed_at", { withTimezone: true }),
+    // Per-lift tier overrides (issue #907), exercise id → "main" | "secondary"
+    // | "accessory"; a lift without one uses @jim/core's inferred `liftTier`.
+    dprTierOverrides: jsonb("dpr_tier_overrides")
+      .$type<Record<string, "main" | "secondary" | "accessory">>()
+      .notNull()
+      .default({}),
   },
   (table) => [
     uniqueIndex("users_username").on(table.username),
@@ -571,6 +579,8 @@ export const programs = pgTable(
     // it last became the active program, for "Week N of M".
     durationWeeks: integer("duration_weeks"),
     activatedAt: timestamp("activated_at", { withTimezone: true }),
+    // What PRP trains this program for (issue #907): strength, size or both.
+    dprGoal: dprGoalEnum("dpr_goal").notNull().default("both"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     deviceId: text("device_id").notNull().default(""),

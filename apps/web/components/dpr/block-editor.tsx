@@ -6,20 +6,30 @@ import {
   type DprBlockLiftRow,
   type DprBlockRow,
   type ExerciseRow,
+  type ProgramRow,
   type SettingsRow,
   db,
 } from "@/lib/db/schema";
 import { updateBlockFocus } from "@/lib/dpr/block";
 import type { DprSnapshot } from "@/lib/dpr/data";
-import { patchSettings } from "@/lib/settings";
+import { setProgramGoal, setTierOverride } from "@/lib/dpr/goal";
+import { patchSettings, showsPrpTiers } from "@/lib/settings";
 import {
   DPR_PRESET_NAMES,
   type DprPresetName,
+  LIFT_TIERS,
+  LIFT_TIER_LABELS,
+  type LiftTier,
   exerciseDisplayName,
   isDprFocusable,
+  isLiftTier,
+  liftTier,
+  parseTierOverrides,
+  programDprGoal,
   prpFocusOptions,
 } from "@jim/core";
 import { useMemo, useState } from "react";
+import { GoalPicker } from "./goal-picker";
 import { PRESET_LABELS, presetSummary } from "./labels";
 
 /**
@@ -36,6 +46,7 @@ export function BlockEditor({
   snapshot,
   settings,
   programLiftIds,
+  program,
 }: {
   block: DprBlockRow;
   lifts: readonly DprBlockLiftRow[];
@@ -44,6 +55,8 @@ export function BlockEditor({
   settings: SettingsRow;
   /** Exercises in the block's program, in program order (issue #889). */
   programLiftIds: readonly string[];
+  /** The block's program, else the active one: where the PRP goal lives (issue #907). */
+  program: ProgramRow | null;
 }) {
   const current = useMemo(() => lifts.map((lift) => lift.exerciseId), [lifts]);
   const [focus, setFocus] = useState<string[]>(current);
@@ -80,6 +93,25 @@ export function BlockEditor({
     if (!result.ok) setError(result.error);
   }
 
+  async function saveGoal(goal: Parameters<typeof setProgramGoal>[1]) {
+    if (!program) return;
+    setError(null);
+    try {
+      await setProgramGoal(program, goal);
+    } catch {
+      setError("Couldn't save. Try again.");
+    }
+  }
+
+  const tierOverrides = parseTierOverrides(settings.dprTierOverrides);
+  const showTiers = showsPrpTiers(settings);
+
+  async function saveTier(exerciseId: string, tier: LiftTier | null) {
+    setError(null);
+    const result = await setTierOverride(settings.dprTierOverrides, exerciseId, tier);
+    if (!result.ok) setError(result.error);
+  }
+
   async function saveFocus() {
     setSaving(true);
     setError(null);
@@ -98,6 +130,15 @@ export function BlockEditor({
 
   return (
     <section className="flex flex-col gap-4">
+      {program && (
+        <div className="flex flex-col gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-500">
+            Goal
+          </h2>
+          <GoalPicker value={programDprGoal(program)} onChange={(goal) => void saveGoal(goal)} />
+        </div>
+      )}
+
       <div className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-500">
           Aggressiveness
@@ -138,9 +179,16 @@ export function BlockEditor({
                   type="checkbox"
                   checked={focus.includes(exercise.id)}
                   onChange={() => toggle(exercise.id)}
-                  className="h-5 w-5 accent-accent"
+                  className="h-5 w-5 shrink-0 accent-accent"
                 />
               </label>
+              {showTiers && focus.includes(exercise.id) && (
+                <TierSelect
+                  exercise={exercise}
+                  override={tierOverrides[exercise.id]}
+                  onChange={(value) => void saveTier(exercise.id, value)}
+                />
+              )}
             </li>
           ))}
         </ul>
@@ -190,5 +238,35 @@ export function BlockEditor({
 
       {error && <p className="allow-pwa-select text-xs text-red-600 dark:text-red-500">{error}</p>}
     </section>
+  );
+}
+
+/** A lift's tier (Advanced, issue #907). Picking the inferred tier clears the override. */
+function TierSelect({
+  exercise,
+  override,
+  onChange,
+}: {
+  exercise: ExerciseRow;
+  override: LiftTier | undefined;
+  onChange: (tier: LiftTier | null) => void;
+}) {
+  const inferred = liftTier(exercise);
+  return (
+    <select
+      aria-label={`${exerciseDisplayName(exercise)} tier`}
+      value={override ?? inferred}
+      onChange={(event) => {
+        const tier = event.target.value;
+        if (isLiftTier(tier)) onChange(tier === inferred ? null : tier);
+      }}
+      className="mb-2 min-h-11 w-full min-w-0 rounded-lg border border-zinc-300 bg-white px-3 text-base text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+    >
+      {LIFT_TIERS.map((tier) => (
+        <option key={tier} value={tier}>
+          {LIFT_TIER_LABELS[tier]}
+        </option>
+      ))}
+    </select>
   );
 }

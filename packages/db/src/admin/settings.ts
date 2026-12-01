@@ -71,6 +71,7 @@ export interface SettingsPayload {
   dprDefaultRepLow: number;
   dprDefaultRepHigh: number;
   dprPromptDismissedAt: string | null;
+  dprTierOverrides: Record<string, "main" | "secondary" | "accessory">;
   onboardedAt: string | null;
   /** The phone's IANA zone (issue #511); the server's week math uses it. */
   timeZone: string | null;
@@ -120,6 +121,7 @@ export function toSettingsPayload(row: typeof users.$inferSelect): SettingsPaylo
     dprDefaultRepLow: row.dprDefaultRepLow,
     dprDefaultRepHigh: row.dprDefaultRepHigh,
     dprPromptDismissedAt: row.dprPromptDismissedAt?.toISOString() ?? null,
+    dprTierOverrides: row.dprTierOverrides,
     onboardedAt: row.onboardedAt?.toISOString() ?? null,
     timeZone: row.timeZone,
   };
@@ -285,6 +287,9 @@ export function isValidSettingsPatch(body: unknown): body is Partial<SettingsPay
   ) {
     return false;
   }
+  if ("dprTierOverrides" in candidate && !isValidTierOverrides(candidate.dprTierOverrides)) {
+    return false;
+  }
   if ("dprPromptDismissedAt" in candidate && candidate.dprPromptDismissedAt !== null) {
     const value = candidate.dprPromptDismissedAt;
     if (typeof value !== "string" || Number.isNaN(Date.parse(value))) return false;
@@ -303,6 +308,15 @@ export function isValidSettingsPatch(body: unknown): body is Partial<SettingsPay
 }
 
 /** `{ [bucket]: { lb?: n, kg?: n } }` with known buckets and positive steps. */
+const LIFT_TIER_VALUES = new Set(["main", "secondary", "accessory"]);
+
+function isValidTierOverrides(
+  value: unknown,
+): value is Record<string, "main" | "secondary" | "accessory"> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  return Object.values(value).every((tier) => LIFT_TIER_VALUES.has(tier as string));
+}
+
 function isValidIncrements(value: unknown): value is Record<string, Record<string, number>> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   for (const [bucket, steps] of Object.entries(value)) {
@@ -377,6 +391,7 @@ export function toSettingsColumns(
   }
   if (body.dprDefaultRepLow !== undefined) patch.dprDefaultRepLow = body.dprDefaultRepLow;
   if (body.dprDefaultRepHigh !== undefined) patch.dprDefaultRepHigh = body.dprDefaultRepHigh;
+  if (body.dprTierOverrides !== undefined) patch.dprTierOverrides = body.dprTierOverrides;
   if (body.dprPromptDismissedAt !== undefined) {
     patch.dprPromptDismissedAt =
       body.dprPromptDismissedAt === null ? null : new Date(body.dprPromptDismissedAt);
