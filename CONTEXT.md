@@ -43,6 +43,15 @@ step up only at the top of the range). The routine's rep range still wins; the p
 cap. Derived on every read, never stored.
 _Avoid_: PRP mode, progression scheme
 
+**Pushed lift / held lift**:
+PRP's weekly rotation (issue #910, `computeRotation`): each week a few lifts are pushed (may go UP)
+and the rest are held. About one pushed lift per major muscle group, about a third of the lifts, or
+a manual count; one per muscle group and movement pattern; the lift that has waited longest by
+credit (main 2, secondary 1.5, accessory 1, Liked +0.5 a week) goes first. Novices push every lift,
+intermediates re-pick weekly, advanced lifters every two weeks. Pins and one-week skips are stored in
+`users.dpr_rotation`; the rotation is replayed from the block's start on every read, never stored.
+_Avoid_: Focus lift (that's the block's list), active lift
+
 ## Tempo
 
 **Tempo**:

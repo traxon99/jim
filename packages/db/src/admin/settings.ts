@@ -1,4 +1,9 @@
-import { isValidAutoEndMinutes, isValidTimeZone, isValidWeeklyWorkoutGoal } from "@jim/core";
+import {
+  isValidAutoEndMinutes,
+  isValidRotationConfig,
+  isValidTimeZone,
+  isValidWeeklyWorkoutGoal,
+} from "@jim/core";
 import type { users } from "../index";
 
 /**
@@ -72,6 +77,12 @@ export interface SettingsPayload {
   dprDefaultRepHigh: number;
   dprPromptDismissedAt: string | null;
   dprTierOverrides: Record<string, "main" | "secondary" | "accessory">;
+  /** PRP's rotation config (issue #910): manual count, pins and skips. */
+  dprRotation: {
+    count?: number | null;
+    pins?: string[];
+    skips?: { exerciseId: string; week: string }[];
+  };
   onboardedAt: string | null;
   /** The phone's IANA zone (issue #511); the server's week math uses it. */
   timeZone: string | null;
@@ -122,6 +133,7 @@ export function toSettingsPayload(row: typeof users.$inferSelect): SettingsPaylo
     dprDefaultRepHigh: row.dprDefaultRepHigh,
     dprPromptDismissedAt: row.dprPromptDismissedAt?.toISOString() ?? null,
     dprTierOverrides: row.dprTierOverrides,
+    dprRotation: row.dprRotation,
     onboardedAt: row.onboardedAt?.toISOString() ?? null,
     timeZone: row.timeZone,
   };
@@ -290,6 +302,9 @@ export function isValidSettingsPatch(body: unknown): body is Partial<SettingsPay
   if ("dprTierOverrides" in candidate && !isValidTierOverrides(candidate.dprTierOverrides)) {
     return false;
   }
+  if ("dprRotation" in candidate && !isValidRotationConfig(candidate.dprRotation)) {
+    return false;
+  }
   if ("dprPromptDismissedAt" in candidate && candidate.dprPromptDismissedAt !== null) {
     const value = candidate.dprPromptDismissedAt;
     if (typeof value !== "string" || Number.isNaN(Date.parse(value))) return false;
@@ -392,6 +407,7 @@ export function toSettingsColumns(
   if (body.dprDefaultRepLow !== undefined) patch.dprDefaultRepLow = body.dprDefaultRepLow;
   if (body.dprDefaultRepHigh !== undefined) patch.dprDefaultRepHigh = body.dprDefaultRepHigh;
   if (body.dprTierOverrides !== undefined) patch.dprTierOverrides = body.dprTierOverrides;
+  if (body.dprRotation !== undefined) patch.dprRotation = body.dprRotation;
   if (body.dprPromptDismissedAt !== undefined) {
     patch.dprPromptDismissedAt =
       body.dprPromptDismissedAt === null ? null : new Date(body.dprPromptDismissedAt);

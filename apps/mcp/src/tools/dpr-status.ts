@@ -1,7 +1,9 @@
 import {
+  DPR_DELOAD_WEEK_DAYS,
   type DprBlockInfo,
   type DprPresetName,
   type DprSourceRows,
+  type ExercisePreferenceRowLike,
   type ExperienceLevel,
   type IncrementOverrides,
   type InjuryLike,
@@ -10,8 +12,10 @@ import {
   blockEffectiveEnd,
   blockHasEnded,
   buildDprSnapshot,
+  buildExercisePreferenceMap,
   buildProfileContext,
   callForLift,
+  computeRotation,
   currentBlockOf,
   dayKey,
   goalProgramOf,
@@ -23,12 +27,17 @@ import {
   liftRepRanges,
   liftTier,
   markInjuredHistory,
+  parseRotationConfig,
   parseTierOverrides,
   programDprGoal,
+  resolveLiftTier,
+  rotationSessions,
+  sickDayKeys,
 } from "@jim/core";
 import {
   dprBlockLifts,
   dprBlocks,
+  exercisePreferences,
   exercises,
   injuries,
   programs,
@@ -61,6 +70,10 @@ export interface DprStatusInput {
     injuriesAffectPrp?: boolean;
     /** Per-lift tier overrides, by exercise id (issue #907). */
     dprTierOverrides?: Record<string, LiftTier>;
+    /** PRP's rotation config (issue #910): manual count, pins and skips. */
+    dprRotation?: unknown;
+    /** 0 = Sunday … 6 = Saturday, where the rotation's weeks start. */
+    weekStart?: number;
   };
   /** Programs, for the PRP goal of the block's (else the active) program (issue #907). */
   programs?: readonly {
@@ -88,6 +101,7 @@ export interface DprStatusInput {
   exercises: readonly {
     id: string;
     name: string;
+    slug?: string;
     equipment: string | null;
     mechanic?: "compound" | "isolation" | null;
     category?: "strength" | "warmup" | "cardio" | null;
@@ -97,6 +111,8 @@ export interface DprStatusInput {
   rows: DprSourceRows;
   /** Live injuries (issue #627): a primary hit makes a lift's call a light day, then EASE. */
   injuries?: readonly InjuryLike[];
+  /** Like / Dislike rows (issue #795): a disliked lift is never pushed, a liked one earns more credit. */
+  preferences?: readonly ExercisePreferenceRowLike[];
   /** The user's IANA zone, for which day a session and an injury fall on. */
   timeZone?: string | null;
   now: Date;
@@ -174,6 +190,39 @@ export function dprStatusFromRows(input: DprStatusInput) {
     : [];
   const liftIds = lifts.map((lift) => lift.exerciseId);
 
+  // This week's pushed and held lifts (issue #910), replayed from the block's start.
+  const preferenceMap = buildExercisePreferenceMap(input.preferences ?? []);
+  const rotation = block
+    ? computeRotation({
+        lifts: lifts.flatMap((lift) => {
+          const exercise = exerciseById.get(lift.exerciseId);
+          if (!exercise) return [];
+          return [
+            {
+              ...exercise,
+              tier: resolveLiftTier(exercise, tierOverrides),
+              preference: exercise.slug ? (preferenceMap.get(exercise.slug) ?? null) : null,
+            },
+          ];
+        }),
+        sessions: rotationSessions(snapshot.history, dayKeyOf),
+        injuries: injuryRows,
+        sickDays: sickDayKeys(input.rows.sickDays ?? []),
+        level: block.experience,
+        config: parseRotationConfig(user.dprRotation),
+        startDay: dayKeyOf(block.startedAt),
+        today: dayKeyOf(now),
+        weekStart: user.weekStart ?? 0,
+        deloadFrom:
+          block.status === "deload"
+            ? dayKeyOf(
+                new Date(block.endsAt.getTime() - DPR_DELOAD_WEEK_DAYS * 24 * 60 * 60 * 1000),
+              )
+            : null,
+      })
+    : null;
+  const rotationOf = new Map(rotation?.lifts.map((lift) => [lift.exerciseId, lift]));
+
   return {
     enabled: user.dprEnabled,
     preset: user.dprAggressiveness,
@@ -193,8 +242,17 @@ export function dprStatusFromRows(input: DprStatusInput) {
       ended: blockHasEnded(block, snapshot, liftIds, now),
       goalsSetFor: { preset: block.aggressiveness, experience: block.experience },
     },
+    // Read-only for now: the calls don't change with it yet (issue #911 wires it in).
+    rotation: rotation && {
+      rotating: rotation.rotating,
+      cadenceWeeks: rotation.cadenceWeeks,
+      week: rotation.week,
+      pushedCount: rotation.count,
+      automatic: rotation.automatic,
+    },
     lifts: lifts.map((lift) => {
       const exercise = exerciseById.get(lift.exerciseId);
+      const rotationEntry = rotationOf.get(lift.exerciseId);
       const goal = {
         baselineE1rm: numberOrNull(lift.baselineE1rm),
         goalE1rm: numberOrNull(lift.goalE1rm),
@@ -236,6 +294,14 @@ export function dprStatusFromRows(input: DprStatusInput) {
       return {
         exercise: { id: lift.exerciseId, name: exercise?.name ?? null },
         tier: liftTierInfo(exercise, tierOverrides[lift.exerciseId]),
+        // Pushed (UP-eligible) or held this week, why, and its credit (issue #910).
+        rotation: rotationEntry
+          ? {
+              pushed: rotationEntry.pushed,
+              reason: rotationEntry.reason,
+              credit: rotationEntry.credit,
+            }
+          : null,
         repRanges: liftRepRanges(snapshot, lift.exerciseId),
         nextCall: {
           call: decision.call,
@@ -297,12 +363,14 @@ export async function dprStatus(context: UserContext) {
     const injuryRows = await tx.select().from(injuries);
     const sickDayRows = await tx.select().from(sickDays);
     const programRows = await tx.select().from(programs);
+    const preferenceRows = await tx.select().from(exercisePreferences);
     const exerciseIds = [...new Set(liftRows.map((lift) => lift.exerciseId))];
     const exerciseRows = exerciseIds.length
       ? await tx
           .select({
             id: exercises.id,
             name: exercises.name,
+            slug: exercises.slug,
             equipment: exercises.equipment,
             mechanic: exercises.mechanic,
             category: exercises.category,
@@ -328,6 +396,7 @@ export async function dprStatus(context: UserContext) {
         sickDays: sickDayRows,
       },
       injuries: injuryRows,
+      preferences: preferenceRows,
       timeZone: user.timeZone,
       now: new Date(),
     });

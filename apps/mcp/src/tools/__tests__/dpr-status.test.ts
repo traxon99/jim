@@ -155,6 +155,41 @@ describe("dpr_status", () => {
     expect(status.lifts.map((l) => l.exercise.name)).toEqual(["Bench Press", "Squat"]);
   });
 
+  it("reports this week's rotation, read-only (#910)", () => {
+    expect(status.rotation).toMatchObject({
+      rotating: true,
+      cadenceWeeks: 1,
+      pushedCount: 1,
+      automatic: true,
+    });
+    const rotationOf = (s: typeof status, id: string) =>
+      s.lifts.find((l) => l.exercise.id === id)?.rotation;
+    expect(rotationOf(status, "bench")).toMatchObject({ pushed: true, reason: "rotation" });
+    // Squat's first weighted session was this week: it joins the rotation next week.
+    expect(rotationOf(status, "squat")).toMatchObject({ pushed: false, reason: "no_weight" });
+
+    const skipped = dprStatusFromRows({
+      ...input,
+      user: {
+        ...input.user,
+        weekStart: 0,
+        dprRotation: { skips: [{ exerciseId: "bench", week: "2026-09-20" }] },
+      },
+    });
+    expect(rotationOf(skipped, "bench")).toMatchObject({ pushed: false, reason: "skipped" });
+
+    const disliked = dprStatusFromRows({
+      ...input,
+      exercises: input.exercises.map((e) => ({ ...e, slug: e.id })),
+      preferences: [
+        { exerciseSlug: "bench", preference: "dislike", updatedAt: now, deletedAt: null },
+      ],
+    });
+    expect(disliked.lifts.find((l) => l.exercise.id === "bench")?.rotation?.reason).toBe(
+      "disliked",
+    );
+  });
+
   it("reports the tempo each lift's history is keyed on (#916)", () => {
     const bench = status.lifts.find((l) => l.exercise.id === "bench");
     expect(bench?.nextCall.tempo).toBeNull();
