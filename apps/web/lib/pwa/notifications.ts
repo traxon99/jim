@@ -28,7 +28,7 @@ export const NOTIFICATION_BADGE_URL = "/icons/badge";
  * `shouldSendReleasePush`).
  */
 export const LATEST_RELEASE_NOTE =
-  "PRP now keeps a personal strength estimate for each lift and learns how you rate RPE, so odd RPEs and big days are judged better.";
+  "PRP now works out a weekly rotation of the lifts it pushes; ask Claude for this week's PRP lifts.";
 
 /** At most one "What's new" push per this long (issue #668). */
 export const RELEASE_PUSH_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;

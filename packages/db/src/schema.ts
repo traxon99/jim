@@ -340,6 +340,17 @@ export const users = pgTable(
       .$type<Record<string, "main" | "secondary" | "accessory">>()
       .notNull()
       .default({}),
+    // PRP's weekly rotation config (issue #910): a manual pushed-lift count
+    // (null is automatic), pinned lifts and one-week skips. Read it with
+    // @jim/core's `parseRotationConfig`; the rotation itself is derived.
+    dprRotation: jsonb("dpr_rotation")
+      .$type<{
+        count?: number | null;
+        pins?: string[];
+        skips?: { exerciseId: string; week: string }[];
+      }>()
+      .notNull()
+      .default({}),
   },
   (table) => [
     uniqueIndex("users_username").on(table.username),

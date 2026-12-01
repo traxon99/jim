@@ -228,6 +228,7 @@ export type SettingsRow = Pick<
   | "dprDefaultRepHigh"
   | "dprPromptDismissedAt"
   | "dprTierOverrides"
+  | "dprRotation"
   | "onboardedAt"
 > & { id: "me" };
 
