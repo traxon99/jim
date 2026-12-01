@@ -52,7 +52,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a workout's stored PRP suggesti
       exercises: bench,
     });
     await admin`
-      UPDATE session_exercises SET dpr_suggestion = ${admin.json(suggestion)}
+      UPDATE session_exercises SET dpr_suggestion = ${JSON.stringify(suggestion)}::jsonb
       WHERE session_id = ${logged.id}
     `;
     const workout = await getWorkout(context, logged.id);
@@ -69,7 +69,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a workout's stored PRP suggesti
       exercises: bench,
     });
     await admin`
-      UPDATE session_exercises SET dpr_suggestion = ${admin.json({ call: "boost" })}
+      UPDATE session_exercises SET dpr_suggestion = ${JSON.stringify({ call: "boost" })}::jsonb
       WHERE session_id = ${logged.id}
     `;
     expect((await getWorkout(context, logged.id)).exercises[0]?.prpSuggestion).toBeNull();
