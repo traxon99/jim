@@ -101,7 +101,12 @@ describe("decision log lines", () => {
     ],
   ])("%#", (d, pattern) => {
     expect(
-      formatLogEntry({ sessionDate: day(11), repRange: { low: 6, high: 8 }, decision: d }),
+      formatLogEntry({
+        sessionDate: day(11),
+        repRange: { low: 6, high: 8 },
+        tempo: null,
+        decision: d,
+      }),
     ).toMatch(pattern);
   });
 });

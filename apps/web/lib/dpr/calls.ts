@@ -151,7 +151,7 @@ export function dprVolumeSets(
 export type DprCallInfo = DprLiftCall;
 
 type RoutineTarget = Pick<RoutineExerciseRow, "targetRepsLow" | "targetRepsHigh" | "targetWeight"> &
-  Partial<Pick<RoutineExerciseRow, "progressionRule">>;
+  Partial<Pick<RoutineExerciseRow, "progressionRule" | "tempo">>;
 
 export function dprUserSettings(settings: SettingsRow): DprUserSettings {
   return {
@@ -174,6 +174,12 @@ export function dprCallFor(
   target?: RoutineTarget | null,
   /** The session's "how hard today?" pick (issue #235). */
   intensity?: SessionIntensity | null,
+  /**
+   * The tempo the lift is being done at (issue #916), the session exercise's
+   * own when a workout is running; else the routine lift's, else the one it
+   * was last done at.
+   */
+  tempo?: string | null,
 ): DprCallInfo | null {
   if (!ctx.lifts.has(exerciseId)) return null;
   const system = progressionSystemFor({ rule: ruleOf(target), dprFocused: true });
@@ -185,6 +191,7 @@ export function dprCallFor(
     equipment: ctx.exercises.get(exerciseId)?.equipment,
     settings: dprUserSettings(ctx.settings),
     target: target ?? null,
+    tempo: tempo !== undefined ? tempo : target?.tempo,
     fallbackWeight: Number.isFinite(fallback) ? fallback : null,
     block: ctx.block,
     intensity,

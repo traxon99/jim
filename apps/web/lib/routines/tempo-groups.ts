@@ -17,6 +17,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 /** One lift in a Tempo sheet (issue #850): a routine exercise that takes a tempo. */
 export interface TempoLift {
   item: RoutineExerciseRow;
+  exercise: ExerciseRow;
   name: string;
 }
 
@@ -50,7 +51,7 @@ export function tempoGroups(
       .flatMap((item) => {
         const exercise = exercisesById.get(item.exerciseId);
         if (!exercise || isWarmupExercise(exercise) || isCardioExercise(exercise)) return [];
-        return [{ item, name: exerciseDisplayName(exercise) }];
+        return [{ item, exercise, name: exerciseDisplayName(exercise) }];
       });
     if (lifts.length > 0) groups.push({ routine, lifts });
   }

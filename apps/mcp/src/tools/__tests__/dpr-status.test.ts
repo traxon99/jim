@@ -155,6 +155,28 @@ describe("dpr_status", () => {
     expect(status.lifts.map((l) => l.exercise.name)).toEqual(["Bench Press", "Squat"]);
   });
 
+  it("reports the tempo each lift's history is keyed on (#916)", () => {
+    const bench = status.lifts.find((l) => l.exercise.id === "bench");
+    expect(bench?.nextCall.tempo).toBeNull();
+    expect(bench?.recentDecisions.every((d) => d.tempo === null)).toBe(true);
+
+    const tempoed = dprStatusFromRows({
+      ...input,
+      rows: {
+        ...input.rows,
+        routineExercises: input.rows.routineExercises.map((item) => ({
+          ...item,
+          tempo: "3-1-1",
+          updatedAt: now,
+        })),
+      },
+    });
+    const next = tempoed.lifts.find((l) => l.exercise.id === "bench")?.nextCall;
+    expect(next?.tempo).toBe("3-1-1");
+    // A tempo with no history yet starts fresh instead of reusing the streak.
+    expect(next?.call).toBe("insufficient");
+  });
+
   it("matches the core functions the web app uses", () => {
     const snapshot = applyDprProfiles(
       buildDprSnapshot(input.rows, { low: 6, high: 10 }),
@@ -199,6 +221,7 @@ describe("dpr_status", () => {
       targetRpe: call.rpeCap,
       reason: call.decision.reason,
       repRange: call.repRange,
+      tempo: call.tempo,
       profile: call.profile && {
         name: call.profile.name,
         mode: call.profile.mode,

@@ -58,7 +58,7 @@ export function backtestHistory(
       if (!logged) continue;
       const prior = oldestFirst.filter((other) => other.date < entry.date);
       const decision = decideNextWeight({
-        sessions: sessionsForKey(prior, exerciseId, entry.repRange),
+        sessions: sessionsForKey(prior, exerciseId, entry.repRange, entry.tempo ?? null),
         repRange: entry.repRange,
         preset: options.preset,
         increment,

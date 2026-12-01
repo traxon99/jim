@@ -51,7 +51,7 @@ the bottom (isometric), lifting (concentric). Written as three numbers joined by
 Only the lift can be X, explosive. There is no pause at the top. Each lift in a routine has its
 own, set from the routine's or the program's Tempo sheet (issue #850). Each workout keeps a copy of
 the tempo it started with, which the lift's ⋯ menu can change for that workout; the summary then
-offers to save it into the routine (issue #865). PRP never reads it.
+offers to save it into the routine (issue #865). PRP keys a lift's history on it (issue #916): a new tempo starts a fresh comparison seeded from the old e1RM (a little lower for a slower one), and a lift that never had a tempo keeps all its history. The Tempo sheet's Apply suggested tempos sets the tier's tempo on lifts with none (isolation 3-1-1, machine compounds, rows and pulldowns 2-0-1, main lifts none; never deadlifts, Olympic lifts or singles).
 _Avoid_: cadence, rep speed
 
 **Tempo cue**:

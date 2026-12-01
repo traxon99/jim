@@ -710,7 +710,7 @@ export function createMcpServer(context: UserContext): McpServer {
     "set_tempo",
     {
       title: "Set tempo",
-      description: `Set lifting tempos for a whole routine or a whole program at once, as the phone's Tempo sheet does (issue #850): \`tempo\` puts the same tempo on every lift in scope, \`exercises\` sets single lifts (applied after \`tempo\`). Tempo is seconds lowering-pause-lifting, e.g. "3-1-1", with an optional fourth number for seconds between reps, e.g. "3-1-1-2"; the lift can be X (explosive), e.g. "2-0-X"; 0–20 each; null or "" clears. Warm-up routines and warm-up or cardio exercises take no tempo. Returns every lift's resulting tempo by routine. The user sees tempos only with Settings → Advanced → Tempo on.${PREVIEW_HINT}`,
+      description: `Set lifting tempos for a whole routine or a whole program at once, as the phone's Tempo sheet does (issue #850): \`tempo\` puts the same tempo on every lift in scope, \`exercises\` sets single lifts (applied after \`tempo\`). Tempo is seconds lowering-pause-lifting, e.g. "3-1-1", with an optional fourth number for seconds between reps, e.g. "3-1-1-2"; the lift can be X (explosive), e.g. "2-0-X"; 0–20 each; null or "" clears. Warm-up routines and warm-up or cardio exercises take no tempo. \`apply_suggested\` first gives every lift with no tempo its PRP tier's (issue #916): isolation 3-1-1, machine compounds, rows and pulldowns 2-0-1, main lifts none; never a deadlift, Olympic lift or single; a tempo already set stays. Returns every lift's resulting tempo by routine. Changing a lift's tempo starts a fresh PRP comparison for it, seeded from its previous e1RM; a lift with no tempo history keeps its PRP history. The user sees tempos only with Settings → Advanced → Tempo on.${PREVIEW_HINT}`,
       inputSchema: {
         routine: z.string().optional().describe("Routine id or exact name. Pass this or program."),
         program: z
@@ -730,10 +730,18 @@ export function createMcpServer(context: UserContext): McpServer {
             }),
           )
           .optional(),
+        apply_suggested: z
+          .boolean()
+          .optional()
+          .describe(
+            "Give every lift with no tempo its tier's suggested one, as the Tempo sheet's Apply suggested tempos",
+          ),
         dry_run: dryRunParam(false),
       },
     },
-    handle(({ dry_run, ...input }) => setTempo(context, { ...input, dryRun: dry_run })),
+    handle(({ dry_run, apply_suggested, ...input }) =>
+      setTempo(context, { ...input, applySuggested: apply_suggested, dryRun: dry_run }),
+    ),
   );
 
   server.registerTool(

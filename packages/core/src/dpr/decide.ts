@@ -16,6 +16,7 @@ import {
 } from "./presets";
 import { type DprProfile, loadTargetReps, profilePreset } from "./profile";
 import { countsForDpr, dprSetRpe, isFailureSet } from "./set-kinds";
+import { tempoKey } from "./tempo";
 
 /**
  * The DPR decision engine (issue #208): a pure function of one
@@ -684,20 +685,31 @@ export interface DprHistoryEntry extends DprSession {
   repRange: RepRange;
   /** No routine set the range, so it's the default and moves with the lift's profile. */
   rangeFromDefault?: boolean;
+  /**
+   * The tempo this session's lift was done at (issue #916), as saved on the
+   * session exercise. Absent or null is no tempo; PRP keys history on it.
+   */
+  tempo?: string | null;
 }
 
-/** One (exercise, rep range)'s sessions, newest first. */
+/**
+ * One (exercise, rep range, tempo)'s sessions, newest first (issue #916).
+ * `tempo` is null for a lift with none, which is also every session logged
+ * before tempo existed, so those keep their history.
+ */
 export function sessionsForKey(
   history: readonly DprHistoryEntry[],
   exerciseId: string,
   range: RepRange,
+  tempo: string | null = null,
 ): DprSession[] {
   return history
     .filter(
       (h) =>
         h.exerciseId === exerciseId &&
         h.repRange.low === range.low &&
-        h.repRange.high === range.high,
+        h.repRange.high === range.high &&
+        tempoKey(h.tempo) === tempoKey(tempo),
     )
     .sort((a, b) => b.date.getTime() - a.date.getTime())
     .map(({ date, sets, intensity }) => ({ date, sets, intensity }));

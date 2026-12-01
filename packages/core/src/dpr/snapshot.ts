@@ -19,6 +19,7 @@ import { sessionE1rm } from "./e1rm";
 import type { E1rmPoint } from "./goal";
 import { type DprProfileContext, profileForLift } from "./profile";
 import { countsForDpr, dprSetRpe } from "./set-kinds";
+import { tempoKey } from "./tempo";
 
 /**
  * Everything DPR derives from, read out of Dexie in one pass. DPR stores no
@@ -30,6 +31,8 @@ export interface DprSnapshot {
   history: DprHistoryEntry[];
   /** Rep ranges from every live routine, for `resolveRepRange`'s fallback. */
   routineRanges: RoutineRepRangeSource[];
+  /** Each live routine lift's tempo (issue #916), for a lift's current tempo when no routine is in play. */
+  routineTempos?: RoutineTempoSource[];
   /** The rows `focusCandidates` / `buildExerciseUsage` take. */
   usageRows: { exerciseId: string; sessionId: string; startedAt: Date }[];
   /** Start of the first completed session, or null with no history. */
@@ -55,6 +58,8 @@ export interface DprSourceRows {
     id: string;
     sessionId: string;
     exerciseId: string;
+    /** The lift's tempo when the workout started (issue #916); absent on older rows. */
+    tempo?: string | null;
     deletedAt: Date | null;
   }[];
   sets: readonly DprSourceSet[];
@@ -64,11 +69,20 @@ export interface DprSourceRows {
     exerciseId: string;
     targetRepsLow: number | null;
     targetRepsHigh: number | null;
+    /** The lift's tempo (issue #916); absent on older rows. */
+    tempo?: string | null;
     updatedAt: Date;
     deletedAt: Date | null;
   }[];
   /** Sick-day rows (issue #779); optional so older callers keep working. */
   sickDays?: readonly SickDaySource[];
+}
+
+export interface RoutineTempoSource {
+  exerciseId: string;
+  tempo: string | null;
+  /** When the owning routine lift was last updated: the most recent wins. */
+  updatedAt: Date;
 }
 
 export interface DprSourceSet {
@@ -108,6 +122,7 @@ export function buildDprSnapshot(rows: DprSourceRows, defaultRange: RepRange): D
     rows.routines.filter((routine) => !routine.deletedAt).map((routine) => [routine.id, routine]),
   );
   const routineRanges: RoutineRepRangeSource[] = [];
+  const routineTempos: RoutineTempoSource[] = [];
   const rangeByRoutineExercise = new Map<string, DprSourceRows["routineExercises"][number]>();
   for (const item of rows.routineExercises) {
     const routine = liveRoutines.get(item.routineId);
@@ -117,6 +132,11 @@ export function buildDprSnapshot(rows: DprSourceRows, defaultRange: RepRange): D
       targetRepsLow: item.targetRepsLow,
       targetRepsHigh: item.targetRepsHigh,
       updatedAt: routine.updatedAt > item.updatedAt ? routine.updatedAt : item.updatedAt,
+    });
+    routineTempos.push({
+      exerciseId: item.exerciseId,
+      tempo: tempoKey(item.tempo),
+      updatedAt: item.updatedAt,
     });
     const key = `${item.routineId}:${item.exerciseId}`;
     if (!rangeByRoutineExercise.has(key)) rangeByRoutineExercise.set(key, item);
@@ -169,6 +189,7 @@ export function buildDprSnapshot(rows: DprSourceRows, defaultRange: RepRange): D
       date: session.startedAt,
       sets,
       intensity: session.intensity ?? null,
+      tempo: tempoKey(sessionExercise.tempo),
     });
   }
 
@@ -180,6 +201,7 @@ export function buildDprSnapshot(rows: DprSourceRows, defaultRange: RepRange): D
   return {
     history,
     routineRanges,
+    routineTempos,
     usageRows,
     firstSessionAt,
     completedSessionCount: completed.size,

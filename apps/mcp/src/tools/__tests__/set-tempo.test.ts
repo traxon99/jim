@@ -84,6 +84,48 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("set_tempo (#850)", () => {
     ]);
   });
 
+  it("applies the suggested tempos to lifts with no tempo (#916)", async () => {
+    await admin`
+      INSERT INTO exercises (slug, name, tracking_type, category, mechanic, equipment, primary_muscles) VALUES
+        ('bicep-curl', 'Bicep Curl', 'weight_reps', 'strength', 'isolation', 'dumbbell', '{biceps}'),
+        ('deadlift', 'Deadlift', 'weight_reps', 'strength', 'compound', 'barbell', '{hamstrings}'),
+        ('leg-press', 'Leg Press', 'weight_reps', 'strength', 'compound', 'machine', '{quadriceps}')
+    `;
+    await createRoutine(context, {
+      name: "Pull",
+      exercises: [{ exercise: "bicep curl" }, { exercise: "deadlift" }, { exercise: "leg press" }],
+    });
+    const preview = await setTempo(context, {
+      routine: "Pull",
+      applySuggested: true,
+      dryRun: true,
+    });
+    expect(preview.suggested).toEqual([
+      { exercise: "Bicep Curl", tempo: "3-1-1" },
+      { exercise: "Leg Press", tempo: "2-0-1" },
+    ]);
+    const before = await getRoutine(context, { routine: "Pull" });
+    expect(before.exercises.map((item) => item.tempo ?? null)).toEqual([null, null, null]);
+
+    await setTempo(context, { routine: "Pull", applySuggested: true });
+    const saved = await getRoutine(context, { routine: "Pull" });
+    expect(saved.exercises.map((item) => [item.exerciseName, item.tempo ?? null])).toEqual([
+      ["Bicep Curl", "3-1-1"],
+      ["Deadlift", null],
+      ["Leg Press", "2-0-1"],
+    ]);
+
+    // A tempo already set stays; explicit values win over the suggestion.
+    const again = await setTempo(context, {
+      routine: "Pull",
+      applySuggested: true,
+      exercises: [{ exercise: "Bicep Curl", tempo: "4-0-1" }],
+    });
+    expect(again.suggested).toEqual([]);
+    const final = await getRoutine(context, { routine: "Pull" });
+    expect(final.exercises.map((item) => item.tempo ?? null)).toEqual(["4-0-1", null, "2-0-1"]);
+  });
+
   it("previews without saving", async () => {
     const result = await setTempo(context, { routine: "Legs", tempo: null, dryRun: true });
     expect(result.routines[0]?.lifts).toEqual([{ exercise: "Squat", tempo: null }]);
