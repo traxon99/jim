@@ -274,7 +274,7 @@ export function createMcpServer(context: UserContext): McpServer {
     {
       title: "Get workout",
       description:
-        "Full detail for one workout session: every exercise, every set (with rest taken vs target), PRs achieved, the session's intensity pick, the gym it was at, and `partner`: a training partner's name and sets when partner mode logged them (never part of the user's own stats).",
+        "Full detail for one workout session: every exercise, every set (with rest taken vs target), PRs achieved, the session's intensity pick, the gym it was at, each exercise's `prpSuggestion` (what PRP suggested when its rows were prefilled: call, weight, target reps, RPE cap, rep range, preset and engine version), and `partner`: a training partner's name and sets when partner mode logged them (never part of the user's own stats).",
       inputSchema: { sessionId: z.string().describe("Session id") },
     },
     handle(({ sessionId }) => getWorkout(context, sessionId)),
@@ -448,7 +448,7 @@ export function createMcpServer(context: UserContext): McpServer {
     "get_sets",
     {
       title: "Get sets",
-      description: `Read-only. Every logged set in a range of the user's local days as one flat table, oldest first: local date and time (in the user's stored time zone) plus UTC time, exercise, set type (warmup, working, drop, failure) and toFailure, weight, reps, RPE (null when not logged, never 0), rest before the set (seconds since the workout's previous set; null for the first), routine and gym. Deleted workouts and edited-away set versions are left out. Paged: up to ${GET_SETS_DEFAULT_LIMIT} rows by default; pass nextCursor back as cursor until it is null. Use this for per-set charts; use volume_report for muscle volume and repeated_target_trends for RPE at the same weight and reps.`,
+      description: `Read-only. Every logged set in a range of the user's local days as one flat table, oldest first: local date and time (in the user's stored time zone) plus UTC time, exercise, set type (warmup, working, drop, failure) and toFailure, weight, reps, RPE (null when not logged, never 0), rest before the set (seconds since the workout's previous set; null for the first), routine and gym, and prpSuggestion (what PRP suggested for that lift's section when its rows were prefilled, or null). Deleted workouts and edited-away set versions are left out. Paged: up to ${GET_SETS_DEFAULT_LIMIT} rows by default; pass nextCursor back as cursor until it is null. Use this for per-set charts; use volume_report for muscle volume and repeated_target_trends for RPE at the same weight and reps.`,
       inputSchema: {
         ...insightRange,
         exercise: insightExercise,

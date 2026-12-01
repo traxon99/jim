@@ -1,5 +1,6 @@
 import {
   ACCOUNT_ROLES,
+  type DprSuggestion,
   type InjuryExerciseRule,
   MUSCLES,
   MUSCLE_TARGETS,
@@ -756,6 +757,11 @@ export const sessionExercises = pgTable(
     // The routine exercise's tempo when this workout started (issue #845),
     // so later routine edits don't rewrite history. Null = none.
     tempo: text("tempo"),
+    // What PRP suggested when this exercise's set rows were prefilled (issue
+    // #906), @jim/core's DprSuggestion; read it with `parseDprSuggestion`.
+    // Written once and never replaced: a log to measure PRP against, not an
+    // input to it (ADR-016). Null = no PRP call, or logged before it existed.
+    dprSuggestion: jsonb("dpr_suggestion").$type<DprSuggestion>(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     deviceId: text("device_id").notNull().default(""),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),

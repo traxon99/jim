@@ -13,6 +13,7 @@ import {
   latestPainByDay,
   localTimeOfDay,
   muscleTargetChildren,
+  parseDprSuggestion,
   predictOneRepMax,
   progressDecomposition,
   rapidSetFlags,
@@ -119,6 +120,8 @@ interface LoadedSet extends InsightSet {
   distance: number | null;
   routineId: string | null;
   gymId: string | null;
+  /** What PRP suggested for the set's lift when its rows were prefilled (issue #906). */
+  dprSuggestion: unknown;
 }
 
 /**
@@ -135,6 +138,7 @@ async function loadSets(tx: DbOrTx, start: Date, end: Date, timeZone: string) {
       exerciseId: sessionExercises.exerciseId,
       routineId: sessions.routineId,
       gymId: sessions.gymId,
+      dprSuggestion: sessionExercises.dprSuggestion,
     })
     .from(sets)
     .innerJoin(sessionExercises, eq(sets.sessionExerciseId, sessionExercises.id))
@@ -169,6 +173,7 @@ async function loadSets(tx: DbOrTx, start: Date, end: Date, timeZone: string) {
       distance: set.distance == null ? null : Number(set.distance),
       routineId: place.routineId,
       gymId: place.gymId,
+      dprSuggestion: place.dprSuggestion,
     });
   }
   // Ties broken on id (UUIDv7), so get_sets' offset cursor pages a stable order.
@@ -302,6 +307,7 @@ export async function getSets(context: UserContext, input: GetSetsInput) {
         routine: set.routineId ? (routineNames.get(set.routineId) ?? null) : null,
         gymId: set.gymId && gymsById.has(set.gymId) ? set.gymId : null,
         gym: set.gymId ? (gymsById.get(set.gymId) ?? null) : null,
+        prpSuggestion: parseDprSuggestion(set.dprSuggestion),
       })),
     };
   });

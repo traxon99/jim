@@ -1,0 +1,79 @@
+import { type DprHistoryEntry, type RepRange, decideNextWeight, sessionsForKey } from "./decide";
+import type { DprPreset } from "./presets";
+import {
+  type BacktestSummary,
+  type SuggestionScore,
+  loggedTopSets,
+  scoreSuggestion,
+  summarizeScores,
+} from "./suggestion";
+
+/**
+ * Backtest (issue #906): replays a user's history oldest-first, asks
+ * `decideNextWeight` what it would have suggested before each session (from
+ * the sessions before it, at the session's own rep range), and scores that
+ * against what was logged. Pure and offline: the log of real suggestions
+ * (`DprSuggestion`) is scored with the same `scoreSuggestion`.
+ */
+
+export interface BacktestOptions {
+  preset: DprPreset;
+  /** The smallest loadable step for a lift. */
+  incrementFor: (exerciseId: string) => number;
+}
+
+export interface BacktestRow {
+  exerciseId: string;
+  date: Date;
+  repRange: RepRange;
+  increment: number;
+  score: SuggestionScore;
+}
+
+/** One row per session that had history to suggest from and a logged top set. */
+export function backtestHistory(
+  history: readonly DprHistoryEntry[],
+  options: BacktestOptions,
+): BacktestRow[] {
+  const byExercise = new Map<string, DprHistoryEntry[]>();
+  for (const entry of history) {
+    const list = byExercise.get(entry.exerciseId) ?? [];
+    list.push(entry);
+    byExercise.set(entry.exerciseId, list);
+  }
+  const rows: BacktestRow[] = [];
+  for (const [exerciseId, entries] of byExercise) {
+    const oldestFirst = [...entries].sort((a, b) => a.date.getTime() - b.date.getTime());
+    const increment = options.incrementFor(exerciseId);
+    for (const entry of oldestFirst) {
+      const logged = loggedTopSets(entry.sets);
+      if (!logged) continue;
+      const prior = oldestFirst.filter((other) => other.date < entry.date);
+      const decision = decideNextWeight({
+        sessions: sessionsForKey(prior, exerciseId, entry.repRange),
+        repRange: entry.repRange,
+        preset: options.preset,
+        increment,
+        now: entry.date,
+        fallbackWeight: null,
+      });
+      const score = scoreSuggestion(
+        {
+          call: decision.call,
+          weight: decision.weight,
+          targetReps: decision.targetReps,
+          rpeCap: options.preset.rpeCap,
+          repRange: entry.repRange,
+        },
+        logged,
+      );
+      if (score)
+        rows.push({ exerciseId, date: entry.date, repRange: entry.repRange, increment, score });
+    }
+  }
+  return rows.sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+export function summarizeBacktest(rows: readonly BacktestRow[]): BacktestSummary {
+  return summarizeScores(rows);
+}

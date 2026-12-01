@@ -10,3 +10,6 @@ export * from "./intensity";
 export * from "./ramp";
 export * from "./set-kinds";
 export * from "./volume";
+export * from "./suggestion";
+export * from "./backtest";
+export * from "./backtest-export";

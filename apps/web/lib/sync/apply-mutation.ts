@@ -183,6 +183,7 @@ export const LWW_TABLES: Record<Exclude<SyncTable, "sets">, LwwTable> = {
       "addedSets",
       "skippedSetIndices",
       "tempo",
+      "dprSuggestion",
     ],
   },
   personalRecords: {
