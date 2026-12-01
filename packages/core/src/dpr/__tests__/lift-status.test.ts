@@ -69,6 +69,30 @@ describe("callForLift", () => {
     });
     expect(call.decision).toMatchObject({ call: "increase", weight: 205 });
     expect(call.increment).toBe(2.5);
+    // One session: an e1RM estimate, but too new to be sure of (issue #909).
+    expect(call.e1rm).toBeGreaterThan(250);
+    expect(call.e1rmBand?.low).toBeLessThan(call.e1rm ?? 0);
+    expect(call.uncertain).toBe(true);
+  });
+
+  it("is sure of a steady lift's e1RM and unsure again when injured (issue #909)", () => {
+    const steady = snapshot([
+      { day: 2, weight: 200, reps: 6, rpe: 8 },
+      { day: 6, weight: 200, reps: 6, rpe: 8 },
+      { day: 9, weight: 200, reps: 6, rpe: 8 },
+      { day: 13, weight: 200, reps: 6, rpe: 8 },
+    ]);
+    const input = {
+      snapshot: steady,
+      exerciseId: "bench",
+      equipment: "barbell",
+      settings,
+      now: day(15),
+    };
+    const call = callForLift(input);
+    expect(call.uncertain).toBe(false);
+    expect(call.e1rm).toBeCloseTo(200 * (1 + 8 / 30), -1);
+    expect(callForLift({ ...input, injuryEffect: "ease" }).uncertain).toBe(true);
   });
 
   it("calls every lift at −10% (rounded down) during a deload week", () => {

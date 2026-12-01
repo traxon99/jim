@@ -313,6 +313,9 @@ describe("in-session PRP (issue #212)", () => {
       repRange: { low: 8, high: 12 },
       increment: 5,
       rpeCap: 8,
+      e1rm: null,
+      e1rmBand: null,
+      uncertain: true,
     });
     expect(dprTargetLine(info("hold", 11), "lb")).toBe("Target: 185 lb × 11 @ RPE 8");
     // Ramped working sets say how they build up to the target.

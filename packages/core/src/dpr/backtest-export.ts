@@ -1,5 +1,6 @@
 import { type BacktestRow, backtestHistory, summarizeBacktest } from "./backtest";
 import type { DprSetKind, RepRange } from "./decide";
+import { EXPERIENCE_LEVELS } from "./goal";
 import { DPR_PRESETS, type DprPresetName } from "./presets";
 import {
   type DprProfileContext,
@@ -175,6 +176,7 @@ export function backtestExport(raw: unknown, options: BacktestExportOptions = {}
     preset,
     incrementFor: () => increment,
     profileFor: (exerciseId) => profileForLift(profiles, exerciseId),
+    experience: EXPERIENCE_LEVELS.find((level) => level === settings.dprExperience) ?? null,
   });
 
   const setsBySessionExercise = new Map<string, DprSourceSet[]>();

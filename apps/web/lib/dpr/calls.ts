@@ -160,6 +160,7 @@ export function dprUserSettings(settings: SettingsRow): DprUserSettings {
     increments: settings.dprEquipmentIncrements as IncrementOverrides,
     defaultRange: defaultRepRange(settings),
     plates: settings.availablePlates,
+    experience: settings.dprExperience,
   };
 }
 

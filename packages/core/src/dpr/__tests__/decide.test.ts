@@ -280,10 +280,13 @@ describe("decideNextWeight — RPE sanity check (issue #385)", () => {
   // 185 × 8 @ RPE 8.5 is a steady ~243 e1RM, just over moderate's cap.
   const history = [s3(19, 185, 8, 8.5), s3(16, 185, 8, 8.5), s3(13, 185, 8, 8.5)];
 
-  it("judges a too-low RPE at what history expects", () => {
+  it("judges a too-low RPE at what the e1RM estimate expects (issue #909)", () => {
+    // The estimate drifts up ~0.75%/week, so 9 days on 185 × 8 is RPE 8, not 8.5…
     const d = decide([s3(28, 185, 8, 4), ...history]);
-    expect(d.call).toBe("hold");
-    expect(d.reason).toContain("RPE 4 looks low for this load, judged as 8.5");
+    expect(d.reason).toContain("RPE 4 looks low for this load, judged as 8");
+    // …which earns a normal step, not an outperformance jump off RPE 4.
+    expect(d).toMatchObject({ call: "increase", weight: 190 });
+    expect(decide([s3(28, 185, 8, 4), ...history], "conservative").call).toBe("hold");
   });
 
   it("still takes a plausible easier session at its word", () => {
@@ -291,7 +294,7 @@ describe("decideNextWeight — RPE sanity check (issue #385)", () => {
   });
 
   it("doesn't count a too-high RPE as a miss or toward a deload", () => {
-    const d = decide([s3(28, 185, 6, 10), s3(25, 185, 5, 9.5), ...history], "conservative");
+    const d = decide([s3(28, 185, 5, 9.5), s3(25, 185, 5, 9.5), ...history], "conservative");
     expect(d.call).toBe("hold");
     expect(d.reason).toContain("RPE looks high vs your history");
     expect(d.streak).toBe(0);
@@ -320,8 +323,9 @@ describe("decideNextWeight — outperforming PRP (issue #385)", () => {
     // DPR suggested 190 off 185 × 8; the user did 205 × 8 @ RPE 6.
     const d = decide([s3(28, 205, 8, 6), s3(25, 185, 8, 7.5)]);
     expect(d.call).toBe("increase");
-    // e1RM 287 → 6 reps @ RPE 8 ≈ 226, capped at +10% of 205 → 225.
-    expect(d.weight).toBe(225);
+    // The estimate moves toward 205 × 8 @ 6 (e1RM 287) but trusts a set far
+    // from failure less than 185 × 8 @ 7.5 (issue #909): a normal jump.
+    expect(d.weight).toBe(210);
     expect(d.previousWeight).toBe(205);
     expect(d.reason).toBe("Beat PRP's 190 with 3×8 @ RPE 6 — stronger than your history shows");
   });

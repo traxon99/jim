@@ -21,7 +21,8 @@ import {
   resolveIncrement,
   roundToIncrement,
 } from "./equipment-increments";
-import { type OnTrackStatus, layoffDays, onTrackStatus } from "./goal";
+import { type E1rmBand, learnRpeBias } from "./estimate";
+import { type ExperienceLevel, type OnTrackStatus, layoffDays, onTrackStatus } from "./goal";
 import { applyIntensity } from "./intensity";
 import { DELOAD_PCT, DPR_PRESETS, type DprPresetName } from "./presets";
 import { type DprProfile, loadTargetReps, profileForLift, profilePreset } from "./profile";
@@ -45,6 +46,8 @@ export interface DprUserSettings {
   defaultRange: RepRange;
   /** The user's plate sizes, so barbell steps stay loadable (issue #496). */
   plates?: readonly (number | string)[];
+  /** The lifter's level, for the e1RM estimate's expected gain (issue #909). */
+  experience?: ExperienceLevel | null;
 }
 
 export interface DprBlockInfo {
@@ -70,6 +73,31 @@ export interface DprLiftCall {
   rpeCap: number;
   /** The progression profile the call was made on (issue #908); null or absent runs the v1 rules. */
   profile?: DprProfile | null;
+  /**
+   * The lift's personal e1RM estimate at the call's tempo, its 80% band, and
+   * whether the band is too wide to trust (issue #909). Null with no history.
+   */
+  e1rm: number | null;
+  e1rmBand: E1rmBand | null;
+  uncertain: boolean;
+}
+
+/** Every session of a lift, keyed on its rep range and tempo, for the e1RM estimate (issue #909). */
+function liftEstimateSessions(snapshot: DprSnapshot, exerciseId: string) {
+  return snapshot.history
+    .filter((entry) => entry.exerciseId === exerciseId)
+    .map((entry) => ({ ...entry, tempo: entry.tempo ?? null }));
+}
+
+const rpeBiasCache = new WeakMap<object, number>();
+
+/** The lifter's RPE bias from every lift in the snapshot (issue #909), once per history. */
+export function snapshotRpeBias(snapshot: Pick<DprSnapshot, "history">): number {
+  const cached = rpeBiasCache.get(snapshot.history);
+  if (cached !== undefined) return cached;
+  const bias = learnRpeBias(snapshot.history);
+  rpeBiasCache.set(snapshot.history, bias);
+  return bias;
 }
 
 /** The block DPR is running now (active or in its deload week); newest started wins. */
@@ -152,7 +180,14 @@ export function callForLift(input: {
     now,
     fallbackWeight: seed ?? input.fallbackWeight ?? null,
     profile,
+    // The estimate reads every rep range and tempo the lift was done at (issue #909).
+    estimateSessions: liftEstimateSessions(snapshot, exerciseId),
+    tempo,
+    experience: settings.experience,
+    rpeBias: snapshotRpeBias(snapshot),
+    injured: input.injuryEffect != null,
   });
+  const estimate = decision.estimate ?? null;
 
   if (isDeloadWeek(input.block ?? null, now)) {
     const from = decision.previousWeight ?? decision.weight;
@@ -170,7 +205,18 @@ export function callForLift(input: {
     decision = applyInjuryEffect(decision, input.injuryEffect, increment);
   }
   decision = applyInjuryLimit(decision, input.injuryLimit, increment);
-  return { exerciseId, decision, repRange, tempo, increment, rpeCap: preset.rpeCap, profile };
+  return {
+    exerciseId,
+    decision,
+    repRange,
+    tempo,
+    increment,
+    rpeCap: preset.rpeCap,
+    profile,
+    e1rm: estimate?.e1rm ?? null,
+    e1rmBand: estimate?.band ?? null,
+    uncertain: estimate?.uncertain ?? true,
+  };
 }
 
 /**
@@ -287,6 +333,10 @@ export function liftDecisionLog(input: {
         increment,
         now,
         profile: profileForLift(snapshot.profiles, exerciseId),
+        estimateSessions: liftEstimateSessions(snapshot, exerciseId),
+        tempo,
+        experience: settings.experience,
+        rpeBias: snapshotRpeBias(snapshot),
       },
     )) {
       entries.push({ ...logged, repRange, tempo });

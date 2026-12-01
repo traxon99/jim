@@ -28,7 +28,7 @@ export const NOTIFICATION_BADGE_URL = "/icons/badge";
  * `shouldSendReleasePush`).
  */
 export const LATEST_RELEASE_NOTE =
-  "PRP now tells tempos apart: a new tempo starts a fresh comparison, and the Tempo sheet can apply suggested tempos.";
+  "PRP now keeps a personal strength estimate for each lift and learns how you rate RPE, so odd RPEs and big days are judged better.";
 
 /** At most one "What's new" push per this long (issue #668). */
 export const RELEASE_PUSH_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;

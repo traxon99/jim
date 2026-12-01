@@ -1,4 +1,6 @@
 import { type DprHistoryEntry, type RepRange, decideNextWeight, sessionsForKey } from "./decide";
+import { learnRpeBias } from "./estimate";
+import type { ExperienceLevel } from "./goal";
 import type { DprPreset } from "./presets";
 import { type DprProfile, profilePreset } from "./profile";
 import {
@@ -26,6 +28,8 @@ export interface BacktestOptions {
    * replays the v1 rules, so the two engines can be compared on one history.
    */
   profileFor?: (exerciseId: string) => DprProfile | null;
+  /** The lifter's level, for the e1RM estimate (issue #909). Absent: intermediate. */
+  experience?: ExperienceLevel | null;
 }
 
 export interface BacktestRow {
@@ -48,6 +52,10 @@ export function backtestHistory(
     byExercise.set(entry.exerciseId, list);
   }
   const rows: BacktestRow[] = [];
+  const allOldestFirst = [...history].sort((a, b) => a.date.getTime() - b.date.getTime());
+  // The RPE bias as it stood before each date, learned from every lift (issue #909).
+  const biasBefore = (date: Date) =>
+    learnRpeBias(allOldestFirst.filter((entry) => entry.date < date));
   for (const [exerciseId, entries] of byExercise) {
     const oldestFirst = [...entries].sort((a, b) => a.date.getTime() - b.date.getTime());
     const increment = options.incrementFor(exerciseId);
@@ -65,6 +73,10 @@ export function backtestHistory(
         now: entry.date,
         fallbackWeight: null,
         profile,
+        estimateSessions: prior.map((other) => ({ ...other, tempo: other.tempo ?? null })),
+        tempo: entry.tempo ?? null,
+        experience: options.experience,
+        rpeBias: biasBefore(entry.date),
       });
       const score = scoreSuggestion(
         {

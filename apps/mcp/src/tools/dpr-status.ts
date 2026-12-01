@@ -130,6 +130,7 @@ export function dprStatusFromRows(input: DprStatusInput) {
     increments: user.dprEquipmentIncrements as IncrementOverrides,
     defaultRange,
     plates: user.availablePlates,
+    experience: user.dprExperience,
   };
   const block = currentBlockOf(input.blocks);
   const exerciseById = new Map(input.exercises.map((e) => [e.id, e]));
@@ -198,28 +199,30 @@ export function dprStatusFromRows(input: DprStatusInput) {
         baselineE1rm: numberOrNull(lift.baselineE1rm),
         goalE1rm: numberOrNull(lift.goalE1rm),
       };
-      const { decision, repRange, tempo, rpeCap, profile } = callForLift({
-        snapshot,
-        exerciseId: lift.exerciseId,
-        equipment: exercise?.equipment,
-        settings,
-        block,
-        injuryEffect: injuryPrpEffect({
+      const { decision, repRange, tempo, rpeCap, profile, e1rm, e1rmBand, uncertain } = callForLift(
+        {
+          snapshot,
           exerciseId: lift.exerciseId,
-          exercise: musclesOf(lift.exerciseId),
-          injuries: injuryRows,
-          history: snapshot.history,
-          today: dayKeyOf(now),
-          dayKeyOf,
-        }),
-        injuryLimit: injuryLimit({
-          exerciseId: lift.exerciseId,
-          injuries: injuryRows,
-          today: dayKeyOf(now),
-          units: user.units,
-        }),
-        now,
-      });
+          equipment: exercise?.equipment,
+          settings,
+          block,
+          injuryEffect: injuryPrpEffect({
+            exerciseId: lift.exerciseId,
+            exercise: musclesOf(lift.exerciseId),
+            injuries: injuryRows,
+            history: snapshot.history,
+            today: dayKeyOf(now),
+            dayKeyOf,
+          }),
+          injuryLimit: injuryLimit({
+            exerciseId: lift.exerciseId,
+            injuries: injuryRows,
+            today: dayKeyOf(now),
+            units: user.units,
+          }),
+          now,
+        },
+      );
       const progress = block
         ? liftProgress(snapshot, lift.exerciseId, block, goal, now)
         : { currentE1rm: null, status: null };
@@ -251,6 +254,11 @@ export function dprStatusFromRows(input: DprStatusInput) {
             defaultRepRange: profile.repRange,
             backoffPct: profile.backoffPct,
           },
+          // The lift's personal e1RM estimate at this tempo, its 80% band, and
+          // whether the band is too wide to trust (issue #909).
+          e1rm: round(e1rm),
+          e1rmBand: e1rmBand && { low: round(e1rmBand.low), high: round(e1rmBand.high) },
+          uncertain,
         },
         e1rm: {
           baseline: round(goal.baselineE1rm),

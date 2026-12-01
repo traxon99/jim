@@ -1,7 +1,15 @@
-import { epleyRepsToFailure, epleyWeightForReps } from "../epley";
 import { isShortRest } from "../sessions/rest-compliance";
 import { rpeAdjustedE1rm } from "./e1rm";
 import { jumpFor, roundToIncrement } from "./equipment-increments";
+import {
+  type E1rmEstimate,
+  type EstimateSession,
+  type EstimateStep,
+  type RpeCheck,
+  e1rmTargetWeight,
+  runE1rmFilter,
+} from "./estimate";
+import type { ExperienceLevel } from "./goal";
 import {
   DELOAD_PCT,
   DPR_DEFAULT_REP_RANGE,
@@ -10,8 +18,6 @@ import {
   LAYOFF_REENTRY,
   OUTPERFORM_MAX_JUMP_PCT,
   OUTPERFORM_RPE_MARGIN,
-  RPE_ABNORMAL_POINTS,
-  RPE_BASELINE_SESSIONS,
   SHORT_REST_RPE_CREDIT,
 } from "./presets";
 import { type DprProfile, loadTargetReps, profilePreset } from "./profile";
@@ -75,6 +81,11 @@ export interface DprDecision {
    * popover). The newest non-light session; null or absent with no history.
    */
   last?: DprLastSession | null;
+  /**
+   * The lift's personal e1RM estimate with its band (issue #909), from the
+   * history the call was made from; null or absent with none.
+   */
+  estimate?: E1rmEstimate | null;
 }
 
 /** What the lift's top sets came to last time, e.g. 1×12 @ 185, RPE 8.5. */
@@ -103,6 +114,19 @@ export interface DecideInput {
    * the preset as is.
    */
   profile?: DprProfile | null;
+  /**
+   * The lift's whole history, every rep range and tempo, for the e1RM
+   * estimate (issue #909). Absent, the estimate reads `sessions`.
+   */
+  estimateSessions?: readonly EstimateSession[];
+  /** The tempo the call is for (issue #916), so the estimate is on its scale. */
+  tempo?: string | null;
+  /** The lifter's level, for the estimate's expected weekly gain. Absent: intermediate. */
+  experience?: ExperienceLevel | null;
+  /** The lifter's RPE bias in reps (`learnRpeBias`); absent takes RPE at its word. */
+  rpeBias?: number;
+  /** An open injury on the lift widens the estimate's band. */
+  injured?: boolean;
 }
 
 /** How a decision is judged: the preset as the profile runs it, and the profile's mode. */
@@ -138,9 +162,6 @@ interface WorkingSet {
   /** Taken to failure (see `isFailureSet`). */
   failure: boolean;
 }
-
-/** How a session's RPE compares with what its history expects (issue #385). */
-type RpeCheck = "normal" | "low" | "high";
 
 interface Summary {
   date: Date;
@@ -250,56 +271,22 @@ function summaryE1rm(s: Summary): number {
   return Math.max(...s.topSets.map((set) => rpeAdjustedE1rm(set.weight, set.reps, s.avgRpe)));
 }
 
-function median(values: readonly number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1
-    ? (sorted[mid] as number)
-    : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2;
-}
-
 /**
- * The RPE a session's top sets "should" have been at, from an e1RM: a set
- * of `reps` at `weight` leaves (reps to failure − reps) in reserve, with
- * reps to failure from inverting Epley. Over 10 means the load beat what
- * history says is possible.
+ * RPE sanity check (issue #385), now judged against the e1RM estimate
+ * (issue #909): each eligible session takes the check the filter made of it
+ * against its prediction from the sessions before. Far too low, while the
+ * load is within what the estimate supports, and the session is judged at
+ * the predicted RPE; far too high and it neither qualifies nor counts as a
+ * miss. A third session off the same way in a row is a new normal.
  */
-function expectedRpe(s: Summary, e1rm: number): number {
-  const total = s.topSets.reduce((sum, set) => {
-    const toFailure = epleyRepsToFailure(e1rm, set.weight);
-    return sum + 10 - (toFailure - set.reps);
-  }, 0);
-  return total / s.topSets.length;
-}
-
-/**
- * RPE sanity check (issue #385), on newest-first eligible summaries: each
- * session's logged RPE is compared with what the median e1RM of the
- * sessions just before it expects. Far too low — while the load itself is
- * within what history supports — and the session is judged at the
- * expected RPE instead; far too high and it's flagged so it neither
- * qualifies nor counts as a miss. A load that beats history is never
- * "too low": that's the lifter getting stronger.
- */
-function checkRpe(eligible: Summary[]): Summary[] {
-  // Oldest first, so each baseline is built from already-checked sessions.
-  const checked: Summary[] = [];
-  for (const s of [...eligible].reverse()) {
-    const prior = checked.slice(-RPE_BASELINE_SESSIONS);
-    if (prior.length < 2 || s.loggedRpe === null) {
-      checked.push(s);
-      continue;
-    }
-    const expected = expectedRpe(s, median(prior.map(summaryE1rm)));
-    if (expected <= 10 && expected - s.loggedRpe >= RPE_ABNORMAL_POINTS) {
-      checked.push({ ...s, avgRpe: Math.round(expected * 2) / 2, rpeCheck: "low" });
-    } else if (s.loggedRpe - expected >= RPE_ABNORMAL_POINTS) {
-      checked.push({ ...s, rpeCheck: "high" });
-    } else {
-      checked.push(s);
-    }
-  }
-  return checked.reverse();
+function checkRpe(eligible: Summary[], steps: readonly EstimateStep[]): Summary[] {
+  const byDate = new Map(steps.map((step) => [step.date.getTime(), step]));
+  return eligible.map((s) => {
+    const step = byDate.get(s.date.getTime());
+    if (!step || step.rpeCheck === "normal" || s.loggedRpe === null) return s;
+    if (step.rpeCheck === "low") return { ...s, avgRpe: step.judgedRpe, rpeCheck: "low" };
+    return { ...s, rpeCheck: "high" };
+  });
 }
 
 function formatNumber(n: number): string {
@@ -350,14 +337,16 @@ function rpeNote(s: Summary): string {
  * suggested for it (by at least a step, at the bottom of the range or
  * better, or at it with reps past the top of the range) at an RPE well
  * under the preset's cap. History is underestimating the lifter, so the
- * next weight comes from what the session itself shows: the weight that
- * e1RM puts the bottom of the range at the preset's RPE cap, at least a
- * normal jump and at most OUTPERFORM_MAX_JUMP_PCT over what was lifted.
+ * next weight comes from the e1RM estimate the session moved (issue #909):
+ * the weight it puts the bottom of the range at the preset's RPE cap, at
+ * least a normal jump and at most OUTPERFORM_MAX_JUMP_PCT over what was
+ * lifted.
  */
 function outperformance(
   latest: Summary,
   input: DecideInput,
   rules: Rules,
+  estimate: E1rmEstimate | null,
 ): { suggested: number; weight: number } | null {
   const { repRange, increment } = input;
   const { preset } = rules;
@@ -372,6 +361,7 @@ function outperformance(
     {
       ...input,
       sessions: input.sessions.filter((s) => s.date < latest.date),
+      estimateSessions: input.estimateSessions?.filter((s) => s.date < latest.date),
       now: latest.date,
       fallbackWeight: null,
     },
@@ -386,7 +376,9 @@ function outperformance(
   const moreReps = top >= suggested && latest.topSets.every((set) => set.reps > repRange.high);
   if (!heavier && !moreReps) return null;
 
-  const target = epleyWeightForReps(summaryE1rm(latest), repRange.low + (10 - preset.rpeCap));
+  const target = estimate
+    ? e1rmTargetWeight(estimate.e1rm, repRange.low, preset.rpeCap, input.rpeBias)
+    : e1rmTargetWeight(summaryE1rm(latest), repRange.low, preset.rpeCap);
   const floor = roundToIncrement(top + jumpFor(top, preset, increment), increment);
   const ceiling = roundToIncrement(top * (1 + OUTPERFORM_MAX_JUMP_PCT), increment, "down");
   const weight = Math.max(floor, Math.min(ceiling, roundToIncrement(target, increment, "down")));
@@ -398,9 +390,20 @@ export function decideNextWeight(input: DecideInput): DprDecision {
 }
 
 function decideCore(input: DecideInput, detectOutperformance: boolean): DprDecision {
+  const { topSetOnly } = rulesFor(input);
+  const filter = runE1rmFilter(input.estimateSessions ?? input.sessions, {
+    now: input.now,
+    experience: input.experience,
+    rpeBias: input.rpeBias,
+    injured: input.injured,
+    repRange: input.repRange,
+    tempo: input.tempo ?? null,
+    topSetOnly,
+  });
   return {
-    ...decideCall(input, detectOutperformance),
-    last: lastSession(input.sessions, rulesFor(input).topSetOnly),
+    ...decideCall(input, detectOutperformance, filter.estimate, filter.steps),
+    last: lastSession(input.sessions, topSetOnly),
+    estimate: filter.estimate,
   };
 }
 
@@ -421,7 +424,12 @@ function lastSession(sessions: readonly DprSession[], topSetOnly: boolean): DprL
   };
 }
 
-function decideCall(input: DecideInput, detectOutperformance: boolean): DprDecision {
+function decideCall(
+  input: DecideInput,
+  detectOutperformance: boolean,
+  estimate: E1rmEstimate | null,
+  steps: readonly EstimateStep[],
+): DprDecision {
   const { repRange, increment, now } = input;
   const rules = rulesFor(input);
   const { preset } = rules;
@@ -451,7 +459,10 @@ function decideCall(input: DecideInput, detectOutperformance: boolean): DprDecis
   const latest = summaries[0] as Summary;
   const decisive = summaries.some((s) => !s.light) ? summaries.filter((s) => !s.light) : summaries;
   const latestDecisive = decisive[0] as Summary;
-  const eligible = checkRpe(decisive.filter((s) => s.eligible));
+  const eligible = checkRpe(
+    decisive.filter((s) => s.eligible),
+    steps,
+  );
   const latestEligible = eligible[0];
   // Learn from what was actually lifted, including user overrides.
   const current = latestEligible?.topWeight ?? latestDecisive.topWeight;
@@ -490,7 +501,9 @@ function decideCall(input: DecideInput, detectOutperformance: boolean): DprDecis
   const skippedNote = latestDecisive.eligible ? "" : " · Add RPE for PRP";
   const note = rpeNote(latestEligible) + skippedNote;
 
-  const outperformed = detectOutperformance ? outperformance(latestEligible, input, rules) : null;
+  const outperformed = detectOutperformance
+    ? outperformance(latestEligible, input, rules, estimate)
+    : null;
   if (outperformed) {
     return {
       call: "increase",
@@ -612,6 +625,7 @@ export function decisionLog(
       decision: decideNextWeight({
         ...options,
         sessions: newestFirst.slice(i),
+        estimateSessions: options.estimateSessions?.filter((s) => s.date <= session.date),
         now: next?.date ?? options.now,
       }),
     });
