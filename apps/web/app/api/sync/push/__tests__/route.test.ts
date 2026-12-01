@@ -615,6 +615,61 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("POST /api/sync/push", () => {
     expect(cleared?.skipped_set_indices).toBeNull();
   });
 
+  it("stores the PRP suggestion on a workout exercise (issue #906)", async () => {
+    const sessionId = uuidv7();
+    const sessionExerciseId = uuidv7();
+    const now = new Date().toISOString();
+    const dprSuggestion = {
+      call: "increase",
+      weight: 190,
+      targetReps: 6,
+      rpeCap: 8,
+      repRange: { low: 6, high: 10 },
+      preset: "moderate",
+      version: 1,
+    };
+    const body = await (
+      await push([
+        {
+          id: uuidv7(),
+          table: "sessions",
+          entity: {
+            id: sessionId,
+            routineId: null,
+            name: null,
+            endedAt: null,
+            notes: null,
+            bodyweight: null,
+            intensity: null,
+            deviceId: "device-a",
+            updatedAt: now,
+            deletedAt: null,
+          },
+        },
+        {
+          id: uuidv7(),
+          table: "sessionExercises",
+          entity: {
+            id: sessionExerciseId,
+            sessionId,
+            exerciseId,
+            position: 0,
+            supersetGroup: null,
+            notes: null,
+            dprSuggestion,
+            updatedAt: now,
+            deviceId: "device-a",
+            deletedAt: null,
+          },
+        },
+      ])
+    ).json();
+    expect(body.results.map((r: { status: string }) => r.status)).toEqual(["applied", "applied"]);
+    const [saved] = await admin<{ dpr_suggestion: unknown }[]>`
+      SELECT dpr_suggestion FROM session_exercises WHERE id = ${sessionExerciseId}`;
+    expect(saved?.dpr_suggestion).toEqual(dprSuggestion);
+  });
+
   it("logs a full workout (session + session_exercise + set) in one batch", async () => {
     const sessionId = uuidv7();
     const sessionExerciseId = uuidv7();

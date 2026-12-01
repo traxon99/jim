@@ -44,11 +44,12 @@ export type SessionRow = Omit<SessionSelect, SessionOptionalFields> &
   Partial<Pick<SessionSelect, SessionOptionalFields>>;
 type SessionExerciseSelect = typeof sessionExercises.$inferSelect;
 /**
- * The set plan's edits (issue #803) and the tempo (issue #845) are optional
+ * The set plan's edits (issue #803), the tempo (issue #845) and the PRP suggestion
+ * (issue #906) are optional
  * here, like an exercise's machine details: rows cached before the columns
  * existed don't carry them.
  */
-type SessionExercisePlanFields = "addedSets" | "skippedSetIndices" | "tempo";
+type SessionExercisePlanFields = "addedSets" | "skippedSetIndices" | "tempo" | "dprSuggestion";
 export type SessionExerciseRow = Omit<SessionExerciseSelect, SessionExercisePlanFields> &
   Partial<Pick<SessionExerciseSelect, SessionExercisePlanFields>>;
 export type SetRow = typeof sets.$inferSelect;

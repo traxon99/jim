@@ -15,6 +15,13 @@ A set the lifter could not get another rep on: marked as a failure set, or logge
 tracks it like a working set and reads it as where the lifter's limit is; it is never a miss.
 _Avoid_: Failed set, miss
 
+**PRP suggestion**:
+What PRP suggested for a lift when its set rows were prefilled (issue #906): call, weight, target
+reps, RPE cap, rep range, preset and engine version, kept once on the workout's exercise
+(`dpr_suggestion`). It is a log to measure PRP against what was lifted (`pnpm --filter @jim/core
+backtest <export.json>`), never an input: calls stay derived from set history (ADR-016).
+_Avoid_: PRP call history, saved call
+
 ## Tempo
 
 **Tempo**:

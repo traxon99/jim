@@ -1,4 +1,4 @@
-import { isShortRest, resolveCurrentRows, restStats } from "@jim/core";
+import { isShortRest, parseDprSuggestion, resolveCurrentRows, restStats } from "@jim/core";
 import {
   exercises,
   gyms,
@@ -123,6 +123,9 @@ export async function getWorkout(context: UserContext, sessionId: string) {
         exerciseId: row.exerciseId,
         exerciseName: exerciseNames.get(row.exerciseId) ?? "Unknown exercise",
         notes: row.notes,
+        // What PRP suggested when the rows were prefilled (issue #906); null
+        // for a lift PRP didn't call and for workouts logged before it was kept.
+        prpSuggestion: parseDprSuggestion(row.dprSuggestion),
         sets: (setsBySessionExercise.get(row.id) ?? [])
           .sort((a, b) => a.setIndex - b.setIndex)
           .map((set) => ({

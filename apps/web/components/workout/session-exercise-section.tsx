@@ -71,6 +71,7 @@ import {
   type PreviousSetsByKind,
   STRENGTH_STANDARD_TIERS,
   WARMUP_RAMP_SET_COUNT,
+  dprSuggestionFrom,
   exerciseDisplayName,
   formatTempo,
   isVisiblePrKind,
@@ -248,6 +249,21 @@ export function SessionExerciseSection({
       cancelled = true;
     };
   }, [item.exerciseId, sessionId]);
+
+  // Issue #906: log what PRP suggested when the rows were prefilled, once,
+  // before anything is logged. Never replaced: it's measured against what
+  // was lifted, and the call itself stays derived from set history.
+  const suggestionLogged = useRef(false);
+  useEffect(() => {
+    if (!dpr || suggestionLogged.current || item.dprSuggestion != null) return;
+    if (rawSets === undefined || rawSets.length > 0) return;
+    const suggestion = dprSuggestionFrom(dpr, settings.dprAggressiveness);
+    if (suggestion.weight === null) return;
+    suggestionLogged.current = true;
+    void db.sessionExercises.get(item.id).then((current) => {
+      if (current && current.dprSuggestion == null) void saveItem({ dprSuggestion: suggestion });
+    });
+  }, [dpr, item.dprSuggestion, item.id, rawSets, settings.dprAggressiveness]);
 
   const sets = useMemo(() => {
     return resolveCurrentRows(rawSets ?? [])
