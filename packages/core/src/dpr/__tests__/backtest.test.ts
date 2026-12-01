@@ -232,6 +232,25 @@ describe("backtestExport", () => {
     expect(report.stored).toMatchObject({ count: 1, meanAbsWeightError: 0, withinOneStep: 1 });
   });
 
+  it("replays v2 profiles for lifts with a tier, or the v1 rules on request (issue #908)", () => {
+    const data = {
+      ...exportOf(null),
+      settings: {
+        units: "lb",
+        dprDefaultRepLow: 6,
+        dprDefaultRepHigh: 8,
+        dprTierOverrides: { bench: "accessory" },
+      },
+    };
+    const v2 = backtestExport(data);
+    const v1 = backtestExport(data, { engine: "v1" });
+    expect(v2.engine).toBe("v2");
+    expect(v1.engine).toBe("v1");
+    // 100 × 8 @ 7.5 tops v1's 6–8 range (UP to 105) but sits low in the accessory 10–20.
+    expect(v1.replay.upCalls).toBeGreaterThan(0);
+    expect(v2.replay.upCalls).toBe(0);
+  });
+
   it("has no stored scores for workouts logged before suggestions were kept", () => {
     expect(backtestExport(exportOf(null)).stored.count).toBe(0);
   });

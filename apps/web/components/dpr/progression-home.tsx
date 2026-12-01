@@ -95,10 +95,11 @@ export function ProgressionHome({ userId }: { userId: string }) {
             exercises,
             snapshot,
             injuries,
+            programs,
             now,
           })
         : null,
-    [settings, blocks, lifts, exercises, snapshot, injuries, now],
+    [settings, blocks, lifts, exercises, snapshot, injuries, programs, now],
   );
   const blockLifts = block && lifts ? liveBlockLifts(lifts, block.id) : [];
   const liftIds = blockLifts.map((lift) => lift.exerciseId);

@@ -14,6 +14,7 @@ import {
   RPE_BASELINE_SESSIONS,
   SHORT_REST_RPE_CREDIT,
 } from "./presets";
+import { type DprProfile, loadTargetReps, profilePreset } from "./profile";
 import { countsForDpr, dprSetRpe, isFailureSet } from "./set-kinds";
 
 /**
@@ -95,6 +96,35 @@ export interface DecideInput {
   now: Date;
   /** Used when there is no usable history, e.g. the routine's `targetWeight`. */
   fallbackWeight?: number | null;
+  /**
+   * The lift's progression profile (issue #908). Absent, every lift runs the
+   * v1 rules: double progression, every set at the top weight judged, and
+   * the preset as is.
+   */
+  profile?: DprProfile | null;
+}
+
+/** How a decision is judged: the preset as the profile runs it, and the profile's mode. */
+interface Rules {
+  preset: DprPreset;
+  mode: DprProfile["mode"];
+  /** Only the first set at the top weight is judged; lighter sets are back-offs. */
+  topSetOnly: boolean;
+}
+
+function rulesFor(input: Pick<DecideInput, "preset" | "profile">): Rules {
+  const { profile } = input;
+  if (!profile) return { preset: input.preset, mode: "double", topSetOnly: false };
+  return {
+    preset: profilePreset(profile, input.preset),
+    mode: profile.mode,
+    topSetOnly: profile.backoffPct !== null,
+  };
+}
+
+/** The reps every judged top set needs to count toward UP. */
+function upReps(range: RepRange, rules: Rules): number {
+  return rules.mode === "load" ? loadTargetReps(range) : range.high;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -132,7 +162,7 @@ interface Summary {
   light: boolean;
 }
 
-function summarize(session: DprSession): Summary | null {
+function summarize(session: DprSession, topSetOnly = false): Summary | null {
   const sets: WorkingSet[] = [];
   for (const set of session.sets) {
     if (!countsForDpr(set.kind) || set.weight === null || set.reps === null) continue;
@@ -148,7 +178,9 @@ function summarize(session: DprSession): Summary | null {
   if (sets.length === 0) return null;
 
   const topWeight = Math.max(...sets.map((s) => s.weight));
-  const topSets = sets.filter((s) => s.weight === topWeight);
+  const atTop = sets.filter((s) => s.weight === topWeight);
+  // A strength profile judges the top set alone; sets after it are back-offs (issue #908).
+  const topSets = topSetOnly ? atTop.slice(0, 1) : atTop;
   const eligible = topSets.every((s) => s.rpe !== null);
   const avgRpe = eligible
     ? topSets.reduce((sum, s) => sum + (s.rpe ?? 0), 0) / topSets.length
@@ -188,13 +220,14 @@ function qualifyingRpe(s: Summary, range: RepRange): number | null {
   return total / s.topSets.length;
 }
 
-function qualifies(s: Summary, range: RepRange, preset: DprPreset): boolean {
+function qualifies(s: Summary, range: RepRange, rules: Rules): boolean {
   const rpe = qualifyingRpe(s, range);
+  const reps = upReps(range, rules);
   return (
     s.rpeCheck !== "high" &&
     rpe !== null &&
-    rpe <= rpeCapFor(s, preset) &&
-    s.topSets.every((set) => set.reps >= range.high)
+    rpe <= rpeCapFor(s, rules.preset) &&
+    s.topSets.every((set) => set.reps >= reps)
   );
 }
 
@@ -323,8 +356,12 @@ function rpeNote(s: Summary): string {
 function outperformance(
   latest: Summary,
   input: DecideInput,
+  rules: Rules,
 ): { suggested: number; weight: number } | null {
-  const { repRange, preset, increment } = input;
+  const { repRange, increment } = input;
+  const { preset } = rules;
+  // Reps-first lifts never jump: one dumbbell step is already 15–25% (issue #908).
+  if (rules.mode === "reps") return null;
   if (latest.rpeCheck !== "normal" || latest.avgRpe === null) return null;
   if (latest.avgRpe > preset.rpeCap - OUTPERFORM_RPE_MARGIN) return null;
 
@@ -360,13 +397,16 @@ export function decideNextWeight(input: DecideInput): DprDecision {
 }
 
 function decideCore(input: DecideInput, detectOutperformance: boolean): DprDecision {
-  return { ...decideCall(input, detectOutperformance), last: lastSession(input.sessions) };
+  return {
+    ...decideCall(input, detectOutperformance),
+    last: lastSession(input.sessions, rulesFor(input).topSetOnly),
+  };
 }
 
 /** The newest non-light session's top sets (a light day doesn't make the call). */
-function lastSession(sessions: readonly DprSession[]): DprLastSession | null {
+function lastSession(sessions: readonly DprSession[], topSetOnly: boolean): DprLastSession | null {
   const summaries = sessions
-    .map(summarize)
+    .map((session) => summarize(session, topSetOnly))
     .filter((s): s is Summary => s !== null)
     .sort((a, b) => b.date.getTime() - a.date.getTime());
   const s = summaries.find((x) => !x.light) ?? summaries[0];
@@ -381,11 +421,15 @@ function lastSession(sessions: readonly DprSession[]): DprLastSession | null {
 }
 
 function decideCall(input: DecideInput, detectOutperformance: boolean): DprDecision {
-  const { repRange, preset, increment, now } = input;
+  const { repRange, increment, now } = input;
+  const rules = rulesFor(input);
+  const { preset } = rules;
   const fallback = input.fallbackWeight ?? null;
+  // Where reps restart after a change of weight: a load-first top set keeps its target.
+  const startReps = rules.mode === "load" ? loadTargetReps(repRange) : repRange.low;
 
   const summaries = input.sessions
-    .map(summarize)
+    .map((session) => summarize(session, rules.topSetOnly))
     .filter((s): s is Summary => s !== null)
     .sort((a, b) => b.date.getTime() - a.date.getTime());
 
@@ -394,7 +438,7 @@ function decideCall(input: DecideInput, detectOutperformance: boolean): DprDecis
       call: "insufficient",
       weight: fallback,
       previousWeight: null,
-      targetReps: fallback === null ? null : repRange.low,
+      targetReps: fallback === null ? null : startReps,
       reason: "No history yet",
       streak: 0,
     };
@@ -418,7 +462,7 @@ function decideCall(input: DecideInput, detectOutperformance: boolean): DprDecis
       call: "reenter",
       weight: roundToIncrement(current * (1 - reentry.pct), increment, "down"),
       previousWeight: current,
-      targetReps: repRange.low,
+      targetReps: startReps,
       reason: `${gapDays} days off — easing back in ${Math.round(reentry.pct * 100)}%`,
       streak: 0,
     };
@@ -445,26 +489,26 @@ function decideCall(input: DecideInput, detectOutperformance: boolean): DprDecis
   const skippedNote = latestDecisive.eligible ? "" : " · Add RPE for PRP";
   const note = rpeNote(latestEligible) + skippedNote;
 
-  const outperformed = detectOutperformance ? outperformance(latestEligible, input) : null;
+  const outperformed = detectOutperformance ? outperformance(latestEligible, input, rules) : null;
   if (outperformed) {
     return {
       call: "increase",
       weight: outperformed.weight,
       previousWeight: current,
-      targetReps: repRange.low,
+      targetReps: startReps,
       reason: `Beat PRP's ${formatNumber(outperformed.suggested)} with ${describe(latestEligible)} — stronger than your history shows${skippedNote}`,
       streak: 1,
     };
   }
 
-  const qualifyingStreak = leadingCount(contiguous, (s) => qualifies(s, repRange, preset));
+  const qualifyingStreak = leadingCount(contiguous, (s) => qualifies(s, repRange, rules));
   if (qualifyingStreak >= preset.qualifyingSessions) {
     const inARow = preset.qualifyingSessions > 1 ? ` (${qualifyingStreak} in a row)` : "";
     return {
       call: "increase",
       weight: roundToIncrement(current + jumpFor(current, preset, increment), increment),
       previousWeight: current,
-      targetReps: repRange.low,
+      targetReps: startReps,
       reason: `Hit ${describe(latestEligible)}${inARow}${note}`,
       streak: qualifyingStreak,
     };
@@ -476,7 +520,7 @@ function decideCall(input: DecideInput, detectOutperformance: boolean): DprDecis
       call: "deload",
       weight: roundToIncrement(current * (1 - DELOAD_PCT), increment, "down"),
       previousWeight: current,
-      targetReps: repRange.low,
+      targetReps: startReps,
       reason: `Missed ${missStreak} in a row — deload ${Math.round(DELOAD_PCT * 100)}%${note}`,
       streak: missStreak,
     };
@@ -484,6 +528,9 @@ function decideCall(input: DecideInput, detectOutperformance: boolean): DprDecis
 
   const lastReps = Math.min(...latestEligible.topSets.map((s) => s.reps));
   const clampReps = (reps: number) => Math.min(repRange.high, Math.max(repRange.low, reps));
+  const needed = upReps(repRange, rules);
+  const repPr = repPrNote(latestEligible, eligible.slice(1));
+  const last = `${describe(latestEligible)}${repPr}`;
   let reason: string;
   let streak: number;
   let targetReps: number;
@@ -492,25 +539,27 @@ function decideCall(input: DecideInput, detectOutperformance: boolean): DprDecis
     streak = missStreak;
     targetReps = clampReps(lastReps);
   } else if (qualifyingStreak > 0) {
-    reason = `Hit ${describe(latestEligible)} — ${qualifyingStreak}/${preset.qualifyingSessions} to go up`;
+    reason = `Hit ${last} — ${qualifyingStreak}/${preset.qualifyingSessions} to go up`;
     streak = qualifyingStreak;
-    targetReps = repRange.high;
+    targetReps = needed;
   } else if (latestEligible.rpeCheck === "high") {
-    reason = `${describe(latestEligible)} — RPE looks high vs your history, holding`;
+    reason = `${last} — RPE looks high vs your history, holding`;
     streak = 0;
     targetReps = clampReps(lastReps);
-  } else if (latestEligible.topSets.every((s) => s.reps >= repRange.high)) {
-    reason = `Hit ${describe(latestEligible)} — RPE over ${formatNumber(rpeCapFor(latestEligible, preset))} cap, holding`;
+  } else if (latestEligible.topSets.every((s) => s.reps >= needed)) {
+    reason = `Hit ${last} — RPE over ${formatNumber(rpeCapFor(latestEligible, preset))} cap, holding`;
     streak = 0;
-    targetReps = repRange.high;
+    targetReps = needed;
   } else {
     // Double progression: add a rep each session until every set hits the
     // top. Today's rep target is `targetReps`; the reason says what last time
     // was and what moves the lift UP, at the weight it's judged at (issue #712).
-    targetReps = clampReps(lastReps + 1);
+    // A load-first top set aims straight for its target instead (issue #908).
+    targetReps = rules.mode === "load" ? needed : clampReps(lastReps + 1);
     const inARow =
       preset.qualifyingSessions > 1 ? `, ${preset.qualifyingSessions} sessions in a row,` : "";
-    reason = `${describe(latestEligible)} last time. Get ${repRange.high} reps on every set at ${formatNumber(current)} (RPE ${formatNumber(preset.rpeCap)} or less)${inARow} to go UP`;
+    const sets = rules.topSetOnly ? "the top set" : "every set";
+    reason = `${last} last time. Get ${needed} reps on ${sets} at ${formatNumber(current)} (RPE ${formatNumber(preset.rpeCap)} or less)${inARow} to go UP`;
     streak = 0;
   }
   return {
@@ -522,6 +571,19 @@ function decideCall(input: DecideInput, detectOutperformance: boolean): DprDecis
       reason + (latestEligible.rpeCheck === "high" ? "" : rpeNote(latestEligible)) + skippedNote,
     streak,
   };
+}
+
+/**
+ * A rep PR at the current load (issue #908): the latest session's fewest
+ * top-set reps beat every earlier session at that weight, e.g. " (+1 rep)".
+ * Empty the first time at a weight, or with no gain.
+ */
+function repPrNote(latest: Summary, earlier: readonly Summary[]): string {
+  const reps = (s: Summary) => Math.min(...s.topSets.map((set) => set.reps));
+  const before = earlier.filter((s) => s.topWeight === latest.topWeight).map(reps);
+  if (before.length === 0) return "";
+  const gain = reps(latest) - Math.max(...before);
+  return gain > 0 ? ` (+${gain} ${gain === 1 ? "rep" : "reps"})` : "";
 }
 
 export interface DecisionLogEntry {
@@ -577,16 +639,14 @@ function rangeOf(source: {
 }
 
 /**
- * The rep range DPR tracks a lift at: the routine being run's, else the most
- * recently updated routine containing the lift, else the DPR default (6–10,
- * or the user's own `defaultRange`).
+ * The rep range a routine sets for a lift: the routine being run's, else the
+ * most recently updated routine containing the lift. Null when none does.
  */
-export function resolveRepRange(
+export function routineRepRange(
   exerciseId: string,
   routineExercise?: { targetRepsLow: number | null; targetRepsHigh: number | null } | null,
   history: readonly RoutineRepRangeSource[] = [],
-  defaultRange: RepRange = DPR_DEFAULT_REP_RANGE,
-): RepRange {
+): RepRange | null {
   const own = routineExercise ? rangeOf(routineExercise) : null;
   if (own) return own;
 
@@ -597,12 +657,33 @@ export function resolveRepRange(
     const range = rangeOf(source);
     if (range) return range;
   }
-  return { low: defaultRange.low, high: defaultRange.high };
+  return null;
+}
+
+/**
+ * The rep range DPR tracks a lift at: the routine's (`routineRepRange`), else
+ * the default: the lift's profile range (issue #908), or 6–10, or the user's
+ * own `defaultRange`.
+ */
+export function resolveRepRange(
+  exerciseId: string,
+  routineExercise?: { targetRepsLow: number | null; targetRepsHigh: number | null } | null,
+  history: readonly RoutineRepRangeSource[] = [],
+  defaultRange: RepRange = DPR_DEFAULT_REP_RANGE,
+): RepRange {
+  return (
+    routineRepRange(exerciseId, routineExercise, history) ?? {
+      low: defaultRange.low,
+      high: defaultRange.high,
+    }
+  );
 }
 
 export interface DprHistoryEntry extends DprSession {
   exerciseId: string;
   repRange: RepRange;
+  /** No routine set the range, so it's the default and moves with the lift's profile. */
+  rangeFromDefault?: boolean;
 }
 
 /** One (exercise, rep range)'s sessions, newest first. */

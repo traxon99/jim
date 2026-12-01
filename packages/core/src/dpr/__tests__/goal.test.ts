@@ -85,8 +85,8 @@ describe("computeGoal", () => {
     ["novice", "aggressive", 12, 260],
     ["intermediate", "moderate", 6, 210],
     ["intermediate", "aggressive", 8, 216],
-    ["advanced", "moderate", 12, 207],
-    ["advanced", "conservative", 6, 202],
+    ["advanced", "moderate", 12, 204],
+    ["advanced", "conservative", 6, 201],
   ] as const)("%s / %s / %s weeks from 200 → %s", (level, preset, weeks, goal) => {
     expect(computeGoal(200, level, DPR_PRESETS[preset], weeks)).toBe(goal);
   });

@@ -22,17 +22,35 @@ export function rampWeights(top: number, count: number, increment: number): numb
 }
 
 /**
+ * A top set and its back-offs (issue #908): the first working set at the
+ * call's weight, the rest `backoffPct` lighter, rounded to the increment.
+ */
+export function backoffWeights(
+  top: number,
+  count: number,
+  increment: number,
+  backoffPct: number,
+): number[] {
+  if (count <= 0) return [];
+  const backoff = Math.min(top, roundToIncrement(top * (1 - backoffPct), increment));
+  return Array.from({ length: count }, (_, i) => (i === 0 ? top : backoff));
+}
+
+/**
  * The suggested weight for each of `count` working sets under a DPR call:
- * ramped up to the call's weight, or flat on a light day (already backed
- * off). Empty when the call has no weight.
+ * ramped up to the call's weight, or a top set and back-offs on a strength
+ * profile (`backoffPct`), or flat on a light day (already backed off). Empty
+ * when the call has no weight.
  */
 export function workingSetWeights(
   decision: Pick<DprDecision, "call" | "weight">,
   count: number,
   increment: number,
+  backoffPct?: number | null,
 ): number[] {
   if (decision.weight === null || count <= 0) return [];
   if (decision.call === "light")
     return Array.from({ length: count }, () => decision.weight as number);
+  if (backoffPct != null) return backoffWeights(decision.weight, count, increment, backoffPct);
   return rampWeights(decision.weight, count, increment);
 }

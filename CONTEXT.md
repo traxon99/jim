@@ -24,8 +24,7 @@ _Avoid_: PRP call history, saved call
 
 **PRP goal**:
 What a program's PRP trains for (issue #907): Strength, Size or Both (the default), stored on the
-program (`dpr_goal`). Visible in Simple mode. It picks which progression profile each tier runs
-(profiles land in a later issue); today it changes no call.
+program (`dpr_goal`). Visible in Simple mode. It picks which progression profile each tier runs.
 _Avoid_: Program focus, PRP mode
 
 **Lift tier**:
@@ -34,6 +33,15 @@ barbell variants), secondary (other compounds) or accessory (isolation). Inferre
 mechanic and name by `liftTier`; the user can override it per lift in Advanced
 (`users.dpr_tier_overrides`).
 _Avoid_: Lift class, lift level
+
+**Progression profile**:
+The rules a lift's PRP calls follow, from its tier and the program's goal (issue #908, `dprProfile`):
+strength (main lifts on Strength or Both: one top set judged alone against the middle of 3–6 at
+RPE 8, one step up, back-offs 10% lighter), size (main lifts on Size: double progression on 6–10),
+secondary (double progression on 8–12 at RPE 8.5) and accessory (reps first on 10–20 at RPE 9, one
+step up only at the top of the range). The routine's rep range still wins; the preset shifts the
+cap. Derived on every read, never stored.
+_Avoid_: PRP mode, progression scheme
 
 ## Tempo
 

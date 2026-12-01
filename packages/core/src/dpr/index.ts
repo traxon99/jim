@@ -12,5 +12,6 @@ export * from "./set-kinds";
 export * from "./volume";
 export * from "./suggestion";
 export * from "./tier";
+export * from "./profile";
 export * from "./backtest";
 export * from "./backtest-export";

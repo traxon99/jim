@@ -4,7 +4,9 @@ import {
   type DprBlockLiftRow,
   type DprBlockRow,
   type ExerciseRow,
+  type ProgramRow,
   type RoutineExerciseRow,
+  type RoutineRow,
   type SetRow,
   createTestDb,
 } from "../../db/schema";
@@ -39,8 +41,29 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 let testDb: ReturnType<typeof createTestDb>;
 
-beforeEach(() => {
+beforeEach(async () => {
   testDb = createTestDb(`jim-test-${crypto.randomUUID()}`);
+  // The lifts' routine sets 6–8, so their history keys there whatever their profile.
+  await testDb.routines.put({
+    id: "routine",
+    userId: USER_ID,
+    name: "Full body",
+    updatedAt: new Date(0),
+    deletedAt: null,
+  } as RoutineRow);
+  for (const [position, exerciseId] of [BENCH, SQUAT, ROW].entries()) {
+    await testDb.routineExercises.put({
+      id: `item-${exerciseId}`,
+      userId: USER_ID,
+      routineId: "routine",
+      exerciseId,
+      position,
+      targetRepsLow: 6,
+      targetRepsHigh: 8,
+      updatedAt: new Date(0),
+      deletedAt: null,
+    } as RoutineExerciseRow);
+  }
 });
 
 afterEach(async () => {
@@ -52,6 +75,18 @@ const daysAgo = (n: number) => new Date(Date.now() - n * DAY_MS);
 function exercise(id: string, name: string, equipment: string): ExerciseRow {
   return { id, name, slug: id, equipment, trackingType: "weight_reps" } as ExerciseRow;
 }
+
+/**
+ * These tests pin the double-progression rules: main lifts on a Size program
+ * run them with the preset as is (issue #908's size profile).
+ */
+const SIZE_PROGRAM = {
+  id: "program",
+  isActive: true,
+  dprGoal: "size",
+  deletedAt: null,
+} as ProgramRow;
+const MAIN_TIERS = { dprTierOverrides: { bench: "main", squat: "main", row: "main" } } as const;
 
 const EXERCISES = [
   exercise(BENCH, "Bench", "barbell"),
@@ -160,13 +195,14 @@ function lift(exerciseId: string, position: number, baseline: string | null): Dp
 }
 
 async function context(enabled = true): Promise<DprContext | null> {
-  const settings = { ...DEFAULT_SETTINGS, dprEnabled: enabled };
+  const settings = { ...DEFAULT_SETTINGS, ...MAIN_TIERS, dprEnabled: enabled };
   return buildDprContext({
     settings,
     blocks: [block],
     lifts: [lift(BENCH, 0, "220"), lift(ROW, 1, null)],
     exercises: EXERCISES,
     snapshot: await loadDprSnapshot(testDb, { low: 6, high: 8 }),
+    programs: [SIZE_PROGRAM],
     now: new Date(),
   });
 }
@@ -563,11 +599,12 @@ describe("injuries and PRP (issue #627)", () => {
     settings: Partial<typeof DEFAULT_SETTINGS> = {},
   ) {
     const ctx = buildDprContext({
-      settings: { ...DEFAULT_SETTINGS, dprEnabled: true, ...settings },
+      settings: { ...DEFAULT_SETTINGS, ...MAIN_TIERS, dprEnabled: true, ...settings },
       blocks: [block],
       lifts: [lift(BENCH, 0, "220")],
       exercises: [chest],
       snapshot: await loadDprSnapshot(testDb, { low: 6, high: 8 }),
+      programs: [SIZE_PROGRAM],
       injuries,
       now: new Date(),
     });
@@ -632,5 +669,62 @@ describe("injuries and PRP (issue #627)", () => {
     expect(dprCallFor(open, BENCH, target(BENCH, 0))?.decision.call).toBe("increase");
     const healed = await injuredContext([injury("chest", 5, 2)], off);
     expect(dprCallFor(healed, BENCH, target(BENCH, 0))?.decision.call).toBe("increase");
+  });
+});
+
+describe("progression profiles (issue #908)", () => {
+  const RAISE = "raise";
+  const profiled = async (settings: Partial<typeof DEFAULT_SETTINGS> = {}) => {
+    const ctx = buildDprContext({
+      settings: { ...DEFAULT_SETTINGS, dprEnabled: true, ...settings },
+      blocks: [block],
+      lifts: [lift(BENCH, 0, "220"), lift(RAISE, 1, null)],
+      exercises: [
+        {
+          ...exercise(BENCH, "Barbell Bench Press", "barbell"),
+          mechanic: "compound",
+        } as ExerciseRow,
+        {
+          ...exercise(RAISE, "Dumbbell Lateral Raise", "dumbbell"),
+          mechanic: "isolation",
+        } as ExerciseRow,
+      ],
+      snapshot: await loadDprSnapshot(testDb, { low: 6, high: 10 }),
+      now: new Date(),
+    });
+    if (!ctx) throw new Error("expected a PRP context");
+    return ctx;
+  };
+
+  it("runs a main lift on a Both program as a top set and back-offs", async () => {
+    await logSession(BENCH, 3, 185, 7, 7.5);
+    const info = dprCallFor(await profiled(), BENCH, target(BENCH, 0));
+    expect(info?.profile?.name).toBe("strength");
+    // The routine's 6–8 wins; the top set aims at 7 and goes up one step.
+    expect(info?.decision).toMatchObject({ call: "increase", targetReps: 7 });
+    if (!info) throw new Error("expected a call");
+    const top = 185 + info.increment;
+    expect(info.decision.weight).toBe(top);
+    expect(dprWeightPlaceholder(info, "working", { ordinal: 0, count: 3 })).toBe(String(top));
+    const backoff = dprWeightPlaceholder(info, "working", { ordinal: 1, count: 3 });
+    expect(Number(backoff)).toBeLessThan(top);
+    expect(dprTargetLine(info, "lb", 3)).toBe(
+      `Target: ${top} lb × 7 @ RPE 8 · back-offs ${backoff}`,
+    );
+  });
+
+  it("keeps a lateral raise on reps over 10–20", async () => {
+    await logSession(RAISE, 3, 20, 12, 7);
+    const info = dprCallFor(await profiled(), RAISE, null);
+    expect(info?.profile?.name).toBe("accessory");
+    expect(info?.repRange).toEqual({ low: 10, high: 20 });
+    expect(info?.rpeCap).toBe(9);
+    expect(info?.decision).toMatchObject({ call: "hold", weight: 20, targetReps: 13 });
+  });
+
+  it("follows a tier override", async () => {
+    await logSession(RAISE, 3, 20, 12, 7);
+    const ctx = await profiled({ dprTierOverrides: { raise: "secondary" } });
+    expect(dprCallFor(ctx, RAISE, null)?.profile?.name).toBe("secondary");
   });
 });
