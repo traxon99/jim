@@ -21,3 +21,4 @@ export * from "./rotation";
 export * from "./held";
 export * from "./rotation-block";
 export * from "./calibration";
+export * from "./stall";

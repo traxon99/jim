@@ -309,6 +309,8 @@ export interface DprRotationLift {
   reason: RotationReason;
   /** Credit going into this week; the highest-credit lifts are pushed next. */
   credit: number;
+  /** The weeks of the block it was pushed in, this one included, oldest first (issue #913). */
+  pushedWeeks: string[];
 }
 
 export interface DprRotation {
@@ -538,9 +540,15 @@ export function computeRotation(input: DprRotationInput): DprRotation {
   // Lifts pushed again next week, and why: the rest of a wave, or not yet trained.
   let keep = new Map<string, RotationReason>();
   let weeksInWave = 0;
+  const pushedWeeks = new Map<string, string[]>();
   for (let week = firstWeek; ; week = addDays(week, 7)) {
     const ctx = contextFor(week);
     const { pushed, count } = pick(ctx, keep);
+    for (const id of pushed.keys()) {
+      const weeks = pushedWeeks.get(id) ?? [];
+      weeks.push(week);
+      pushedWeeks.set(id, weeks);
+    }
 
     if (week >= currentWeek) {
       const result: DprRotationLift[] = lifts.map((lift) => {
@@ -553,6 +561,7 @@ export function computeRotation(input: DprRotationInput): DprRotation {
           pushed: pushed.has(lift.id),
           reason,
           credit: creditOf(lift.id),
+          pushedWeeks: pushedWeeks.get(lift.id) ?? [],
         };
       });
       return {

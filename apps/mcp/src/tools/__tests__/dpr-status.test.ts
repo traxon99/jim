@@ -389,6 +389,90 @@ describe("dpr_status", () => {
   });
 });
 
+describe("dpr_status stall and fatigue (issue #913)", () => {
+  /** Bench three sets a week, oldest first: [days ago, weight, reps, rpe]. */
+  const benchRows = (entries: [number, number, number, number][]): DprSourceRows => {
+    const base = rows();
+    const kept = base.sessionExercises.filter((se) => se.exerciseId !== "bench");
+    const keptIds = new Set(kept.map((se) => se.sessionId));
+    const out = {
+      ...base,
+      sessions: base.sessions.filter((session) => keptIds.has(session.id)),
+      sessionExercises: kept,
+      sets: base.sets.filter((set) => kept.some((se) => se.id === set.sessionExerciseId)),
+    };
+    entries.forEach(([back, weight, reps, rpe], n) => {
+      const id = `b${n}`;
+      out.sessions.push({
+        id,
+        routineId: "push",
+        startedAt: daysAgo(back),
+        endedAt: daysAgo(back),
+        deletedAt: null,
+      });
+      out.sessionExercises.push({
+        id: `${id}-se`,
+        sessionId: id,
+        exerciseId: "bench",
+        deletedAt: null,
+      });
+      for (let i = 0; i < 3; i++) {
+        out.sets.push({
+          id: `${id}-${i}`,
+          sessionExerciseId: `${id}-se`,
+          setIndex: i,
+          kind: "working",
+          weight: String(weight),
+          reps,
+          rpe: String(rpe),
+          supersedesId: null,
+          deletedAt: null,
+        });
+      }
+    });
+    return out;
+  };
+  const benchOf = (status: ReturnType<typeof dprStatusFromRows>) =>
+    status.lifts.find((lift) => lift.exercise.id === "bench");
+
+  it("reports a progressing lift as neither stalled nor fatigued", () => {
+    const status = dprStatusFromRows(input);
+    expect(benchOf(status)?.stall).toMatchObject({ stalled: false, fatigued: false, reason: null });
+    expect(status.fatigue).toEqual({
+      fatigue: false,
+      reason: null,
+      fatiguedLifts: 0,
+      stalledLifts: 0,
+    });
+  });
+
+  it("reports a flat lift as stalled against the expected rate", () => {
+    const flat = benchRows(
+      [37, 30, 23, 16, 9, 2].map((back) => [back, 195, 8, 8] as [number, number, number, number]),
+    );
+    const bench = benchOf(dprStatusFromRows({ ...input, rows: flat }))?.stall;
+    expect(bench).toMatchObject({ stalled: true, fatigued: false, reason: "flat" });
+    expect(bench?.weeklyRate?.expected).toBeGreaterThan(0);
+  });
+
+  it("reports RPE up at the same load as fatigue", () => {
+    const tiring = benchRows([
+      [16, 195, 8, 7],
+      [9, 195, 8, 7.5],
+      [2, 195, 8, 8.5],
+    ]);
+    const status = dprStatusFromRows({ ...input, rows: tiring });
+    expect(benchOf(status)?.stall).toMatchObject({
+      fatigued: true,
+      stalled: false,
+      reason: "rpe_drift",
+      repsLost: 1.5,
+    });
+    // One lift alone doesn't make the lifter fatigued.
+    expect(status.fatigue).toMatchObject({ fatigue: false, fatiguedLifts: 1 });
+  });
+});
+
 describe("dpr_status with injuries (issue #731)", () => {
   const injured: DprStatusInput = {
     ...input,

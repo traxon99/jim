@@ -150,6 +150,17 @@ export interface EstimateStep {
   /** The top sets' average RPE as logged and as judged (the prediction's, when it looked low). */
   loggedRpe: number | null;
   judgedRpe: number | null;
+  /**
+   * The set measured: its weight and reps, and its rep range and tempo key
+   * (`range@tempo`), for comparisons at a fixed load (issue #913).
+   */
+  weight: number;
+  reps: number;
+  key: string;
+  light: boolean;
+  calibrated: boolean;
+  /** The session's e1RM as measured, at no tempo. */
+  measured: number;
 }
 
 export interface E1rmFilterResult {
@@ -351,7 +362,19 @@ export function runE1rmFilter(
     if (!light) lastRpeCheck = rpeCheck;
     lastDate = session.date;
     lastKey = key;
-    steps.push({ date: session.date, prior, rpeCheck, loggedRpe, judgedRpe });
+    steps.push({
+      date: session.date,
+      prior,
+      rpeCheck,
+      loggedRpe,
+      judgedRpe,
+      weight: best.weight,
+      reps: best.reps,
+      key,
+      light,
+      calibrated,
+      measured: z,
+    });
   }
 
   if (measurements === 0 || firstAt === null) return { estimate: null, steps };
