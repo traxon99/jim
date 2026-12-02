@@ -23,6 +23,7 @@ import {
 } from "./equipment-increments";
 import { type E1rmBand, learnRpeBias } from "./estimate";
 import { type ExperienceLevel, type OnTrackStatus, layoffDays, onTrackStatus } from "./goal";
+import { HELD_RPE_CAP, applyHeld } from "./held";
 import { applyIntensity } from "./intensity";
 import { DELOAD_PCT, DPR_PRESETS, type DprPresetName } from "./presets";
 import { type DprProfile, loadTargetReps, profileForLift, profilePreset } from "./profile";
@@ -71,6 +72,8 @@ export interface DprLiftCall {
   increment: number;
   /** The RPE the lift's working sets should stay at or under to count toward UP (the preset's cap). */
   rpeCap: number;
+  /** Held by this week's rotation (issue #911): STAY at the same weight, never UP. */
+  held?: boolean;
   /** The progression profile the call was made on (issue #908); null or absent runs the v1 rules. */
   profile?: DprProfile | null;
   /**
@@ -136,6 +139,8 @@ export function callForLift(input: {
   injuryEffect?: InjuryPrpEffect | null;
   /** Exercise rules' weight cap and rep range (issue #724); held in a deload week too. */
   injuryLimit?: InjuryLimit | null;
+  /** This week's rotation holds the lift (issue #911); ignored in a deload week. */
+  held?: boolean;
   now: Date;
 }): DprLiftCall {
   const { snapshot, exerciseId, settings, now } = input;
@@ -201,17 +206,21 @@ export function callForLift(input: {
       streak: 0,
     };
   } else {
+    if (input.held) decision = applyHeld(decision, repRange);
     decision = applyIntensity(decision, input.intensity, increment);
     decision = applyInjuryEffect(decision, input.injuryEffect, increment);
   }
   decision = applyInjuryLimit(decision, input.injuryLimit, increment);
+  const held =
+    input.held === true && decision.call === "hold" && !isDeloadWeek(input.block ?? null, now);
   return {
     exerciseId,
     decision,
     repRange,
     tempo,
     increment,
-    rpeCap: preset.rpeCap,
+    rpeCap: held ? Math.min(preset.rpeCap, HELD_RPE_CAP) : preset.rpeCap,
+    held,
     profile,
     e1rm: estimate?.e1rm ?? null,
     e1rmBand: estimate?.band ?? null,

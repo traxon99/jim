@@ -177,6 +177,12 @@ describe("dpr_status", () => {
       },
     });
     expect(rotationOf(skipped, "bench")).toMatchObject({ pushed: false, reason: "skipped" });
+    // A held lift STAYs at its weight with a rep target inside the range (#911).
+    const heldBench = skipped.lifts.find((l) => l.exercise.id === "bench")?.nextCall;
+    expect(heldBench).toMatchObject({ call: "hold", held: true, weight: 200 });
+    expect(heldBench?.targetRpe).toBeLessThanOrEqual(8);
+    expect(heldBench?.targetReps).toBeGreaterThanOrEqual(6);
+    expect(heldBench?.targetReps).toBeLessThanOrEqual(8);
 
     const disliked = dprStatusFromRows({
       ...input,
@@ -254,6 +260,7 @@ describe("dpr_status", () => {
       weight: call.decision.weight,
       targetReps: call.decision.targetReps,
       targetRpe: call.rpeCap,
+      held: false,
       reason: call.decision.reason,
       repRange: call.repRange,
       tempo: call.tempo,

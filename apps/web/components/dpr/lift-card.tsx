@@ -77,7 +77,14 @@ export function LiftCard({
             "Exercise"
           )}
         </h3>
-        {progress.status && <StatusPill status={progress.status} />}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {context.rotation?.rotating && (
+            <span className="rounded-full border border-zinc-300 px-2 py-0.5 text-xs font-medium text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+              {call?.held ? "Held" : "Pushed"}
+            </span>
+          )}
+          {progress.status && <StatusPill status={progress.status} />}
+        </div>
       </div>
 
       <dl className="grid grid-cols-3 gap-2 text-center">

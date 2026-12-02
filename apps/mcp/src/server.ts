@@ -102,6 +102,7 @@ import { mergeExercises } from "./tools/merge-exercises.js";
 import { listOneOffWorkouts, saveOneOffAsRoutine } from "./tools/one-off.js";
 import { createProgram, deleteProgram, listPrograms, updateProgram } from "./tools/programs.js";
 import { setPrpFocus } from "./tools/prp-focus.js";
+import { setPrpRotation } from "./tools/prp-rotation.js";
 import { setPrpGoal, setPrpTier } from "./tools/prp-tiers.js";
 import { scheduleDateSchema, scheduleWorkout } from "./tools/schedule-workout.js";
 import { cancelScheduledWorkout, listScheduledWorkouts } from "./tools/scheduled-workouts.js";
@@ -403,6 +404,30 @@ export function createMcpServer(context: UserContext): McpServer {
       },
     },
     handle(({ dry_run, ...input }) => setPrpGoal(context, { ...input, dryRun: dry_run })),
+  );
+
+  server.registerTool(
+    "set_prp_rotation",
+    {
+      title: "Set PRP rotation",
+      description:
+        "Change which lifts PRP pushes, as the PRP page's Advanced pin and skip controls and the exercise menu do. Each week PRP pushes a few focused lifts (UP-eligible) and holds the rest (STAY at the same weight, a rep target inside the range, RPE 8 or under); dpr_status shows this week's pushed and held lifts. pin always pushes a lift, unpin stops that; skip holds a lift for this week only, unskip lifts that; count sets how many lifts are pushed (1 to 30, or auto for PRP's own number). Lifts to pin or skip must be focused in the running PRP block. Returns the week's pushed and held lifts as they come out. Pass dry_run: true to preview.",
+      inputSchema: {
+        pin: z.array(z.string()).optional().describe("Exercise ids or names to always push"),
+        unpin: z.array(z.string()).optional().describe("Exercise ids or names to stop pinning"),
+        skip: z.array(z.string()).optional().describe("Exercise ids or names to hold this week"),
+        unskip: z
+          .array(z.string())
+          .optional()
+          .describe("Exercise ids or names whose skip this week to lift"),
+        count: z
+          .union([z.number().int().min(1).max(30), z.literal("auto")])
+          .optional()
+          .describe("Pushed lifts per week, or auto"),
+        dry_run: dryRunParam(false),
+      },
+    },
+    handle(({ dry_run, ...input }) => setPrpRotation(context, { ...input, dryRun: dry_run })),
   );
 
   server.registerTool(

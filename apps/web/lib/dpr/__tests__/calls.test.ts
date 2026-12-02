@@ -731,3 +731,35 @@ describe("progression profiles (issue #908)", () => {
     expect(dprCallFor(ctx, RAISE, null)?.profile?.name).toBe("secondary");
   });
 });
+
+describe("weekly rotation (issue #911)", () => {
+  const rotated = async (dprRotation: (typeof DEFAULT_SETTINGS)["dprRotation"]) => {
+    const ctx = buildDprContext({
+      settings: { ...DEFAULT_SETTINGS, ...MAIN_TIERS, dprEnabled: true, dprRotation },
+      blocks: [block],
+      lifts: [lift(BENCH, 0, "220"), lift(ROW, 1, null)],
+      exercises: EXERCISES,
+      snapshot: await loadDprSnapshot(testDb, { low: 6, high: 8 }),
+      programs: [SIZE_PROGRAM],
+      now: new Date(),
+    });
+    if (!ctx?.rotation) throw new Error("expected a rotation");
+    return ctx;
+  };
+
+  it("prefills a held lift at the same weight with a rep target inside the range", async () => {
+    // Before this week whatever today is, so the lift is in the rotation.
+    await logSession(BENCH, 8, 185, 8, 7);
+    const pushed = await rotated({ pins: [BENCH] });
+    expect(dprCallFor(pushed, BENCH, target(BENCH, 0))?.decision.call).toBe("increase");
+
+    const week = pushed.rotation?.week ?? "";
+    const ctx = await rotated({ skips: [{ exerciseId: BENCH, week }] });
+    const info = dprCallFor(ctx, BENCH, target(BENCH, 0));
+    expect(info).toMatchObject({ held: true, decision: { call: "hold", weight: 185 } });
+    expect(info?.rpeCap).toBeLessThanOrEqual(8);
+    expect(dprWeightPlaceholder(info, "working")).toBe("185");
+    expect(dprRepsPlaceholder(info, "working")).toBe("8");
+    expect(dprBadge(info?.decision.call ?? "hold").word).toBe("STAY");
+  });
+});

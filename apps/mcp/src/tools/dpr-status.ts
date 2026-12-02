@@ -1,5 +1,4 @@
 import {
-  DPR_DELOAD_WEEK_DAYS,
   type DprBlockInfo,
   type DprPresetName,
   type DprSourceRows,
@@ -11,11 +10,10 @@ import {
   applyDprProfiles,
   blockEffectiveEnd,
   blockHasEnded,
+  blockRotation,
   buildDprSnapshot,
-  buildExercisePreferenceMap,
   buildProfileContext,
   callForLift,
-  computeRotation,
   currentBlockOf,
   dayKey,
   goalProgramOf,
@@ -30,11 +28,10 @@ import {
   parseRotationConfig,
   parseTierOverrides,
   programDprGoal,
-  resolveLiftTier,
-  rotationSessions,
-  sickDayKeys,
+  rotationHolds,
 } from "@jim/core";
 import {
+  type DbOrTx,
   dprBlockLifts,
   dprBlocks,
   exercisePreferences,
@@ -190,37 +187,24 @@ export function dprStatusFromRows(input: DprStatusInput) {
     : [];
   const liftIds = lifts.map((lift) => lift.exerciseId);
 
-  // This week's pushed and held lifts (issue #910), replayed from the block's start.
-  const preferenceMap = buildExercisePreferenceMap(input.preferences ?? []);
+  // This week's pushed and held lifts (issues #910, #911), replayed from the block's start.
   const rotation = block
-    ? computeRotation({
-        lifts: lifts.flatMap((lift) => {
-          const exercise = exerciseById.get(lift.exerciseId);
-          if (!exercise) return [];
-          return [
-            {
-              ...exercise,
-              tier: resolveLiftTier(exercise, tierOverrides),
-              preference: exercise.slug ? (preferenceMap.get(exercise.slug) ?? null) : null,
-            },
-          ];
-        }),
-        sessions: rotationSessions(snapshot.history, dayKeyOf),
+    ? blockRotation({
+        block,
+        liftIds,
+        exercises: exerciseById,
+        tierOverrides,
+        preferences: input.preferences,
+        history: snapshot.history,
         injuries: injuryRows,
-        sickDays: sickDayKeys(input.rows.sickDays ?? []),
-        level: block.experience,
-        config: parseRotationConfig(user.dprRotation),
-        startDay: dayKeyOf(block.startedAt),
-        today: dayKeyOf(now),
-        weekStart: user.weekStart ?? 0,
-        deloadFrom:
-          block.status === "deload"
-            ? dayKeyOf(
-                new Date(block.endsAt.getTime() - DPR_DELOAD_WEEK_DAYS * 24 * 60 * 60 * 1000),
-              )
-            : null,
+        sickDays: input.rows.sickDays,
+        config: user.dprRotation,
+        weekStart: user.weekStart,
+        dayKeyOf,
+        now,
       })
     : null;
+  const rotationConfig = parseRotationConfig(user.dprRotation);
   const rotationOf = new Map(rotation?.lifts.map((lift) => [lift.exerciseId, lift]));
 
   return {
@@ -242,13 +226,15 @@ export function dprStatusFromRows(input: DprStatusInput) {
       ended: blockHasEnded(block, snapshot, liftIds, now),
       goalsSetFor: { preset: block.aggressiveness, experience: block.experience },
     },
-    // Read-only for now: the calls don't change with it yet (issue #911 wires it in).
+    // Pushed lifts get UP-eligible calls; held ones STAY (issue #911).
     rotation: rotation && {
       rotating: rotation.rotating,
       cadenceWeeks: rotation.cadenceWeeks,
       week: rotation.week,
       pushedCount: rotation.count,
       automatic: rotation.automatic,
+      pins: rotationConfig.pins,
+      skips: rotationConfig.skips.filter((skip) => skip.week === rotation.week),
     },
     lifts: lifts.map((lift) => {
       const exercise = exerciseById.get(lift.exerciseId);
@@ -257,8 +243,8 @@ export function dprStatusFromRows(input: DprStatusInput) {
         baselineE1rm: numberOrNull(lift.baselineE1rm),
         goalE1rm: numberOrNull(lift.goalE1rm),
       };
-      const { decision, repRange, tempo, rpeCap, profile, e1rm, e1rmBand, uncertain } = callForLift(
-        {
+      const { decision, repRange, tempo, rpeCap, held, profile, e1rm, e1rmBand, uncertain } =
+        callForLift({
           snapshot,
           exerciseId: lift.exerciseId,
           equipment: exercise?.equipment,
@@ -278,9 +264,9 @@ export function dprStatusFromRows(input: DprStatusInput) {
             today: dayKeyOf(now),
             units: user.units,
           }),
+          held: rotationHolds(rotationEntry),
           now,
-        },
-      );
+        });
       const progress = block
         ? liftProgress(snapshot, lift.exerciseId, block, goal, now)
         : { currentE1rm: null, status: null };
@@ -309,6 +295,8 @@ export function dprStatusFromRows(input: DprStatusInput) {
           targetReps: decision.targetReps,
           // The RPE to stay at or under, as the app's "Target: … @ RPE 8" (issue #712).
           targetRpe: rpeCap,
+          // True when this week's rotation holds the lift: STAY at the same weight (issue #911).
+          held,
           reason: decision.reason,
           repRange,
           // The tempo the call's history is keyed on (issue #916); null for none.
@@ -346,59 +334,64 @@ export function dprStatusFromRows(input: DprStatusInput) {
   };
 }
 
+/** Every row the DPR picture is made from, read under RLS inside one transaction. */
+export async function loadDprStatusInput(tx: DbOrTx, userId: string): Promise<DprStatusInput> {
+  const [user] = await tx.select().from(users).where(eq(users.id, userId));
+  if (!user) throw new Error("No settings row for this user yet — open Jim once first.");
+
+  // One transaction, so one query at a time.
+  const blockRows = await tx.select().from(dprBlocks);
+  const liftRows = await tx.select().from(dprBlockLifts);
+  const sessionRows = await tx.select().from(sessions);
+  const sessionExerciseRows = await tx.select().from(sessionExercises);
+  const setRows = await tx.select().from(sets);
+  const routineRows = await tx.select().from(routines);
+  const itemRows = await tx.select().from(routineExercises);
+  const injuryRows = await tx.select().from(injuries);
+  const sickDayRows = await tx.select().from(sickDays);
+  const programRows = await tx.select().from(programs);
+  const preferenceRows = await tx.select().from(exercisePreferences);
+  const exerciseIds = [...new Set(liftRows.map((lift) => lift.exerciseId))];
+  const exerciseRows = exerciseIds.length
+    ? await tx
+        .select({
+          id: exercises.id,
+          name: exercises.name,
+          slug: exercises.slug,
+          equipment: exercises.equipment,
+          mechanic: exercises.mechanic,
+          category: exercises.category,
+          primaryMuscles: exercises.primaryMuscles,
+          secondaryMuscles: exercises.secondaryMuscles,
+        })
+        .from(exercises)
+        .where(inArray(exercises.id, exerciseIds))
+    : [];
+
+  return {
+    user,
+    blocks: blockRows,
+    lifts: liftRows,
+    programs: programRows,
+    exercises: exerciseRows,
+    rows: {
+      sessions: sessionRows,
+      sessionExercises: sessionExerciseRows,
+      sets: setRows,
+      routines: routineRows,
+      routineExercises: itemRows,
+      sickDays: sickDayRows,
+    },
+    injuries: injuryRows,
+    preferences: preferenceRows,
+    timeZone: user.timeZone,
+    now: new Date(),
+  };
+}
+
 /** Read-only: loads the user's DPR config and history under RLS, writes nothing. */
 export async function dprStatus(context: UserContext) {
-  return withUser(context, async (tx) => {
-    const [user] = await tx.select().from(users).where(eq(users.id, context.userId));
-    if (!user) throw new Error("No settings row for this user yet — open Jim once first.");
-
-    // One transaction, so one query at a time.
-    const blockRows = await tx.select().from(dprBlocks);
-    const liftRows = await tx.select().from(dprBlockLifts);
-    const sessionRows = await tx.select().from(sessions);
-    const sessionExerciseRows = await tx.select().from(sessionExercises);
-    const setRows = await tx.select().from(sets);
-    const routineRows = await tx.select().from(routines);
-    const itemRows = await tx.select().from(routineExercises);
-    const injuryRows = await tx.select().from(injuries);
-    const sickDayRows = await tx.select().from(sickDays);
-    const programRows = await tx.select().from(programs);
-    const preferenceRows = await tx.select().from(exercisePreferences);
-    const exerciseIds = [...new Set(liftRows.map((lift) => lift.exerciseId))];
-    const exerciseRows = exerciseIds.length
-      ? await tx
-          .select({
-            id: exercises.id,
-            name: exercises.name,
-            slug: exercises.slug,
-            equipment: exercises.equipment,
-            mechanic: exercises.mechanic,
-            category: exercises.category,
-            primaryMuscles: exercises.primaryMuscles,
-            secondaryMuscles: exercises.secondaryMuscles,
-          })
-          .from(exercises)
-          .where(inArray(exercises.id, exerciseIds))
-      : [];
-
-    return dprStatusFromRows({
-      user,
-      blocks: blockRows,
-      lifts: liftRows,
-      programs: programRows,
-      exercises: exerciseRows,
-      rows: {
-        sessions: sessionRows,
-        sessionExercises: sessionExerciseRows,
-        sets: setRows,
-        routines: routineRows,
-        routineExercises: itemRows,
-        sickDays: sickDayRows,
-      },
-      injuries: injuryRows,
-      preferences: preferenceRows,
-      timeZone: user.timeZone,
-      now: new Date(),
-    });
-  });
+  return withUser(context, async (tx) =>
+    dprStatusFromRows(await loadDprStatusInput(tx, context.userId)),
+  );
 }

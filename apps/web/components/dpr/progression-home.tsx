@@ -32,6 +32,7 @@ import { BlockEditor } from "./block-editor";
 import { BlockRecap } from "./block-recap";
 import { BlockHeader } from "./block-summary";
 import { LiftCard } from "./lift-card";
+import { RotationCard } from "./rotation-card";
 import { SetupWizard } from "./setup-wizard";
 import { VolumePlan } from "./volume-plan";
 
@@ -50,6 +51,7 @@ export function ProgressionHome({ userId }: { userId: string }) {
   const programRoutines = useLiveQuery(() => db.programRoutines.toArray(), []);
   const routineExercises = useLiveQuery(() => db.routineExercises.toArray(), []);
   const injuries = useLiveQuery(() => db.injuries.toArray(), []);
+  const preferences = useLiveQuery(() => db.exercisePreferences.toArray(), []);
   const snapshot = useLiveQuery(
     () => loadDprSnapshot(db, defaultRepRange(settings)),
     [settings.dprDefaultRepLow, settings.dprDefaultRepHigh],
@@ -96,10 +98,11 @@ export function ProgressionHome({ userId }: { userId: string }) {
             snapshot,
             injuries,
             programs,
+            preferences,
             now,
           })
         : null,
-    [settings, blocks, lifts, exercises, snapshot, injuries, programs, now],
+    [settings, blocks, lifts, exercises, snapshot, injuries, programs, preferences, now],
   );
   const blockLifts = block && lifts ? liveBlockLifts(lifts, block.id) : [];
   const liftIds = blockLifts.map((lift) => lift.exerciseId);
@@ -181,6 +184,7 @@ export function ProgressionHome({ userId }: { userId: string }) {
     return (
       <>
         <BlockHeader block={block} effectiveEnd={effectiveEnd} now={now} />
+        <RotationCard context={context} settings={settings} />
         {blockLifts.map((lift) => (
           <LiftCard key={lift.id} context={context} lift={lift} />
         ))}

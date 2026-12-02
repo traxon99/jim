@@ -18,3 +18,5 @@ export * from "./backtest-export";
 export * from "./tempo";
 export * from "./estimate";
 export * from "./rotation";
+export * from "./held";
+export * from "./rotation-block";
