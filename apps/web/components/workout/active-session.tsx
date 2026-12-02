@@ -1,5 +1,6 @@
 "use client";
 
+import { prpRotationActions } from "@/components/dpr/rotation-actions";
 import { ExercisePicker } from "@/components/exercise-picker";
 import { Bandage, Focus, UsersRound } from "@/components/icons/solar";
 import type { ExerciseInjury } from "@/components/injuries/injury-hint";
@@ -970,6 +971,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
             () => setSupersetFromId(item.id),
           ),
           ...reorderActions,
+          ...prpRotationActions(dprContext, settings, item.exerciseId),
           preferencesAction(item.exerciseId, router.push),
           removeExerciseAction(() => void handleRemoveExercise(item.id)),
         ]}

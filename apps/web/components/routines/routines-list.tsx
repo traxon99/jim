@@ -1,5 +1,6 @@
 "use client";
 
+import { PlanRotationCard } from "@/components/dpr/rotation-card";
 import { Highlight } from "@/components/highlight";
 import {
   ChevronRight,
@@ -15,6 +16,7 @@ import { LoadingText } from "@/components/loading-text";
 import { FLOATING_BUTTON, PAGE_BODY, PageHeader, SECTION_LABEL } from "@/components/page-header";
 import { OpenShareLinkCard } from "@/components/sharing/open-share-link-card";
 import { type RoutineRow, db } from "@/lib/db/schema";
+import { useDprContext } from "@/lib/dpr/use-dpr-calls";
 import { type LibraryFolder, libraryFolders, splitWarmups } from "@/lib/routines/library";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
 import { exerciseDisplayName, isWarmupRoutine, searchRoutines } from "@jim/core";
@@ -187,6 +189,7 @@ function PlanScreen({ userId }: { userId: string }) {
   const allRoutineExercises = useLiveQuery(() => db.routineExercises.toArray(), []);
   const allExercises = useLiveQuery(() => db.exercises.toArray(), []);
   const settings = useLiveQuery(() => db.settings.get("me"), []) ?? DEFAULT_SETTINGS;
+  const dprContext = useDprContext();
   // Fuzzy search over the open tab (issue #219).
   const [query, setQuery] = useState("");
   const searching = query.trim().length > 0;
@@ -334,6 +337,7 @@ function PlanScreen({ userId }: { userId: string }) {
               routinesById={routinesById}
               weekStart={settings.weekStart}
             />
+            <PlanRotationCard context={dprContext} />
             {/* Your other programs, one tap to open (#783). Without an
               active program the card above already offers these. */}
             {activeProgram && (

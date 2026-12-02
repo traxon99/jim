@@ -56,6 +56,7 @@ export const WRITE_TOOLS = new Set([
   "create_routine",
   "set_prp_focus",
   "set_prp_goal",
+  "set_prp_rotation",
   "set_prp_tier",
   "create_one_off_workout",
   "save_one_off_as_routine",

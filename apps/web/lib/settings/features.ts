@@ -160,3 +160,13 @@ export function showsPrpTiers(
 ): boolean {
   return settings.advancedFeatures !== false && settings.dprEnabled;
 }
+
+/**
+ * Whether the PRP page and the exercise ⋯ menu offer pin and skip for a
+ * lift (issue #911): only in Advanced. The rotation runs either way.
+ */
+export function showsPrpRotation(
+  settings: Pick<SettingsRow, "advancedFeatures" | "dprEnabled">,
+): boolean {
+  return settings.advancedFeatures !== false && settings.dprEnabled;
+}

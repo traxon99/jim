@@ -14,12 +14,15 @@ import {
   type DprDecision,
   type DprLiftCall,
   type DprLogEntry,
+  type DprRotation,
   type DprUserSettings,
+  type ExercisePreferenceRowLike,
   type IncrementOverrides,
   type MuscleVolumePlan,
   type OnTrackStatus,
   type SessionIntensity,
   applyDprProfiles,
+  blockRotation,
   buildProfileContext,
   callForLift,
   dayKey,
@@ -32,6 +35,7 @@ import {
   parseTierOverrides,
   programDprGoal,
   progressionSystemFor,
+  rotationHolds,
   volumeAdjustedSets,
   workingSetWeights,
 } from "@jim/core";
@@ -57,6 +61,11 @@ export interface DprContext {
   volume: ReadonlyMap<string, MuscleVolumePlan> | null;
   /** Live injuries (issue #627): a primary hit makes a lift's call a light day, then EASE. */
   injuries: readonly InjuryRow[];
+  /**
+   * This week's pushed and held lifts (issue #911): a held lift's call is
+   * STAY at the same weight, never UP. Null without a block.
+   */
+  rotation: DprRotation | null;
   now: Date;
 }
 
@@ -70,6 +79,8 @@ export function buildDprContext(input: {
   injuries?: readonly InjuryRow[];
   /** For the PRP goal of the block's (else the active) program (issue #908). */
   programs?: readonly ProgramRow[];
+  /** Like / Dislike rows: a disliked lift is never pushed (issue #911). */
+  preferences?: readonly ExercisePreferenceRowLike[];
   now: Date;
 }): DprContext | null {
   if (!input.settings.dprEnabled) return null;
@@ -93,14 +104,30 @@ export function buildDprContext(input: {
       ? input.snapshot
       : { ...input.snapshot, history: [...history] };
   // Each lift runs its tier × goal profile (issue #908).
+  const tierOverrides = parseTierOverrides(input.settings.dprTierOverrides);
   const snapshot = applyDprProfiles(
     marked,
     buildProfileContext({
       exercises: input.exercises,
-      overrides: parseTierOverrides(input.settings.dprTierOverrides),
+      overrides: tierOverrides,
       goal: programDprGoal(goalProgramOf(input.programs ?? [], block.programId)),
     }),
   );
+  const blockLifts = liveBlockLifts(input.lifts, block.id);
+  const rotation = blockRotation({
+    block,
+    liftIds: [...blockLifts].sort((a, b) => a.position - b.position).map((l) => l.exerciseId),
+    exercises,
+    tierOverrides,
+    preferences: input.preferences,
+    history: snapshot.history,
+    injuries,
+    sickDays: snapshot.sickDays?.map((day) => ({ day, deletedAt: null })),
+    config: input.settings.dprRotation,
+    weekStart: input.settings.weekStart,
+    dayKeyOf: (date) => dayKey(date),
+    now: input.now,
+  });
   // Rows synced before the column existed have no volumeMode: off.
   const volume = block.volumeMode
     ? new Map(
@@ -116,10 +143,11 @@ export function buildDprContext(input: {
     snapshot,
     settings: input.settings,
     block,
-    lifts: new Map(liveBlockLifts(input.lifts, block.id).map((lift) => [lift.exerciseId, lift])),
+    lifts: new Map(blockLifts.map((lift) => [lift.exerciseId, lift])),
     exercises,
     volume,
     injuries,
+    rotation,
     now: input.now,
   };
 }
@@ -210,8 +238,14 @@ export function dprCallFor(
       today: dayKey(ctx.now),
       units: ctx.settings.units,
     }),
+    held: dprHeld(ctx, exerciseId),
     now: ctx.now,
   });
+}
+
+/** Whether this week's rotation holds a focused lift (issue #911). */
+export function dprHeld(ctx: DprContext, exerciseId: string): boolean {
+  return rotationHolds(ctx.rotation?.lifts.find((lift) => lift.exerciseId === exerciseId));
 }
 
 /** Calls for every focused lift in a routine, in routine order. */

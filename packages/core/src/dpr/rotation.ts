@@ -102,6 +102,46 @@ export function isValidRotationConfig(value: unknown): boolean {
   return true;
 }
 
+/** One edit to the rotation config, from the app's pin/skip controls or the MCP tool. */
+export type DprRotationChange =
+  | { pin: string }
+  | { unpin: string }
+  /** Hold a lift for the week starting `week`. */
+  | { skip: string; week: string }
+  | { unskip: string; week: string }
+  /** The manual pushed count; null returns to automatic. */
+  | { count: number | null };
+
+/**
+ * The config after one edit. Pins and skips stay unique and capped, and
+ * skips for weeks before `thisWeek` are dropped, since they no longer apply.
+ */
+export function applyRotationChange(
+  config: DprRotationConfig,
+  change: DprRotationChange,
+  thisWeek: string,
+): DprRotationConfig {
+  let { count, pins, skips } = config;
+  skips = skips.filter((skip) => skip.week >= thisWeek);
+  if ("pin" in change) {
+    pins = pins.includes(change.pin) ? pins : [...pins, change.pin];
+  } else if ("unpin" in change) {
+    pins = pins.filter((id) => id !== change.unpin);
+  } else if ("skip" in change) {
+    const exists = skips.some((s) => s.exerciseId === change.skip && s.week === change.week);
+    if (!exists) skips = [...skips, { exerciseId: change.skip, week: change.week }];
+  } else if ("unskip" in change) {
+    skips = skips.filter((s) => !(s.exerciseId === change.unskip && s.week === change.week));
+  } else {
+    count = change.count;
+  }
+  return {
+    count,
+    pins: pins.slice(0, DPR_ROTATION_ENTRIES_MAX),
+    skips: skips.slice(-DPR_ROTATION_ENTRIES_MAX),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Muscle groups and movement patterns
 // ---------------------------------------------------------------------------
