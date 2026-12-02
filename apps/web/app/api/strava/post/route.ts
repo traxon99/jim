@@ -1,4 +1,5 @@
 import { serviceDb } from "@/lib/db/user-scoped";
+import { verifyScheduledRequest } from "@/lib/scheduler";
 import { StravaApiError, createActivity, updateActivity } from "@/lib/strava/client";
 import { isStravaPostPayload, stravaConfig, stravaPostUrl } from "@/lib/strava/config";
 import {
@@ -15,7 +16,6 @@ import {
   postedStravaActivities,
   stravaActivities,
 } from "@jim/db";
-import { Receiver } from "@upstash/qstash";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
@@ -34,16 +34,10 @@ const MAX_ATTEMPTS = 6;
  * retries; everything else answers 2xx with the row left `failed`.
  */
 export async function POST(request: Request) {
-  const signature = request.headers.get("upstash-signature");
   const rawBody = await request.text();
-  if (!process.env.QSTASH_CURRENT_SIGNING_KEY || !process.env.QSTASH_NEXT_SIGNING_KEY) {
-    return NextResponse.json({ error: "QStash signing keys are not configured" }, { status: 503 });
-  }
-  if (!signature) return NextResponse.json({ error: "Missing signature" }, { status: 401 });
-  const valid = await new Receiver()
-    .verify({ signature, body: rawBody, url: stravaPostUrl(request.url) })
-    .catch(() => false);
-  if (!valid) return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+  // QStash's signature, or the self-hosted scheduler's (#897).
+  const rejected = await verifyScheduledRequest(request, rawBody, stravaPostUrl(request.url));
+  if (rejected) return rejected;
 
   let body: unknown;
   try {

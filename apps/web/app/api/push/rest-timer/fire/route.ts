@@ -3,8 +3,8 @@ import { restCompleteMessage } from "@/lib/pwa/notifications";
 import { isRestTimerFirePayload, restTimerFireUrl } from "@/lib/pwa/rest-timer-push";
 import { fanOutPush } from "@/lib/pwa/send-push";
 import { configureWebPush, webpush } from "@/lib/pwa/web-push-server";
+import { verifyScheduledRequest } from "@/lib/scheduler";
 import { pushSubscriptions, restTimerPushes, users } from "@jim/db";
-import { Receiver } from "@upstash/qstash";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
@@ -21,16 +21,10 @@ import { NextResponse } from "next/server";
  * a user who turned the Rest timer notification off.
  */
 export async function POST(request: Request) {
-  const signature = request.headers.get("upstash-signature");
   const rawBody = await request.text();
-  if (!process.env.QSTASH_CURRENT_SIGNING_KEY || !process.env.QSTASH_NEXT_SIGNING_KEY) {
-    return NextResponse.json({ error: "QStash signing keys are not configured" }, { status: 503 });
-  }
-  if (!signature) return NextResponse.json({ error: "Missing signature" }, { status: 401 });
-  const valid = await new Receiver()
-    .verify({ signature, body: rawBody, url: restTimerFireUrl(request.url) })
-    .catch(() => false);
-  if (!valid) return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+  // QStash's signature, or the self-hosted scheduler's (#897).
+  const rejected = await verifyScheduledRequest(request, rawBody, restTimerFireUrl(request.url));
+  if (rejected) return rejected;
 
   let body: unknown;
   try {

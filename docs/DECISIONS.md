@@ -890,3 +890,40 @@ the per-lift tier override covers the exceptions.
 
 **Rejected: held lifts keep today's "last time" prefill.** Two behaviours inside one system would
 leave the lifter guessing which weight PRP means; STAY with a rep target is one rule.
+
+---
+
+## ADR-028 — A Postgres scheduler beside QStash for self-hosted Jim
+
+**Status:** Accepted · 2026-12-02 · amends ADR-014, ADR-021 and ADR-024
+
+**Context.** Three features need a callback at a set time: the rest timer's "Rest complete" push
+(ADR-014), workout-idle alerts (ADR-021) and Strava posts with retries (ADR-024). All three publish
+to Upstash QStash, a hosted-only service. A self-hosted Jim (ADR-029) without QStash loses idle
+alerts and Strava and falls back to a late, page-side rest notification.
+
+**Decision.** One scheduler interface (`apps/web/lib/scheduler`: `scheduleJob`,
+`verifyScheduledRequest`) with two adapters. When `QSTASH_TOKEN` is set, QStash publishes and
+verifies exactly as before, so hosted Jim is untouched. Otherwise, when `JIM_SCHEDULER_SECRET` is
+set, jobs go in a `scheduled_jobs` table (`@jim/db`'s `scheduler.ts`, migration 0097). A worker
+process (`pnpm --filter @jim/db scheduler:worker`) polls once a second, claims due rows with
+`FOR UPDATE SKIP LOCKED`, and POSTs each to the same callback route QStash would, signed with an
+HMAC of the timestamp, path and body under `JIM_SCHEDULER_SECRET`. A non-2xx answer retries on
+QStash's backoff (e^(2.5·n) seconds) until the job's retries run out; a duplicate `dedup_key` is
+dropped while the first is pending, like QStash's deduplication id. The table has RLS on and no
+policies, so only the server's own connection reaches it. The MCP server enqueues Strava posts on
+its service connection the same way.
+
+**Rejected: calling the handlers directly from the worker, with no HTTP hop.** The handlers live in
+Next.js route files that import the web app's aliases, Supabase helpers and web-push setup. Running
+them in a separate Node process means either moving every handler into a shared package or bundling
+the web app twice. The hop is one request over the compose network, adds about a millisecond, and
+keeps a single code path for both adapters: the routes cannot tell QStash and the worker apart
+except by the signature they check.
+
+**Rejected: running the worker inside the MCP process.** It would save one container, but ties the
+rest timer to the MCP server's uptime and deploys. A separate small container restarts on its own.
+
+**Rejected: pg_cron or LISTEN/NOTIFY.** pg_cron's granularity is a minute, too coarse for a rest
+timer. NOTIFY would still need a poll for future-dated jobs; a 1 s poll of an indexed partial
+index is cheap enough on its own.

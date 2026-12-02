@@ -17,14 +17,20 @@ export function stravaConfig(): StravaConfig | null {
   return { clientId, clientSecret, tokenKey };
 }
 
-/** Posting also needs QStash, which delivers each post as its own retried job. */
+/**
+ * Posting also needs a scheduler, which delivers each post as its own retried
+ * job: QStash (with its signing keys, to verify the callback), or the
+ * self-hosted Postgres scheduler (#897).
+ */
 export function stravaPostingConfigured(): boolean {
-  return (
-    stravaConfig() !== null &&
-    Boolean(process.env.QSTASH_TOKEN) &&
-    Boolean(process.env.QSTASH_CURRENT_SIGNING_KEY) &&
-    Boolean(process.env.QSTASH_NEXT_SIGNING_KEY)
-  );
+  if (stravaConfig() === null) return false;
+  if (process.env.QSTASH_TOKEN) {
+    return (
+      Boolean(process.env.QSTASH_CURRENT_SIGNING_KEY) &&
+      Boolean(process.env.QSTASH_NEXT_SIGNING_KEY)
+    );
+  }
+  return Boolean(process.env.JIM_SCHEDULER_SECRET);
 }
 
 /** QStash's callback for one workout's post, built from the request URL like the push fire routes. */

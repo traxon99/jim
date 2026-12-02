@@ -1,11 +1,11 @@
 import { serviceDb } from "@/lib/db/user-scoped";
+import { scheduleJob } from "@/lib/scheduler";
 import {
   markStravaFailed,
   postedStravaActivities,
   queueStravaPosts,
   stravaUpdateSlot,
 } from "@jim/db";
-import { Client } from "@upstash/qstash";
 import { type StravaPostPayload, stravaPostUrl, stravaPostingConfigured } from "./config";
 
 /**
@@ -14,7 +14,7 @@ import { type StravaPostPayload, stravaPostUrl, stravaPostingConfigured } from "
  */
 const POST_DELAY_SECONDS = 20;
 
-/** QStash retries a post that Strava rate-limited or couldn't take, with backoff. */
+/** The scheduler (QStash or the self-hosted one, #897) retries a post that Strava rate-limited or couldn't take, with backoff. */
 const POST_RETRIES = 4;
 
 /** Publishes one workout's post job; the QStash callback is POST /api/strava/post. */
@@ -22,7 +22,7 @@ export async function publishStravaPost(
   requestUrl: string,
   payload: StravaPostPayload,
 ): Promise<void> {
-  await new Client().publishJSON({
+  await scheduleJob({
     url: stravaPostUrl(requestUrl),
     body: payload,
     delay: POST_DELAY_SECONDS,
@@ -73,7 +73,7 @@ export async function enqueueStravaUpdates(
     const posted = await postedStravaActivities(serviceDb(), userId, sessionIds);
     for (const row of posted) {
       // One update per workout per window, however often it's saved.
-      await new Client().publishJSON({
+      await scheduleJob({
         url: stravaPostUrl(requestUrl),
         body: { userId, sessionId: row.sessionId, update: true } satisfies StravaPostPayload,
         retries: POST_RETRIES,
