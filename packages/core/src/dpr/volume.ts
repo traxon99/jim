@@ -6,6 +6,7 @@ import { WEEKLY_SET_TARGETS } from "../history/volume-targets";
 import { type ExerciseCategory, isStrengthExercise } from "../warmups/category";
 import type { DprHistoryEntry } from "./decide";
 import { DPR_DELOAD_WEEK_DAYS, type DprBlockInfo } from "./lift-status";
+import { withBlockWeeks } from "./phase-block";
 import { DELOAD_SETS_KEPT, MISS_RPE } from "./presets";
 import { isFailureSet } from "./set-kinds";
 
@@ -181,7 +182,9 @@ export function mesocycleVolumePlan(input: {
   deloadWeeks?: readonly string[];
   now: Date;
 }): MuscleVolumePlan[] {
-  const { block, now } = input;
+  const { now } = input;
+  // A rolling phase (issue #917) runs as many weeks as it has so far.
+  const block = withBlockWeeks(input.block, now);
   const nowWeek = blockWeekOf(block, now) ?? block.weeks;
   const lastWeek = Math.max(1, Math.min(nowWeek, block.weeks));
   const deload = nowWeek === block.weeks + 1;

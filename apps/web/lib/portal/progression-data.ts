@@ -78,7 +78,7 @@ function recapFor(
   end: Date,
 ): PortalBlockRecap {
   const recaps = liveBlockLifts(lifts, block.id).map((lift) =>
-    liftRecap(snapshot, lift.exerciseId, block, liftGoal(lift), end),
+    liftRecap(snapshot, lift.exerciseId, block, liftGoal(lift, block), end),
   );
   return { block, recaps, summary: blockRecapSummary(recaps) };
 }

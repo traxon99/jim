@@ -15,9 +15,11 @@ export function GoalChart({
 }: {
   series: readonly E1rmPoint[];
   block: { startedAt: Date; endsAt: Date };
-  goal: { baselineE1rm: number | null; goalE1rm: number | null };
+  goal: { baselineE1rm: number | null; goalE1rm: number | null; forecast?: boolean };
   units: string;
 }) {
+  // A rolling phase's line runs to its forecast (issue #917).
+  const goalWord = goal.forecast ? "forecast" : "goal";
   const geometry = goalChartGeometry(series, block, goal);
   if (geometry.points.length === 0 && !geometry.goalLine) return null;
   const { width, height, points, path, goalLine } = geometry;
@@ -29,7 +31,7 @@ export function GoalChart({
         viewBox={`0 0 ${width} ${height}`}
         className="w-full"
         role="img"
-        aria-label={`Estimated 1RM ${last ? `now ${Math.round(last.e1rm)} ${units}` : "not logged yet"}${goal.goalE1rm === null ? "" : `, goal ${Math.round(goal.goalE1rm)} ${units}`}`}
+        aria-label={`Estimated 1RM ${last ? `now ${Math.round(last.e1rm)} ${units}` : "not logged yet"}${goal.goalE1rm === null ? "" : `, ${goalWord} ${Math.round(goal.goalE1rm)} ${units}`}`}
       >
         {goalLine && (
           <line
@@ -89,7 +91,7 @@ export function GoalChart({
                 strokeDasharray="4 4"
               />
             </svg>
-            Goal pace
+            {goal.forecast ? "Forecast" : "Goal pace"}
           </span>
         )}
       </figcaption>

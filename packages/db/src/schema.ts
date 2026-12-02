@@ -656,7 +656,7 @@ export const dprBlocks = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
-    // 6, 8 or 12
+    // 6, 8 or 12; 0 for a rolling phase (issue #917)
     weeks: integer("weeks").notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
     status: dprBlockStatusEnum("status").notNull().default("active"),
@@ -667,6 +667,10 @@ export const dprBlocks = pgTable(
     // Mesocycle mode (issue #250): DPR also grows each muscle's weekly sets
     // through the block. The plan itself is derived, never stored.
     volumeMode: boolean("volume_mode").notNull().default(false),
+    // PRP v2 (issue #917): a rolling phase has no planned end. Its ends_at
+    // holds ROLLING_PHASE_END (@jim/core) until the lifter ends it, and
+    // weeks is 0 for one started as a phase.
+    rolling: boolean("rolling").notNull().default(false),
     programId: uuid("program_id").references(() => programs.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

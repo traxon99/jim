@@ -15,10 +15,15 @@ import {
   type DprBlockWeeks,
   type DprPresetName,
   type ExperienceLevel,
+  ROLLING_PHASE_END,
   type StandardLift,
   baselineE1rm,
   computeGoal,
+  firstForecastDate,
+  forecastE1rm,
   inferExperience,
+  isRollingPhase,
+  liftForecast,
   standardLiftForSlug,
   uuidv7,
 } from "@jim/core";
@@ -99,7 +104,8 @@ export interface PlannedLift {
 }
 
 export interface BlockPlan {
-  weeks: DprBlockWeeks;
+  /** A fixed block's length; null for a rolling phase (issue #917). */
+  weeks: DprBlockWeeks | null;
   preset: DprPresetName;
   experience: ExperienceLevel;
   startedAt: Date;
@@ -112,7 +118,8 @@ export function planBlock(
   snapshot: DprSnapshot,
   options: {
     exerciseIds: readonly string[];
-    weeks: DprBlockWeeks;
+    /** Null starts a rolling phase (issue #917): goals are forecasts to its first deload. */
+    weeks: DprBlockWeeks | null;
     preset: DprPresetName;
     experience: ExperienceLevel;
     now: Date;
@@ -125,6 +132,20 @@ export function planBlock(
     const baseline =
       options.baselineOverrides?.get(exerciseId) ??
       baselineE1rm(e1rmSeries(snapshot.history, exerciseId), now);
+    if (weeks === null) {
+      const goalDate = firstForecastDate(experience, now);
+      const forecast = liftForecast({ snapshot, exerciseId, level: experience, at: goalDate, now });
+      const weeksAhead = (goalDate.getTime() - now.getTime()) / (7 * DAY_MS);
+      return {
+        exerciseId,
+        baselineE1rm: baseline,
+        goalE1rm:
+          baseline === null
+            ? null
+            : (forecast?.e1rm ?? forecastE1rm(baseline, experience, weeksAhead)),
+        goalDate,
+      };
+    }
     return {
       exerciseId,
       baselineE1rm: baseline,
@@ -154,16 +175,21 @@ export async function startDprBlock(
   const deviceId = await getDeviceId(database);
   const now = new Date();
   const blockId = uuidv7();
+  const rolling = plan.weeks === null;
   const block: DprBlockRow = {
     id: blockId,
     userId,
     startedAt: plan.startedAt,
-    weeks: plan.weeks,
-    endsAt: new Date(plan.startedAt.getTime() + plan.weeks * 7 * DAY_MS),
+    weeks: plan.weeks ?? 0,
+    endsAt:
+      plan.weeks === null
+        ? ROLLING_PHASE_END
+        : new Date(plan.startedAt.getTime() + plan.weeks * 7 * DAY_MS),
     status: "active",
     aggressiveness: plan.preset,
     experience: plan.experience,
     volumeMode: plan.volumeMode ?? false,
+    rolling,
     programId: options.programId ?? null,
     createdAt: now,
     updatedAt: now,
@@ -182,7 +208,8 @@ export async function startDprBlock(
         exerciseId: lift.exerciseId,
         position,
         baselineE1rm: numeric(lift.baselineE1rm),
-        goalE1rm: numeric(lift.goalE1rm),
+        // A phase's goal is a forecast, worked out when it's shown (issue #917).
+        goalE1rm: rolling ? null : numeric(lift.goalE1rm),
         updatedAt: now,
         deviceId,
         deletedAt: null,
@@ -231,7 +258,7 @@ export async function updateBlockFocus(
     }
     const baseline = baselineE1rm(e1rmSeries(snapshot.history, exerciseId), now);
     const goal =
-      baseline === null
+      baseline === null || isRollingPhase(block)
         ? null
         : computeGoal(baseline, block.experience, DPR_PRESETS[block.aggressiveness], block.weeks);
     await mutate(
@@ -300,7 +327,7 @@ export async function completeBlock(block: DprBlockRow, database: JimDatabase = 
   await updateBlock(block, { status: "completed" }, database);
 }
 
-/** "End block early": the recap shows from now. */
+/** "End block early" / "End phase": the recap shows from now. */
 export async function endBlockNow(block: DprBlockRow, database: JimDatabase = db) {
   await updateBlock(block, { endsAt: new Date() }, database);
 }

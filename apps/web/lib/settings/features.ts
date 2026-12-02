@@ -172,6 +172,14 @@ export function showsPrpRotation(
 }
 
 /**
+ * Whether PRP setup offers a fixed 6, 8 or 12-week block (issue #917): only
+ * in Advanced. Otherwise every new block is a rolling phase.
+ */
+export function showsPrpBlockLength(settings: Pick<SettingsRow, "advancedFeatures">): boolean {
+  return settings.advancedFeatures !== false;
+}
+
+/**
  * Whether the PRP page offers a stalled lift's plateau rung with Accept /
  * Not now, and End on a running one (issue #914): only in Advanced. A rung
  * accepted elsewhere (MCP) still runs in Simple mode.

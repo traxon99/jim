@@ -55,7 +55,7 @@ export async function setPrpRotation(context: UserContext, input: SetPrpRotation
     const status = await loadDprStatusInput(tx, context.userId);
     const block = currentBlockOf(await tx.select().from(dprBlocks));
     if (!block) {
-      throw new Error("No PRP block is running. Start one in the app on the PRP page first.");
+      throw new Error("No PRP block is running. Start one with start_prp_phase first.");
     }
     const focused = new Set(
       (

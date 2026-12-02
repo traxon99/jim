@@ -46,6 +46,11 @@ export const v1DprSchema = z.object({
       week: z.number().int(),
       weeks: z.number().int(),
       ended: z.boolean(),
+      /**
+       * A rolling phase (issue #917): no planned end. `endsAt` is its next
+       * deload week and `weeks` its weeks so far.
+       */
+      rolling: z.boolean().optional(),
     })
     .nullable(),
   lifts: z.array(

@@ -102,6 +102,7 @@ import { mergeExercises } from "./tools/merge-exercises.js";
 import { listOneOffWorkouts, saveOneOffAsRoutine } from "./tools/one-off.js";
 import { createProgram, deleteProgram, listPrograms, updateProgram } from "./tools/programs.js";
 import { setPrpFocus } from "./tools/prp-focus.js";
+import { endPrpPhase, renewPrpPhase, setPrpVolumeMode, startPrpPhase } from "./tools/prp-phase.js";
 import { applyPrpPlateauStep } from "./tools/prp-plateau.js";
 import { setPrpRotation } from "./tools/prp-rotation.js";
 import { setPrpGoal, setPrpTier } from "./tools/prp-tiers.js";
@@ -368,7 +369,7 @@ export function createMcpServer(context: UserContext): McpServer {
     {
       title: "PRP status",
       description:
-        "Read-only. Whether PR Progression (PRP, formerly DPR) is on, the PRP goal (strength, size or both) of the block's program, the current training block, and for each focused lift: its tier (main, secondary or accessory, with the inferred tier and any override), its rep ranges, PRP's next call (increase / hold / deload / reenter / insufficient) with weight, target reps, target RPE (stay at or under), reason, and PRP's personal e1RM estimate for the lift with its 80% band and whether it is uncertain (a new lift, a layoff, a rep range or tempo change, an injury), the calibration set PRP asks for today when it is unsure (weight, rep range, RPE to stop at, whether it is a rep-out to failure, and why: uncertain, rpe_off, stale, returning; log it with calibration: true in log_past_workout or edit_workout), baseline / current / goal e1RM with on-track status, and the last 5 decisions. Also this week's PRP rotation: whether it rotates (a novice pushes every lift), how many lifts are pushed and whether that count is automatic, and per lift whether it is pushed (UP-eligible) or held, why (pinned, carried, rotation, all, held, skipped, disliked, injured, returning, deload, no_weight) and its rotation credit. Held lifts STAY at the same weight; a lift back from an injury (returning) is held until a calibration set. Per lift, stall: stalled (flat or falling e1RM over 3+ recent exposures against the expected weekly rate, RPE steady; weeks the rotation held it don't count) or fatigued (RPE up a point or more at the same load over 2-3 exposures, or stalled along with several lifts), with reason (flat, falling, rpe_drift, many_stalled), the observed and expected weekly e1RM rate, and repsLost at the newest load. Top-level fatigue: true when two or more lifts are fatigued or several stall together (reason lifts_fatigued or many_stalled). Top-level deload: deload weeks keep the load and cut working sets about 40% (setsKept 0.6, RPE 7 cap; nextCall.deloadWeek is true and the call is hold at the same weight, or deload when a miss already called it lighter). One comes every everyWeeks trained weeks (novice 6, intermediate 5, advanced 4) or sooner, from the 4th week, when fatigue fired before the week started; active and reason (scheduled, fatigue, block_end) for this week, next for the next scheduled week (null when the block ends first; its own deload week is offered at the end), weeksSince, and past deload weeks. Per lift, plateau: the plateau-ladder rung running now (active: range, variant, tempo or volume, with endsOn; during a variant rung nextCall is the variant's call), returning (just back from a rung, so its first sessions ask for a calibration set), and the next rung PRP suggests for a stall (suggestion) or why there is none (hold: not_stalled, active, settling, snoozed, none_fits); act on it with apply_prp_plateau_step.",
+        "Read-only. Whether PR Progression (PRP, formerly DPR) is on, the PRP goal (strength, size or both) of the block's program, the current training block (a rolling phase: rolling true, week, weeks so far, endsAt null and forecastAt its next deload week; or a fixed block with its endsAt; start, end and renew with start_prp_phase, end_prp_phase and renew_prp_phase), and for each focused lift: its tier (main, secondary or accessory, with the inferred tier and any override), its rep ranges, PRP's next call (increase / hold / deload / reenter / insufficient) with weight, target reps, target RPE (stay at or under), reason, and PRP's personal e1RM estimate for the lift with its 80% band and whether it is uncertain (a new lift, a layoff, a rep range or tempo change, an injury), the calibration set PRP asks for today when it is unsure (weight, rep range, RPE to stop at, whether it is a rep-out to failure, and why: uncertain, rpe_off, stale, returning; log it with calibration: true in log_past_workout or edit_workout), baseline / current / goal e1RM with on-track status (in a rolling phase the goal is a forecast at forecastAt from the estimate, goalIsForecast true), and the last 5 decisions. Also this week's PRP rotation: whether it rotates (a novice pushes every lift), how many lifts are pushed and whether that count is automatic, and per lift whether it is pushed (UP-eligible) or held, why (pinned, carried, rotation, all, held, skipped, disliked, injured, returning, deload, no_weight) and its rotation credit. Held lifts STAY at the same weight; a lift back from an injury (returning) is held until a calibration set. Per lift, stall: stalled (flat or falling e1RM over 3+ recent exposures against the expected weekly rate, RPE steady; weeks the rotation held it don't count) or fatigued (RPE up a point or more at the same load over 2-3 exposures, or stalled along with several lifts), with reason (flat, falling, rpe_drift, many_stalled), the observed and expected weekly e1RM rate, and repsLost at the newest load. Top-level fatigue: true when two or more lifts are fatigued or several stall together (reason lifts_fatigued or many_stalled). Top-level deload: deload weeks keep the load and cut working sets about 40% (setsKept 0.6, RPE 7 cap; nextCall.deloadWeek is true and the call is hold at the same weight, or deload when a miss already called it lighter). One comes every everyWeeks trained weeks (novice 6, intermediate 5, advanced 4) or sooner, from the 4th week, when fatigue fired before the week started; active and reason (scheduled, fatigue, block_end) for this week, next for the next scheduled week (null when the block ends first; its own deload week is offered at the end), weeksSince, and past deload weeks. Per lift, plateau: the plateau-ladder rung running now (active: range, variant, tempo or volume, with endsOn; during a variant rung nextCall is the variant's call), returning (just back from a rung, so its first sessions ask for a calibration set), and the next rung PRP suggests for a stall (suggestion) or why there is none (hold: not_stalled, active, settling, snoozed, none_fits); act on it with apply_prp_plateau_step.",
       inputSchema: {},
     },
     handle(() => dprStatus(context)),
@@ -475,6 +476,87 @@ export function createMcpServer(context: UserContext): McpServer {
       },
     },
     handle(({ dry_run, ...input }) => setPrpTier(context, { ...input, dryRun: dry_run })),
+  );
+
+  // PRP phases (issue #917, the block part of #437): start, end, renew, mesocycle mode.
+  server.registerTool(
+    "start_prp_phase",
+    {
+      title: "Start PRP phase",
+      description:
+        "Start PR Progression on a set of lifts, as the PRP page's setup does, and turn PRP on. By default it starts a rolling phase: no planned end, a deload week (same weights, about 40% fewer sets) every 4 to 6 trained weeks or sooner on fatigue, and each lift's goal shown in dpr_status as a forecast e1RM at the next deload week, from PRP's e1RM estimate. weeks: 6, 8 or 12 starts a fixed block with a set goal instead (Advanced in the app). lifts names the exercises in order; with none, or with add_program_lifts, every weighted lift in the active program with a recorded weight is added. experience (novice, intermediate, advanced) defaults to the user's PRP level, else one inferred from training age; preset (conservative, moderate, aggressive) to their PRP preset. volume_mode also grows each muscle's weekly sets (mesocycle mode). Fails while a block is running: end_prp_phase or renew_prp_phase first. Pass dry_run: true to preview.",
+      inputSchema: {
+        lifts: z.array(z.string()).optional().describe("Exercise ids or names, in order"),
+        add_program_lifts: z
+          .boolean()
+          .optional()
+          .describe("Also add every active-program lift with a recorded weight"),
+        experience: z.enum(dprExperienceEnum.enumValues).optional(),
+        preset: z.enum(dprAggressivenessEnum.enumValues).optional(),
+        weeks: z
+          .union([z.literal(6), z.literal(8), z.literal(12)])
+          .optional()
+          .describe("A fixed block's length; leave out for a rolling phase"),
+        volume_mode: z.boolean().optional().describe("Mesocycle mode: grow weekly sets too"),
+        dry_run: dryRunParam(false),
+      },
+    },
+    handle(({ dry_run, add_program_lifts, volume_mode, ...input }) =>
+      startPrpPhase(context, {
+        ...input,
+        addProgramLifts: add_program_lifts,
+        volumeMode: volume_mode,
+        dryRun: dry_run,
+      }),
+    ),
+  );
+
+  server.registerTool(
+    "end_prp_phase",
+    {
+      title: "End PRP phase",
+      description:
+        "End the running PRP phase or block, as the PRP page's End phase and recap do. deload_week: true starts a deload week first (same weights, about 40% fewer sets, 7 days), after which call again to finish it; without it the block finishes now, which also skips the rest of a deload week. Returns the recap: each lift's baseline and final e1RM, change, best set, and for a fixed block its goal and whether it was hit (a rolling phase's forecasts aren't goals to hit). PRP has no running block afterwards until start_prp_phase; renew_prp_phase ends and restarts in one go. dry_run defaults to true: show the user the recap, then call again with dry_run: false.",
+      inputSchema: {
+        deload_week: z
+          .boolean()
+          .optional()
+          .describe("A deload week first instead of finishing now"),
+        dry_run: dryRunParam(true),
+      },
+    },
+    handle(({ dry_run, deload_week }) =>
+      endPrpPhase(context, { deloadWeek: deload_week, dryRun: dry_run }),
+    ),
+  );
+
+  server.registerTool(
+    "renew_prp_phase",
+    {
+      title: "Renew PRP phase",
+      description:
+        "End the running PRP phase or block and start a new rolling phase on the same lifts at once, each lift's baseline being its final e1RM, as the recap's Start next phase does with the lifts carried over. Keeps the program and mesocycle mode; experience and preset default to the old block's. Returns the ended block's recap and the new phase as dpr_status shows it. dry_run defaults to true: show the user the preview, then call again with dry_run: false.",
+      inputSchema: {
+        experience: z.enum(dprExperienceEnum.enumValues).optional(),
+        preset: z.enum(dprAggressivenessEnum.enumValues).optional(),
+        dry_run: dryRunParam(true),
+      },
+    },
+    handle(({ dry_run, ...input }) => renewPrpPhase(context, { ...input, dryRun: dry_run })),
+  );
+
+  server.registerTool(
+    "set_prp_volume_mode",
+    {
+      title: "Set PRP mesocycle mode",
+      description:
+        "Switch mesocycle mode on the running PRP phase or block, as the PRP page's Volume plan switch does: on top of load, PRP grows each muscle's weekly working sets (2 more a week while sessions go well, held on a high RPE, dropped after a miss), and deload weeks cut them back. Pass dry_run: true to preview.",
+      inputSchema: {
+        on: z.boolean(),
+        dry_run: dryRunParam(false),
+      },
+    },
+    handle(({ dry_run, ...input }) => setPrpVolumeMode(context, { ...input, dryRun: dry_run })),
   );
 
   server.registerTool(

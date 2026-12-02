@@ -167,10 +167,12 @@ export async function v1Dpr(context: UserContext, now: Date = new Date()): Promi
   const status = await dprStatus(context);
   const block = status.block;
   const week = block
-    ? Math.min(
-        block.weeks,
-        Math.max(1, Math.floor((now.getTime() - Date.parse(block.startedAt)) / (7 * DAY_MS)) + 1),
-      )
+    ? block.rolling
+      ? block.week
+      : Math.min(
+          block.weeks,
+          Math.max(1, Math.floor((now.getTime() - Date.parse(block.startedAt)) / (7 * DAY_MS)) + 1),
+        )
     : 0;
   return {
     enabled: status.enabled,
@@ -179,10 +181,12 @@ export async function v1Dpr(context: UserContext, now: Date = new Date()): Promi
       ? {
           status: block.status,
           startedAt: block.startedAt,
-          endsAt: block.effectiveEndsAt,
+          // A rolling phase (issue #917) runs to its next deload week, then on.
+          endsAt: block.effectiveEndsAt ?? block.forecastAt ?? block.startedAt,
           week,
           weeks: block.weeks,
           ended: block.ended,
+          rolling: block.rolling,
         }
       : null,
     lifts: status.lifts.map((lift) => {

@@ -15,8 +15,11 @@ import {
   blockDeloads,
   blockEffectiveEnd,
   blockHasEnded,
+  blockLiftGoal,
   blockRotation,
   blockStallSignals,
+  blockWeekNumber,
+  blockWeeksOf,
   buildDprSnapshot,
   buildExercisePreferenceMap,
   buildProfileContext,
@@ -26,6 +29,8 @@ import {
   goalProgramOf,
   injuryLimit,
   injuryPrpEffect,
+  isRollingPhase,
+  isRunningPhase,
   isValidTimeZone,
   liftDecisionLog,
   liftProgress,
@@ -35,6 +40,7 @@ import {
   parsePlateauConfig,
   parseRotationConfig,
   parseTierOverrides,
+  phaseForecastDate,
   plateauCallFor,
   plateauStepEnd,
   plateauSuggestion,
@@ -265,6 +271,10 @@ export function dprStatusFromRows(input: DprStatusInput) {
     now,
   });
 
+  const runningPhase = block !== null && isRunningPhase(block);
+  // A phase's goals are forecasts to its next deload week (issue #917).
+  const forecastAt = phaseForecastDate(deload, now);
+
   return {
     enabled: user.dprEnabled,
     preset: user.dprAggressiveness,
@@ -277,9 +287,16 @@ export function dprStatusFromRows(input: DprStatusInput) {
     units: user.units,
     block: block && {
       startedAt: block.startedAt.toISOString(),
-      weeks: block.weeks,
-      endsAt: block.endsAt.toISOString(),
-      effectiveEndsAt: blockEffectiveEnd(block, snapshot, liftIds, now).toISOString(),
+      // A rolling phase (issue #917) has no planned end until it is ended:
+      // weeks is its weeks so far, endsAt null, and goals are forecasts to forecastAt.
+      rolling: isRollingPhase(block),
+      week: blockWeekNumber(block, now),
+      weeks: blockWeeksOf(block, now),
+      endsAt: runningPhase ? null : block.endsAt.toISOString(),
+      effectiveEndsAt: runningPhase
+        ? null
+        : blockEffectiveEnd(block, snapshot, liftIds, now).toISOString(),
+      forecastAt: runningPhase ? forecastAt.toISOString() : null,
       status: block.status,
       ended: blockHasEnded(block, snapshot, liftIds, now),
       goalsSetFor: { preset: block.aggressiveness, experience: block.experience },
@@ -313,10 +330,20 @@ export function dprStatusFromRows(input: DprStatusInput) {
     lifts: lifts.map((lift) => {
       const exercise = exerciseById.get(lift.exerciseId);
       const rotationEntry = rotationOf.get(lift.exerciseId);
-      const goal = {
+      const stored = {
         baselineE1rm: numberOrNull(lift.baselineE1rm),
         goalE1rm: numberOrNull(lift.goalE1rm),
       };
+      const goal = block
+        ? blockLiftGoal({
+            block,
+            stored,
+            snapshot,
+            exerciseId: lift.exerciseId,
+            forecastAt,
+            now,
+          })
+        : { ...stored, forecast: false };
       // A variant rung (issue #914) has the variant done in the lift's place.
       const activeRung = activePlateauStep(plateauConfig, lift.exerciseId, today);
       const doneId =
@@ -452,6 +479,8 @@ export function dprStatusFromRows(input: DprStatusInput) {
           baseline: round(goal.baselineE1rm),
           current: round(progress.currentE1rm),
           goal: round(goal.goalE1rm),
+          // A rolling phase's goal is a forecast from the estimate, not a fixed target (issue #917).
+          goalIsForecast: goal.forecast,
         },
         status: progress.status,
         // Stalled (flat or falling e1RM against the expected rate, RPE steady) or

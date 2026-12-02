@@ -1,5 +1,5 @@
 import type { ExperienceLevel } from "../dpr/goal";
-import type { DprBlockWeeks, DprPresetName } from "../dpr/presets";
+import type { DprPresetName } from "../dpr/presets";
 import type { WarmupTemplate, WarmupTemplateItem } from "../warmups/templates";
 
 export interface RoutineTemplateItem extends WarmupTemplateItem {
@@ -37,7 +37,6 @@ export interface ProgramTemplateDay {
 /** How a program template sets up Dynamic Progression when it's added (issue #243). */
 export interface ProgramTemplateDpr {
   preset: DprPresetName;
-  weeks: DprBlockWeeks;
   /** Catalog slugs of the lifts DPR should progress, at most DPR_MAX_FOCUS. */
   focusSlugs: readonly string[];
 }

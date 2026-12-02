@@ -1,4 +1,4 @@
-import { type InjuryExerciseRule, dayKey, uuidv7 } from "@jim/core";
+import { type InjuryExerciseRule, ROLLING_PHASE_END, dayKey, uuidv7 } from "@jim/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   type DprBlockLiftRow,
@@ -25,6 +25,7 @@ import {
   dprCallSummary,
   dprCallsForRoutine,
   dprGoalLine,
+  dprLiftGoal,
   dprRepsPlaceholder,
   dprTargetLine,
   dprVolumeLine,
@@ -172,6 +173,7 @@ const block: DprBlockRow = {
   aggressiveness: "moderate",
   experience: "intermediate",
   volumeMode: false,
+  rolling: false,
   programId: null,
   createdAt: daysAgo(20),
   updatedAt: daysAgo(20),
@@ -196,11 +198,11 @@ function lift(exerciseId: string, position: number, baseline: string | null): Dp
   };
 }
 
-async function context(enabled = true): Promise<DprContext | null> {
+async function context(enabled = true, running: DprBlockRow = block): Promise<DprContext | null> {
   const settings = { ...DEFAULT_SETTINGS, ...MAIN_TIERS, dprEnabled: enabled };
   return buildDprContext({
     settings,
-    blocks: [block],
+    blocks: [running],
     lifts: [lift(BENCH, 0, "220"), lift(ROW, 1, null)],
     exercises: EXERCISES,
     snapshot: await loadDprSnapshot(testDb, { low: 6, high: 8 }),
@@ -432,6 +434,23 @@ describe("Routine PRP calls (issue #213)", () => {
     expect(dprGoalLine(ctx, ROW)?.text).toBe("Goal unlocks after your next session with RPE");
     expect(dprGoalLine(ctx, SQUAT)).toBeNull();
   });
+
+  it("shows a rolling phase's goal as a forecast to its next deload (issue #917)", async () => {
+    await logSession(BENCH, 3, 185, 8, 7);
+    const phase = { ...block, rolling: true, weeks: 0, endsAt: ROLLING_PHASE_END };
+    const ctx = await context(true, phase);
+    if (!ctx) throw new Error("expected a PRP context");
+    const lift = ctx.lifts.get(BENCH);
+    if (!lift) throw new Error("expected the bench");
+    const goal = dprLiftGoal(ctx, lift);
+    expect(goal.forecast).toBe(true);
+    expect(goal.goalDate?.toISOString().slice(0, 10)).toBe(ctx.deload.next);
+    // Not the stored goal (242): a forecast from the estimate.
+    expect(goal.goalE1rm).not.toBe(242);
+    expect(dprGoalLine(ctx, BENCH)?.text).toMatch(
+      new RegExp(`· e1RM \\d+ → ${Math.round(goal.goalE1rm ?? 0)}$`),
+    );
+  });
 });
 
 describe("pre-workout sheet (issue #235)", () => {
@@ -573,6 +592,7 @@ describe("deload weeks (issue #915)", () => {
     status: "deload",
     endsAt: daysAgo(-5),
     volumeMode: false,
+    rolling: false,
   };
   const build = (b: DprBlockRow) =>
     buildDprContext({

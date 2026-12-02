@@ -7,6 +7,7 @@ import {
   e1rmSeries,
   hasRecordedWeight,
   isDprFocusable,
+  isRollingPhase,
   programExerciseIds,
   uuidv7,
 } from "@jim/core";
@@ -65,7 +66,7 @@ export async function setPrpFocus(context: UserContext, input: SetPrpFocusInput)
     if (!user) throw new Error("No settings row for this user yet — open Jim once first.");
     const block = currentBlockOf(await tx.select().from(dprBlocks));
     if (!block) {
-      throw new Error("No PRP block is running. Start one in the app on the PRP page first.");
+      throw new Error("No PRP block is running. Start one with start_prp_phase first.");
     }
 
     const existing = (
@@ -166,8 +167,9 @@ export async function setPrpFocus(context: UserContext, input: SetPrpFocusInput)
       const baseline = snapshot
         ? baselineE1rm(e1rmSeries(snapshot.history, exerciseId), now)
         : null;
+      // A rolling phase's goal is a forecast, worked out when it's shown (issue #917).
       const goal =
-        baseline === null
+        baseline === null || isRollingPhase(block)
           ? null
           : computeGoal(baseline, block.experience, DPR_PRESETS[block.aggressiveness], block.weeks);
       await tx.insert(dprBlockLifts).values({

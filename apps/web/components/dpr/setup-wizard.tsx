@@ -6,6 +6,7 @@ import { type ExerciseRow, type ProgramRow, type SettingsRow, db } from "@/lib/d
 import { guessExperience, planBlock, startDprBlock } from "@/lib/dpr/block";
 import type { DprSnapshot } from "@/lib/dpr/data";
 import { patchSettings } from "@/lib/settings";
+import { showsPrpBlockLength } from "@/lib/settings/features";
 import {
   DPR_BLOCK_WEEKS,
   DPR_PRESET_NAMES,
@@ -79,7 +80,10 @@ export function SetupWizard({
   );
   const [preset, setPreset] = useState<DprPresetName>(settings.dprAggressiveness);
   const [focus, setFocus] = useState<string[]>(prefill?.focus ?? []);
-  const [weeks, setWeeks] = useState<DprBlockWeeks>(programWeeks ?? 8);
+  // A rolling phase unless Advanced picks a fixed length (issue #917).
+  const fixedLength = showsPrpBlockLength(settings);
+  const [length, setLength] = useState<DprBlockWeeks | "rolling">("rolling");
+  const weeks = fixedLength && length !== "rolling" ? length : null;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -129,7 +133,6 @@ export function SetupWizard({
   }
 
   const goalsById = new Map(plan.lifts.map((lift) => [lift.exerciseId, lift]));
-  const endsOn = plan.lifts[0]?.goalDate ?? null;
 
   // One page instead of five steps (#854): every choice is visible at once
   // and the goals update as you change them.
@@ -215,30 +218,41 @@ export function SetupWizard({
         })}
       </ul>
 
-      <h2 className={`${GROUP_LABEL} mt-3`}>Block</h2>
-      <Segmented
-        label="Block length"
-        options={DPR_BLOCK_WEEKS.map((option) => ({
-          value: option,
-          label: `${option} wk`,
-          dot: activeProgram != null && option === programWeeks,
-        }))}
-        value={weeks}
-        onChange={setWeeks}
-      />
-      <div className="flex gap-0.5 px-1 pt-1" aria-hidden="true">
-        {Array.from({ length: weeks }, (_, i) => (
-          <span
-            // biome-ignore lint/suspicious/noArrayIndexKey: one fixed segment per week
-            key={i}
-            className="h-1.5 flex-1 rounded-full bg-accent"
+      {fixedLength && (
+        <>
+          <h2 className={`${GROUP_LABEL} mt-3`}>Length</h2>
+          <Segmented<DprBlockWeeks | "rolling">
+            label="Length"
+            options={[
+              { value: "rolling", label: "Rolling" },
+              ...DPR_BLOCK_WEEKS.map((option) => ({
+                value: option,
+                label: `${option} wk`,
+                dot: activeProgram != null && option === programWeeks,
+              })),
+            ]}
+            value={length}
+            onChange={setLength}
           />
-        ))}
-      </div>
-      <p className="flex justify-between px-1 text-sm tabular-nums text-zinc-500 dark:text-zinc-400">
-        <span>{formatDate(now)}</span>
-        {endsOn && <span>{formatDate(endsOn)}</span>}
-      </p>
+          {weeks !== null && (
+            <>
+              <div className="flex gap-0.5 px-1 pt-1" aria-hidden="true">
+                {Array.from({ length: weeks }, (_, i) => (
+                  <span
+                    // biome-ignore lint/suspicious/noArrayIndexKey: one fixed segment per week
+                    key={i}
+                    className="h-1.5 flex-1 rounded-full bg-accent"
+                  />
+                ))}
+              </div>
+              <p className="flex justify-between px-1 text-sm tabular-nums text-zinc-500 dark:text-zinc-400">
+                <span>{formatDate(now)}</span>
+                {plan.lifts[0] && <span>{formatDate(plan.lifts[0].goalDate)}</span>}
+              </p>
+            </>
+          )}
+        </>
+      )}
 
       <button
         type="button"
@@ -246,7 +260,7 @@ export function SetupWizard({
         onClick={() => void start()}
         className="press mt-3 min-h-13 rounded-full bg-accent px-4 text-lg font-semibold text-accent-foreground disabled:opacity-50"
       >
-        {saving ? "Starting…" : `Start ${weeks}-week block`}
+        {saving ? "Starting…" : weeks === null ? "Start phase" : `Start ${weeks}-week block`}
       </button>
 
       {error && <p className="allow-pwa-select text-xs text-red-600 dark:text-red-500">{error}</p>}
