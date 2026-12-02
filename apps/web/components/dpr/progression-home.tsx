@@ -183,7 +183,12 @@ export function ProgressionHome({ userId }: { userId: string }) {
 
     return (
       <>
-        <BlockHeader block={block} effectiveEnd={effectiveEnd} now={now} />
+        <BlockHeader
+          block={block}
+          effectiveEnd={effectiveEnd}
+          now={now}
+          deloadWeek={context.deload.current !== null}
+        />
         <RotationCard context={context} settings={settings} />
         {blockLifts.map((lift) => (
           <LiftCard key={lift.id} context={context} lift={lift} />

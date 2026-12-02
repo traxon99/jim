@@ -88,10 +88,11 @@ describe("callForLift with a held lift", () => {
     expect(held.decision.targetReps).toBeLessThanOrEqual(range.high);
   });
 
-  it("a deload week still deloads a held lift", () => {
+  it("a deload week overrides holding a lift", () => {
     const block = { startedAt: day(14), weeks: 4, endsAt: day(28), status: "deload" as const };
     const held = callForLift({ ...base, held: true, block });
-    expect(held.decision.call).toBe("deload");
+    expect(held.deloadWeek).toBe(true);
+    expect(held.decision.reason).toBe("Deload week");
     expect(held.held).toBe(false);
   });
 });

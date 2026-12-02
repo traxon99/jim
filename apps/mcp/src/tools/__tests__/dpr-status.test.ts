@@ -261,6 +261,7 @@ describe("dpr_status", () => {
       targetReps: call.decision.targetReps,
       targetRpe: call.rpeCap,
       held: false,
+      deloadWeek: false,
       reason: call.decision.reason,
       repRange: call.repRange,
       tempo: call.tempo,
@@ -470,6 +471,87 @@ describe("dpr_status stall and fatigue (issue #913)", () => {
     });
     // One lift alone doesn't make the lifter fatigued.
     expect(status.fatigue).toMatchObject({ fatigue: false, fatiguedLifts: 1 });
+  });
+});
+
+describe("dpr_status deload weeks (issue #915)", () => {
+  it("reports the next scheduled deload while none is running", () => {
+    const { deload } = dprStatusFromRows(input);
+    expect(deload).toMatchObject({
+      active: false,
+      week: null,
+      reason: null,
+      everyWeeks: 5,
+      setsKept: 0.6,
+      past: [],
+    });
+    expect(deload?.next).toMatch(/^2026-/);
+  });
+
+  it("keeps the load and holds every lift in a scheduled deload week", () => {
+    // Bench weekly from 37 days ago, a block from 40 days ago: five trained weeks.
+    const base = rows();
+    const kept = base.sessionExercises.filter((se) => se.exerciseId !== "bench");
+    const keptIds = new Set(kept.map((se) => se.sessionId));
+    const sessions = base.sessions.filter((session) => keptIds.has(session.id));
+    const sessionExercises = [...kept];
+    const sets = base.sets.filter((set) => kept.some((se) => se.id === set.sessionExerciseId));
+    [37, 30, 23, 16, 9, 2].forEach((back, n) => {
+      const id = `w${n}`;
+      sessions.push({
+        id,
+        routineId: "push",
+        startedAt: daysAgo(back),
+        endedAt: daysAgo(back),
+        deletedAt: null,
+      });
+      sessionExercises.push({
+        id: `${id}-se`,
+        sessionId: id,
+        exerciseId: "bench",
+        deletedAt: null,
+      });
+      for (let i = 0; i < 3; i++) {
+        sets.push({
+          id: `${id}-${i}`,
+          sessionExerciseId: `${id}-se`,
+          setIndex: i,
+          kind: "working",
+          weight: String(185 + n * 5),
+          reps: 8,
+          rpe: "7",
+          supersedesId: null,
+          deletedAt: null,
+        });
+      }
+    });
+    const weekly: DprSourceRows = { ...base, sessions, sessionExercises, sets };
+    const status = dprStatusFromRows({
+      ...input,
+      blocks: [
+        {
+          ...(input.blocks[1] as DprStatusInput["blocks"][number]),
+          startedAt: daysAgo(40),
+          weeks: 12,
+          endsAt: new Date(daysAgo(40).getTime() + 84 * DAY_MS),
+        },
+      ],
+      rows: weekly,
+    });
+    expect(status.deload).toMatchObject({
+      active: true,
+      week: "2026-09-20",
+      reason: "scheduled",
+      weeksSince: 0,
+    });
+    const bench = status.lifts.find((lift) => lift.exercise.id === "bench");
+    expect(bench?.nextCall).toMatchObject({
+      call: "hold",
+      deloadWeek: true,
+      weight: 210,
+      targetRpe: 7,
+    });
+    expect(bench?.rotation).toMatchObject({ pushed: false, reason: "deload" });
   });
 });
 

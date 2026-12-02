@@ -277,7 +277,7 @@ async function updateBlock(
   await mutate("dprBlocks", { ...block, ...patch, updatedAt: new Date(), deviceId }, database);
 }
 
-/** Optional deload week after a block (issue #215): 7 days of −10% calls. */
+/** Optional deload week after a block (issue #215): 7 days at the same load with fewer sets (#915). */
 export async function startDeloadWeek(block: DprBlockRow, database: JimDatabase = db) {
   const now = new Date();
   await updateBlock(

@@ -9,7 +9,7 @@ const CALL_TEXT: Record<VolumeWeekCall, string> = {
   hold: "held: hard week or sets skipped",
   drop: `−${VOLUME_STEP_SETS} after missed reps`,
   max: "at its most",
-  deload: "deload: half the sets",
+  deload: "deload: fewer sets",
 };
 
 const CALL_SYMBOL: Record<VolumeWeekCall, string> = {
@@ -85,7 +85,7 @@ export function VolumePlan({
         <h2 className="text-base font-semibold">Grow weekly sets</h2>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           Mesocycle mode adds sets for each muscle week over week, holds or drops them after hard
-          weeks, and halves them in the deload week. Your routines' set counts are adjusted in the
+          weeks, and cuts them in deload weeks. Your routines' set counts are adjusted in the
           workout.
         </p>
         <button

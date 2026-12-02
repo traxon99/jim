@@ -565,6 +565,52 @@ describe("mesocycle mode (issue #250)", () => {
   });
 });
 
+describe("deload weeks (issue #915)", () => {
+  const deloadBlock: DprBlockRow = {
+    ...block,
+    startedAt: daysAgo(40),
+    weeks: 4,
+    status: "deload",
+    endsAt: daysAgo(-5),
+    volumeMode: false,
+  };
+  const build = (b: DprBlockRow) =>
+    buildDprContext({
+      settings: { ...DEFAULT_SETTINGS, dprEnabled: true },
+      blocks: [b],
+      lifts: [],
+      exercises: EXERCISES,
+      snapshot: {
+        history: [],
+        routineRanges: [],
+        usageRows: [],
+        firstSessionAt: null,
+        completedSessionCount: 0,
+      },
+      now: new Date(),
+    });
+
+  it("cuts every routine's working sets about 40% in a deload week", () => {
+    const ctx = build(deloadBlock);
+    expect(ctx?.deload.current?.reason).toBe("block_end");
+    expect(dprVolumeSets(ctx, BENCH, { targetSets: 3 })).toBe(2);
+    expect(dprVolumeSets(ctx, ROW, { targetSets: 5 })).toBe(3);
+    expect(dprVolumeSets(ctx, BENCH, { targetSets: 1 })).toBe(1);
+  });
+
+  it("leaves sets alone outside a deload week and on a lift with its own rule", () => {
+    const active = build({ ...deloadBlock, status: "active", endsAt: daysAgo(-60), weeks: 12 });
+    expect(active?.deload.current).toBeNull();
+    expect(dprVolumeSets(active, BENCH, { targetSets: 3 })).toBeNull();
+    expect(
+      dprVolumeSets(build(deloadBlock), BENCH, {
+        targetSets: 3,
+        progressionRule: { type: "linear", increment: 5 },
+      } as RoutineExerciseRow),
+    ).toBeNull();
+  });
+});
+
 describe("injuries and PRP (issue #627)", () => {
   const chest = {
     ...exercise(BENCH, "Bench", "barbell"),

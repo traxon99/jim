@@ -184,7 +184,7 @@ function PrpPopover({
     };
   }, [anchor, onClose]);
 
-  const progress = dprBlockProgress(context.block, context.now);
+  const progress = dprBlockProgress(context.block, context.now, context.deload.current !== null);
   const blockEnds = context.block.endsAt.toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
