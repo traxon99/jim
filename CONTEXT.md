@@ -52,6 +52,47 @@ intermediates re-pick weekly, advanced lifters every two weeks. Pins and one-wee
 `users.dpr_rotation`; the rotation is replayed from the block's start on every read, never stored.
 _Avoid_: Focus lift (that's the block's list), active lift
 
+**e1RM estimate**:
+PRP's own estimate of a lift's one-rep max (issue #909, `runE1rmFilter`): a filter over the whole
+history that reports the estimate, an 80% band and whether PRP is unsure. It learns the lifter's RPE
+bias, and calibration sets weigh most. Derived on every read, never stored.
+_Avoid_: PRP 1RM, predicted 1RM (that is the plain Epley figure on History)
+
+**Calibration set**:
+A top set PRP asks for when it is unsure of a lift's e1RM (issue #912): a new lift, a layoff, a
+rep range or tempo change, an RPE that looked off, a return from injury, or 6 weeks since the last
+(pushed lifts only). Main lifts 3–5 reps at RPE 9; accessories and machine, cable and dumbbell lifts
+may rep out. Stored as `sets.calibration`.
+_Avoid_: Test set, max set
+
+**Stall / fatigue**:
+Signals from the e1RM filter (issue #913, `detectLiftStall`). A lift is stalled when its e1RM trend
+is under a quarter of the expected weekly rate for the lifter's level with steady RPE; fatigued when
+the reps left in it at a fixed load fall. Two fatigued lifts, or three stalled lifts making up half
+of those judged, flag the lifter and call a deload.
+_Avoid_: Plateau (that's the ladder PRP offers for a stalled lift)
+
+**Plateau ladder**:
+The next thing PRP suggests for a stalled lift (issue #914, `plateau.ts`), one at a time with Accept
+or Not now: a rep-range change, a close variant, a paused tempo (main squat, bench and presses), then
+one more set. A rung runs 3–6 weeks, then the lift returns with a calibration set. Accepted rungs
+and Not nows are stored in `users.dpr_plateau`; everything else is derived.
+_Avoid_: Plateau breaker
+
+**Deload week**:
+A PRP week that keeps the load and cuts the working sets to 60% (issue #915, `deload.ts`); every
+call is STAY at last time's weight, reps at the bottom of the range, RPE 7 at most. It comes after 6
+(novice), 5 (intermediate) or 4 (advanced) trained weeks, or sooner when the lifter is flagged
+fatigued, and nothing is pushed that week. A missed-rep DOWN keeps its lighter weight.
+_Avoid_: Light week
+
+**Phase**:
+A PRP block with no planned end (issue #917): a deload comes on the schedule above and each lift's
+goal is a forecast from its e1RM estimate to the next deload. Fixed 6, 8 or 12-week blocks stay in
+Advanced. Stored as a `dpr_blocks` row with `rolling` set; ended by the lifter or renewed from the
+final e1RMs.
+_Avoid_: Cycle, mesocycle (that's volume mode's name for set progression)
+
 ## Tempo
 
 **Tempo**:
