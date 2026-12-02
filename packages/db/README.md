@@ -18,9 +18,11 @@ pnpm db:migrate     # apply drizzle/ migrations to MIGRATE_DATABASE_URL (falls b
 pnpm db:seed        # fetch free-exercise-db and upsert the global exercise catalog
 ```
 
-`apps/web`'s `prebuild` script (`scripts/prebuild.mjs`) runs `db:migrate` and `db:seed`
-automatically before every production `next build` (or any build outside Vercel), so deploys
-apply pending migrations and keep the global exercise catalog current on their own. Vercel
+`apps/web`'s `prebuild` script (`scripts/prebuild.ts`) runs `db:migrate` and `db:seed`
+automatically before every production `next build` (`VERCEL_ENV=production`, or
+`JIM_DEPLOY_ENV=production` on another host), so deploys apply pending migrations and keep the
+global exercise catalog current on their own. The self-hosted Docker stack runs the same two
+scripts in its one-shot `migrate` service instead (see `docs/SELF-HOSTING.md`). Vercel
 preview builds skip it: they share the production database, and an unmerged branch must not
 migrate it. Point `MIGRATE_DATABASE_URL` at the Supabase session pooler (not the
 transaction pooler `DATABASE_URL` the app queries at runtime with) — drizzle's migrator takes

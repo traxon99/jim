@@ -1,4 +1,5 @@
 import { isAdminRole } from "@jim/core";
+import { deployCommitSha, deployHost, deployRegion } from "@jim/core/deploy-env";
 import { type DbOrTx, users } from "@jim/db";
 import {
   type AdminActionResult,
@@ -133,22 +134,30 @@ export async function adminFeedback(
   return result.items;
 }
 
-/** Health as this server sees it: itself up, the web app probed. */
-function mcpHealthOptions(): HealthOptions {
-  const region = process.env.FLY_REGION ?? null;
+/**
+ * Health as this server sees it: itself up, the web app probed. Host-neutral
+ * (issue #895): Fly, or whatever JIM_HOST_NAME / JIM_REGION / JIM_GIT_SHA say
+ * on a self-hosted box.
+ */
+export function mcpHealthOptions(
+  env: Record<string, string | undefined> = process.env,
+): HealthOptions {
+  const region = deployRegion(env);
+  const host = deployHost(env);
+  const sha = deployCommitSha(env);
   return {
-    self: { name: "jim-mcp", detail: region ? `Fly · ${region}` : "Fly", state: "healthy" },
+    self: { name: "jim-mcp", detail: region ? `${host} · ${region}` : host, state: "healthy" },
     peer: {
       name: "Web app",
-      host: "Vercel",
-      origin: process.env.JIM_WEB_URL || null,
+      host: env.JIM_WEB_HOST_NAME || (host === "Fly" ? "Vercel" : host),
+      origin: env.JIM_WEB_URL || null,
       path: "/api/healthz",
     },
     deploy: {
-      version: process.env.FLY_IMAGE_REF?.split(":").pop() ?? "mcp",
-      commit: null,
+      version: env.FLY_IMAGE_REF?.split(":").pop() ?? env.JIM_APP_VERSION ?? "mcp",
+      commit: sha?.slice(0, 7) ?? null,
       region,
-      builtAt: null,
+      builtAt: env.JIM_BUILT_AT ?? null,
     },
   };
 }

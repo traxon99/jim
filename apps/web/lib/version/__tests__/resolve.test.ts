@@ -89,4 +89,13 @@ describe("resolveAppVersion", () => {
     // CI/cloud checkouts may be shallow, which falls back to -dev.
     expect(version).toMatch(/^1\.0\.(\d+|0-dev)$/);
   });
+
+  it("uses a pinned JIM_APP_VERSION as-is (Docker builds have no .git)", async () => {
+    const version = await resolveAppVersion({
+      base: { major: 1, minor: 0 },
+      cwd: "/nonexistent",
+      env: { JIM_APP_VERSION: "1.0.42" },
+    });
+    expect(version).toBe("1.0.42");
+  });
 });

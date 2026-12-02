@@ -7,6 +7,7 @@
 // Imported by next.config.ts, which inlines the result as
 // NEXT_PUBLIC_APP_VERSION. Runs in Node at build time only.
 import { execFileSync } from "node:child_process";
+import { deployCommitSha, deployRepo } from "@jim/core/deploy-env";
 
 export type VersionBase = { major: number; minor: number };
 
@@ -92,9 +93,12 @@ function runGit(cwd: string): Git {
 }
 
 /**
- * Resolves the full version string for this build. On Vercel it uses the
- * GitHub API (needs GITHUB_VERSION_TOKEN with Contents: read on the repo —
- * see .env.example); anywhere else it reads local git history.
+ * Resolves the full version string for this build. JIM_APP_VERSION, when set,
+ * is used as-is (a Docker build has no .git, so the self-hosted deploy script
+ * counts commits on the host and passes the result in — issue #895). Otherwise,
+ * with a commit SHA and repo from the host (Vercel's VERCEL_GIT_*, or JIM_GIT_SHA
+ * and JIM_GIT_REPO) and GITHUB_VERSION_TOKEN (Contents: read — see
+ * .env.example), it uses the GitHub API; anywhere else it reads local git history.
  */
 export async function resolveAppVersion({
   base,
@@ -105,15 +109,17 @@ export async function resolveAppVersion({
   cwd: string;
   env?: Record<string, string | undefined>;
 }): Promise<string> {
+  const pinned = env.JIM_APP_VERSION?.trim();
+  if (pinned) return pinned;
+
   let count: number | null = null;
 
-  const sha = env.VERCEL_GIT_COMMIT_SHA;
-  const owner = env.VERCEL_GIT_REPO_OWNER;
-  const slug = env.VERCEL_GIT_REPO_SLUG;
+  const sha = deployCommitSha(env);
+  const repo = deployRepo(env);
   const token = env.GITHUB_VERSION_TOKEN;
-  if (sha && owner && slug && token) {
+  if (sha && repo && token) {
     try {
-      count = await countCommitsViaGitHub({ repo: `${owner}/${slug}`, sha, token });
+      count = await countCommitsViaGitHub({ repo, sha, token });
     } catch {
       count = null;
     }

@@ -6,9 +6,12 @@
 // worker, and public/sw.template.js shows the notification.
 //
 // Production deploys only. Preview builds share the production database
-// (same reasoning as prebuild.mjs), and a local `pnpm build` must never
-// push to real users. Never fails the build: a deploy matters more than
+// (same reasoning as prebuild.ts), and a local `pnpm build` must never
+// push to real users. "Production" is VERCEL_ENV or, on any other host,
+// JIM_DEPLOY_ENV (issue #895). The self-hosted stack has no build step with
+// database access, so its `migrate` service runs this script after migrating. Never fails the build: a deploy matters more than
 // its notification.
+import { isProductionDeploy } from "@jim/core/deploy-env";
 import postgres from "postgres";
 import {
   LATEST_RELEASE_NOTE,
@@ -20,8 +23,8 @@ import { type StoredSubscription, fanOutPush } from "../lib/pwa/send-push";
 import { configureWebPush, webpush } from "../lib/pwa/web-push-server";
 
 async function main() {
-  if (process.env.VERCEL_ENV !== "production") {
-    console.log("[release-push] Not a Vercel production build; skipping.");
+  if (!isProductionDeploy(process.env)) {
+    console.log("[release-push] Not a production deploy; skipping.");
     return;
   }
 
