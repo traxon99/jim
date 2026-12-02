@@ -8,17 +8,21 @@ import {
   type IncrementOverrides,
   type InjuryLike,
   type LiftTier,
+  type PlateauExercise,
+  activePlateauStep,
   applyDprProfiles,
+  applyPlateauRanges,
   blockDeloads,
   blockEffectiveEnd,
   blockHasEnded,
   blockRotation,
+  blockStallSignals,
   buildDprSnapshot,
+  buildExercisePreferenceMap,
   buildProfileContext,
   callForLift,
   currentBlockOf,
   dayKey,
-  detectFatigue,
   goalProgramOf,
   injuryLimit,
   injuryPrpEffect,
@@ -26,14 +30,16 @@ import {
   liftDecisionLog,
   liftProgress,
   liftRepRanges,
-  liftStallSignal,
   liftTier,
   markInjuredHistory,
+  parsePlateauConfig,
   parseRotationConfig,
   parseTierOverrides,
+  plateauCallFor,
+  plateauStepEnd,
+  plateauSuggestion,
   programDprGoal,
   rotationHolds,
-  rotationWeekOf,
 } from "@jim/core";
 import {
   type DbOrTx,
@@ -51,7 +57,7 @@ import {
   sickDays,
   users,
 } from "@jim/db";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { UserContext } from "../context.js";
 import { withUser } from "../context.js";
 
@@ -76,6 +82,8 @@ export interface DprStatusInput {
     dprRotation?: unknown;
     /** 0 = Sunday … 6 = Saturday, where the rotation's weeks start. */
     weekStart?: number;
+    /** PRP's plateau ladder (issue #914): accepted rungs and "Not now"s. */
+    dprPlateau?: unknown;
   };
   /** Programs, for the PRP goal of the block's (else the active) program (issue #907). */
   programs?: readonly {
@@ -110,6 +118,11 @@ export interface DprStatusInput {
     primaryMuscles?: readonly string[];
     secondaryMuscles?: readonly string[];
   }[];
+  /**
+   * Strength exercises the user can pick from, for the plateau ladder's
+   * variant rung (issue #914); absent, no variant is suggested.
+   */
+  catalog?: readonly PlateauExercise[];
   rows: DprSourceRows;
   /** Live injuries (issue #627): a primary hit makes a lift's call a light day, then EASE. */
   injuries?: readonly InjuryLike[];
@@ -173,7 +186,10 @@ export function dprStatusFromRows(input: DprStatusInput) {
   // As on the phone: sessions logged while injured count as light days, and
   // each lift runs its tier × goal profile (issue #908).
   const built = buildDprSnapshot(input.rows, defaultRange);
-  const snapshot = applyDprProfiles(
+  const plateauConfig = parsePlateauConfig(user.dprPlateau);
+  const today = dayKeyOf(now);
+  // A range rung's sessions are keyed on its range (issue #914).
+  const profiled = applyDprProfiles(
     {
       ...built,
       history: [...markInjuredHistory(built.history, injuryRows, musclesOf, dayKeyOf)],
@@ -184,6 +200,7 @@ export function dprStatusFromRows(input: DprStatusInput) {
       goal: programDprGoal(goalProgram),
     }),
   );
+  const snapshot = applyPlateauRanges(profiled, plateauConfig, dayKeyOf);
 
   const lifts = block
     ? input.lifts
@@ -230,33 +247,23 @@ export function dprStatusFromRows(input: DprStatusInput) {
       ? rotationFor(deload.weeks.map((week) => week.week))
       : baseRotation;
   const rotationConfig = parseRotationConfig(user.dprRotation);
+  const catalog = input.catalog ?? [];
+  const catalogById = new Map(catalog.map((exercise) => [exercise.id, exercise]));
+  const preferenceMap = buildExercisePreferenceMap(input.preferences ?? []);
+  const trained = new Set(snapshot.usageRows.map((row) => row.exerciseId));
   const rotationOf = new Map(rotation?.lifts.map((lift) => [lift.exerciseId, lift]));
 
   // Stalled and fatigued lifts, and the lifter's fatigue flag (issue #913).
-  const stalls = detectFatigue(
-    new Map(
-      liftIds.map((id) => {
-        const entry = rotationOf.get(id);
-        return [
-          id,
-          liftStallSignal({
-            snapshot,
-            exerciseId: id,
-            settings,
-            rotation:
-              block && rotation?.rotating && entry
-                ? {
-                    pushedWeeks: entry.pushedWeeks,
-                    since: block.startedAt,
-                    weekOf: (date) => rotationWeekOf(dayKeyOf(date), user.weekStart ?? 0),
-                  }
-                : null,
-            now,
-          }),
-        ];
-      }),
-    ),
-  );
+  const stalls = blockStallSignals({
+    block,
+    liftIds,
+    snapshot,
+    settings,
+    rotation,
+    weekStart: user.weekStart,
+    dayKeyOf,
+    now,
+  });
 
   return {
     enabled: user.dprEnabled,
@@ -310,6 +317,13 @@ export function dprStatusFromRows(input: DprStatusInput) {
         baselineE1rm: numberOrNull(lift.baselineE1rm),
         goalE1rm: numberOrNull(lift.goalE1rm),
       };
+      // A variant rung (issue #914) has the variant done in the lift's place.
+      const activeRung = activePlateauStep(plateauConfig, lift.exerciseId, today);
+      const doneId =
+        activeRung?.rung === "variant" && activeRung.variantId
+          ? activeRung.variantId
+          : lift.exerciseId;
+      const doneExercise = exerciseById.get(doneId) ?? catalogById.get(doneId);
       const {
         decision,
         repRange,
@@ -324,29 +338,64 @@ export function dprStatusFromRows(input: DprStatusInput) {
         calibration,
       } = callForLift({
         snapshot,
-        exerciseId: lift.exerciseId,
-        equipment: exercise?.equipment,
+        exerciseId: doneId,
+        equipment: doneExercise?.equipment,
         settings,
         block,
         injuryEffect: injuryPrpEffect({
-          exerciseId: lift.exerciseId,
-          exercise: musclesOf(lift.exerciseId),
+          exerciseId: doneId,
+          exercise: doneExercise
+            ? {
+                primaryMuscles: doneExercise.primaryMuscles ?? [],
+                secondaryMuscles: doneExercise.secondaryMuscles ?? [],
+              }
+            : undefined,
           injuries: injuryRows,
           history: snapshot.history,
-          today: dayKeyOf(now),
+          today,
           dayKeyOf,
         }),
         injuryLimit: injuryLimit({
-          exerciseId: lift.exerciseId,
+          exerciseId: doneId,
           injuries: injuryRows,
-          today: dayKeyOf(now),
+          today,
           units: user.units,
         }),
         held: rotationHolds(rotationEntry),
         deloadWeek: deload?.current != null,
         returning: rotationEntry?.reason === "returning",
+        plateau: plateauCallFor({
+          config: plateauConfig,
+          exerciseId: doneId,
+          history: snapshot.history,
+          dayKeyOf,
+          today,
+        }),
         now,
       });
+      const tier = liftTierInfo(exercise, tierOverrides[lift.exerciseId]);
+      const ladder = exercise
+        ? plateauSuggestion({
+            config: plateauConfig,
+            lift: exercise,
+            tier: tier.tier,
+            signal: stalls.lifts.get(lift.exerciseId),
+            repRange,
+            tempo: tempo ?? null,
+            level: block?.experience,
+            catalog,
+            preferences: preferenceMap,
+            injuries: injuryRows,
+            trained,
+            exclude: new Set(liftIds),
+            today,
+          })
+        : { suggestion: null, hold: null };
+      const rungVariant = (id: string | null) => {
+        if (!id) return null;
+        const found = exerciseById.get(id) ?? catalogById.get(id);
+        return { id, name: found?.name ?? null };
+      };
       const progress = block
         ? liftProgress(snapshot, lift.exerciseId, block, goal, now)
         : { currentE1rm: null, status: null };
@@ -359,7 +408,7 @@ export function dprStatusFromRows(input: DprStatusInput) {
       });
       return {
         exercise: { id: lift.exerciseId, name: exercise?.name ?? null },
-        tier: liftTierInfo(exercise, tierOverrides[lift.exerciseId]),
+        tier,
         // Pushed (UP-eligible) or held this week, why, and its credit (issue #910).
         rotation: rotationEntry
           ? {
@@ -421,6 +470,39 @@ export function dprStatusFromRows(input: DprStatusInput) {
             }
           );
         })(),
+        // The plateau ladder (issue #914): the rung running now (a variant's call is
+        // nextCall), whether the lift is just back from one (its first sessions back
+        // calibrate), and the next rung PRP suggests for a stall, or why there is none.
+        plateau: {
+          active: activeRung && {
+            rung: activeRung.rung,
+            startedOn: activeRung.startedOn,
+            endsOn: plateauStepEnd(activeRung),
+            weeks: activeRung.weeks,
+            range: activeRung.range,
+            variant: rungVariant(activeRung.variantId),
+            tempo: activeRung.tempo,
+            extraSets: activeRung.extraSets,
+          },
+          returning:
+            !activeRung &&
+            plateauCallFor({
+              config: plateauConfig,
+              exerciseId: lift.exerciseId,
+              history: snapshot.history,
+              dayKeyOf,
+              today,
+            })?.returning === true,
+          suggestion: ladder.suggestion && {
+            rung: ladder.suggestion.rung,
+            weeks: ladder.suggestion.weeks,
+            range: ladder.suggestion.range,
+            variant: ladder.suggestion.variant,
+            tempo: ladder.suggestion.tempo,
+            extraSets: ladder.suggestion.extraSets,
+          },
+          hold: ladder.hold,
+        },
         recentDecisions: log.slice(0, RECENT_DECISIONS).map((entry) => ({
           after: entry.sessionDate.toISOString(),
           repRange: entry.repRange,
@@ -469,8 +551,33 @@ export async function loadDprStatusInput(tx: DbOrTx, userId: string): Promise<Dp
         .where(inArray(exercises.id, exerciseIds))
     : [];
 
+  // Strength lifts for the plateau ladder's variant rung (issue #914).
+  const catalogRows = await tx
+    .select({
+      id: exercises.id,
+      name: exercises.name,
+      slug: exercises.slug,
+      ownerId: exercises.ownerId,
+      equipment: exercises.equipment,
+      mechanic: exercises.mechanic,
+      category: exercises.category,
+      trackingType: exercises.trackingType,
+      primaryMuscles: exercises.primaryMuscles,
+      secondaryMuscles: exercises.secondaryMuscles,
+      isArchived: exercises.isArchived,
+    })
+    .from(exercises)
+    .where(
+      and(
+        eq(exercises.category, "strength"),
+        eq(exercises.trackingType, "weight_reps"),
+        eq(exercises.isArchived, false),
+      ),
+    );
+
   return {
     user,
+    catalog: catalogRows,
     blocks: blockRows,
     lifts: liftRows,
     programs: programRows,

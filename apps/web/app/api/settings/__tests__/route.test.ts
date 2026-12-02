@@ -88,6 +88,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET/PATCH /api/settings", () =>
       dprPromptDismissedAt: null,
       dprTierOverrides: {},
       dprRotation: {},
+      dprPlateau: {},
       // A brand-new account hasn't been through the setup walkthrough (issue #464).
       onboardedAt: null,
       // Until the phone reports its zone (issue #511).
@@ -205,6 +206,29 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET/PATCH /api/settings", () =>
     expect((await patch({ dprTierOverrides: { a: "main" } })).status).toBe(200);
     expect((await patch({ dprRotation: { count: 0 } })).status).toBe(400);
     expect((await patch({ dprRotation: { pins: "a" } })).status).toBe(400);
+    expect((await patch({ dprPlateau: { steps: [{ rung: "range" }] } })).status).toBe(400);
+    expect(
+      (
+        await patch({
+          dprPlateau: {
+            steps: [
+              {
+                exerciseId: "a",
+                rung: "range",
+                startedOn: "2026-01-05",
+                weeks: 4,
+                endedOn: null,
+                range: { low: 4, high: 6 },
+                variantId: null,
+                tempo: null,
+                extraSets: null,
+              },
+            ],
+            snoozes: [{ exerciseId: "b", rung: "variant", on: "2026-01-06" }],
+          },
+        })
+      ).status,
+    ).toBe(200);
     expect(
       (
         await patch({

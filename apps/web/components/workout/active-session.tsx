@@ -86,6 +86,7 @@ import {
   parseInjuryRules,
   parseTempo,
   partitionWarmups,
+  plateauWorkoutLift,
   resolveCurrentRows,
   resolveFocusedExerciseIndex,
   resolveNextSetExerciseIndex,
@@ -296,13 +297,28 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   const supersetLabelById = useMemo(() => supersetLabels(mainItems), [mainItems]);
   const warmupTargetMinutes = routine?.warmupMinutes ?? warmupRoutine?.warmupMinutes ?? null;
 
+  const plateauConfig = dprContext?.plateau;
+  const plateauToday = dprContext?.today;
+  const plateau = useMemo(
+    () => (plateauConfig && plateauToday ? { config: plateauConfig, today: plateauToday } : null),
+    [plateauConfig, plateauToday],
+  );
   const targetByExerciseId = useMemo(() => {
     const map = new Map<string, RoutineExerciseRow>();
     for (const item of rawRoutineExercises ?? []) {
       if (!item.deletedAt) map.set(item.exerciseId, item);
     }
+    // A variant rung's exercise (issue #914) takes its lift's sets and reps.
+    if (plateau) {
+      for (const item of [...map.values()]) {
+        const { exerciseId } = plateauWorkoutLift(plateau.config, item.exerciseId, plateau.today);
+        if (exerciseId !== item.exerciseId && !map.has(exerciseId)) {
+          map.set(exerciseId, { ...item, exerciseId, targetWeight: null });
+        }
+      }
+    }
     return map;
-  }, [rawRoutineExercises]);
+  }, [rawRoutineExercises, plateau]);
   const hasRules = useMemo(
     () => [...targetByExerciseId.values()].some((item) => ruleOf(item) !== null),
     [targetByExerciseId],

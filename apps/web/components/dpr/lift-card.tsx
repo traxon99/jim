@@ -14,6 +14,7 @@ import {
   liftGoal,
 } from "@/lib/dpr/calls";
 import {
+  activePlateauStep,
   e1rmSeries,
   exerciseDisplayName,
   liftDecisionLog,
@@ -23,6 +24,7 @@ import {
 import { CallMark } from "./call-mark";
 import { GoalChart } from "./goal-chart";
 import { formatWeight } from "./labels";
+import { PlateauRow } from "./plateau-row";
 import { StatusPill } from "./status-pill";
 
 const LOG_LIMIT = 12;
@@ -48,7 +50,12 @@ export function LiftCard({
     goal,
     context.now,
   );
-  const call = dprCallFor(context, lift.exerciseId);
+  // A variant rung (issue #914): the next call is the variant's.
+  const rung = activePlateauStep(context.plateau, lift.exerciseId, context.today);
+  const call = dprCallFor(
+    context,
+    rung?.rung === "variant" && rung.variantId ? rung.variantId : lift.exerciseId,
+  );
   const series = e1rmSeries(context.snapshot.history, lift.exerciseId).filter(
     (p) => p.date >= new Date(context.block.startedAt.getTime() - 28 * 24 * 60 * 60 * 1000),
   );
@@ -133,6 +140,8 @@ export function LiftCard({
           {dprWhyLine(call.decision, units)}
         </p>
       )}
+
+      <PlateauRow context={context} exerciseId={lift.exerciseId} />
 
       <GoalChart series={series} block={context.block} goal={goal} units={units} />
 

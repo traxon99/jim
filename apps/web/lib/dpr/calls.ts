@@ -15,16 +15,22 @@ import {
   type DprDeloadPlan,
   type DprLiftCall,
   type DprLogEntry,
+  type DprPlateauConfig,
   type DprRotation,
   type DprUserSettings,
+  type ExercisePreference,
   type ExercisePreferenceRowLike,
   type IncrementOverrides,
+  type LiftStallSignal,
   type MuscleVolumePlan,
   type OnTrackStatus,
   type SessionIntensity,
   applyDprProfiles,
+  applyPlateauRanges,
   blockDeloads,
   blockRotation,
+  blockStallSignals,
+  buildExercisePreferenceMap,
   buildProfileContext,
   calibrationSetOrdinal,
   callForLift,
@@ -37,7 +43,11 @@ import {
   liftProgress,
   markInjuredHistory,
   mesocycleVolumePlan,
+  parsePlateauConfig,
   parseTierOverrides,
+  plateauCallFor,
+  plateauExtraSets,
+  plateauStepForVariant,
   programDprGoal,
   progressionSystemFor,
   rotationHolds,
@@ -76,6 +86,14 @@ export interface DprContext {
    * the load and cuts the sets about 40%.
    */
   deload: DprDeloadPlan;
+  /** The plateau ladder's accepted rungs and "Not now"s (issue #914). */
+  plateau: DprPlateauConfig;
+  /** Each focused lift's stall signal (issue #913), for the ladder's next rung. */
+  stalls: ReadonlyMap<string, LiftStallSignal>;
+  /** Like / Dislike by exercise slug: the ladder never picks a disliked variant. */
+  preferences: ReadonlyMap<string, ExercisePreference>;
+  /** Today, YYYY-MM-DD. */
+  today: string;
   now: Date;
 }
 
@@ -113,15 +131,21 @@ export function buildDprContext(input: {
     history === input.snapshot.history
       ? input.snapshot
       : { ...input.snapshot, history: [...history] };
-  // Each lift runs its tier × goal profile (issue #908).
+  // Each lift runs its tier × goal profile (issue #908), and a range rung's
+  // sessions are keyed on its range (issue #914).
   const tierOverrides = parseTierOverrides(input.settings.dprTierOverrides);
-  const snapshot = applyDprProfiles(
-    marked,
-    buildProfileContext({
-      exercises: input.exercises,
-      overrides: tierOverrides,
-      goal: programDprGoal(goalProgramOf(input.programs ?? [], block.programId)),
-    }),
+  const plateau = parsePlateauConfig(input.settings.dprPlateau);
+  const snapshot = applyPlateauRanges(
+    applyDprProfiles(
+      marked,
+      buildProfileContext({
+        exercises: input.exercises,
+        overrides: tierOverrides,
+        goal: programDprGoal(goalProgramOf(input.programs ?? [], block.programId)),
+      }),
+    ),
+    plateau,
+    (date) => dayKey(date),
   );
   const blockLifts = liveBlockLifts(input.lifts, block.id);
   const liftIds = [...blockLifts]
@@ -171,6 +195,16 @@ export function buildDprContext(input: {
         }).map((plan) => [plan.muscle, plan]),
       )
     : null;
+  const stalls = blockStallSignals({
+    block,
+    liftIds,
+    snapshot,
+    settings: dprUserSettings(input.settings),
+    rotation,
+    weekStart: input.settings.weekStart,
+    dayKeyOf: (date) => dayKey(date),
+    now: input.now,
+  });
   return {
     snapshot,
     settings: input.settings,
@@ -181,6 +215,10 @@ export function buildDprContext(input: {
     injuries,
     rotation,
     deload,
+    plateau,
+    stalls: stalls.lifts,
+    preferences: buildExercisePreferenceMap(input.preferences ?? []),
+    today: dayKey(input.now),
     now: input.now,
   };
 }
@@ -209,8 +247,13 @@ export function dprVolumeSets(
   if (!exercise) return null;
   // The volume plan cuts a deload week's sets itself.
   const planned = ctx.volume ? volumeAdjustedSets(routineSets, exercise, ctx.volume) : null;
-  if (planned !== null) return planned;
-  return ctx.deload.current && isStrengthExercise(exercise) ? deloadSets(routineSets) : null;
+  if (ctx.deload.current) {
+    return planned ?? (isStrengthExercise(exercise) ? deloadSets(routineSets) : null);
+  }
+  // A volume rung (issue #914) adds a set or two on top of the plan.
+  const extra = plateauExtraSets(ctx.plateau, exerciseId, ctx.today);
+  if (extra > 0) return (planned ?? routineSets) + extra;
+  return planned;
 }
 
 export type DprCallInfo = DprLiftCall;
@@ -247,7 +290,10 @@ export function dprCallFor(
    */
   tempo?: string | null,
 ): DprCallInfo | null {
-  if (!ctx.lifts.has(exerciseId)) return null;
+  // A variant rung's exercise stands in for its focused lift (issue #914).
+  const liftId =
+    plateauStepForVariant(ctx.plateau, exerciseId, ctx.today)?.exerciseId ?? exerciseId;
+  if (!ctx.lifts.has(liftId)) return null;
   const system = progressionSystemFor({ rule: ruleOf(target), dprFocused: true });
   if (system !== "dpr") return null;
   const fallback = target?.targetWeight == null ? null : Number(target.targetWeight);
@@ -275,9 +321,16 @@ export function dprCallFor(
       today: dayKey(ctx.now),
       units: ctx.settings.units,
     }),
-    held: dprHeld(ctx, exerciseId),
+    held: dprHeld(ctx, liftId),
     deloadWeek: ctx.deload.current !== null,
-    returning: dprRotationEntry(ctx, exerciseId)?.reason === "returning",
+    returning: dprRotationEntry(ctx, liftId)?.reason === "returning",
+    plateau: plateauCallFor({
+      config: ctx.plateau,
+      exerciseId,
+      history: ctx.snapshot.history,
+      dayKeyOf: (date) => dayKey(date),
+      today: ctx.today,
+    }),
     now: ctx.now,
   });
 }

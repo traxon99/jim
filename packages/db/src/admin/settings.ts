@@ -1,5 +1,6 @@
 import {
   isValidAutoEndMinutes,
+  isValidPlateauConfig,
   isValidRotationConfig,
   isValidTimeZone,
   isValidWeeklyWorkoutGoal,
@@ -83,6 +84,8 @@ export interface SettingsPayload {
     pins?: string[];
     skips?: { exerciseId: string; week: string }[];
   };
+  /** PRP's plateau ladder (issue #914): accepted rungs and "Not now"s. */
+  dprPlateau: { steps?: unknown[]; snoozes?: unknown[] };
   onboardedAt: string | null;
   /** The phone's IANA zone (issue #511); the server's week math uses it. */
   timeZone: string | null;
@@ -134,6 +137,7 @@ export function toSettingsPayload(row: typeof users.$inferSelect): SettingsPaylo
     dprPromptDismissedAt: row.dprPromptDismissedAt?.toISOString() ?? null,
     dprTierOverrides: row.dprTierOverrides,
     dprRotation: row.dprRotation,
+    dprPlateau: row.dprPlateau,
     onboardedAt: row.onboardedAt?.toISOString() ?? null,
     timeZone: row.timeZone,
   };
@@ -305,6 +309,9 @@ export function isValidSettingsPatch(body: unknown): body is Partial<SettingsPay
   if ("dprRotation" in candidate && !isValidRotationConfig(candidate.dprRotation)) {
     return false;
   }
+  if ("dprPlateau" in candidate && !isValidPlateauConfig(candidate.dprPlateau)) {
+    return false;
+  }
   if ("dprPromptDismissedAt" in candidate && candidate.dprPromptDismissedAt !== null) {
     const value = candidate.dprPromptDismissedAt;
     if (typeof value !== "string" || Number.isNaN(Date.parse(value))) return false;
@@ -408,6 +415,7 @@ export function toSettingsColumns(
   if (body.dprDefaultRepHigh !== undefined) patch.dprDefaultRepHigh = body.dprDefaultRepHigh;
   if (body.dprTierOverrides !== undefined) patch.dprTierOverrides = body.dprTierOverrides;
   if (body.dprRotation !== undefined) patch.dprRotation = body.dprRotation;
+  if (body.dprPlateau !== undefined) patch.dprPlateau = body.dprPlateau;
   if (body.dprPromptDismissedAt !== undefined) {
     patch.dprPromptDismissedAt =
       body.dprPromptDismissedAt === null ? null : new Date(body.dprPromptDismissedAt);
