@@ -56,6 +56,11 @@ COPY apps/web apps/web
 RUN pnpm --filter @jim/web build
 
 FROM node:22-slim AS runtime
+# next start re-reads next.config.ts, which resolves the version again.
+ARG JIM_APP_VERSION
+ARG JIM_GIT_SHA
+ENV JIM_APP_VERSION=$JIM_APP_VERSION \
+    JIM_GIT_SHA=$JIM_GIT_SHA
 RUN corepack enable && apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates wget \
   && rm -rf /var/lib/apt/lists/*

@@ -87,3 +87,21 @@ jobs:
             JIM_APP_VERSION=0.0.0-ci
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
+  # Boots the whole self-hosted stack (issue #899) and runs its smoke test:
+  # health, GoTrue sign-up and sign-in, a sync push and pull, a private photo.
+  selfhost-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: deploy/selfhost
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: JIM_BEHIND_PROXY=1 ./init-env.sh jim.ci.test mcp.jim.ci.test
+      - run: ./update.sh
+      - run: ./smoke.sh
+      - if: failure()
+        run: docker compose logs --tail 200
