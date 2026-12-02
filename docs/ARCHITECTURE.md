@@ -209,6 +209,17 @@ Estimated 1RM (Epley, with Brzycki available), volume rollups, PR detection and 
 all live in `packages/core` as pure functions. The PWA, the API and the MCP server import the same
 implementations, so a number shown on the phone and a number reported by Claude cannot drift.
 
+**PRP** (`packages/core/src/dpr/`, ADR-016 and ADR-027) is the same kind of pure code. A call is a
+function of the set history plus a small stored config, replayed on every read, so nothing PRP
+decides is stored and a late-synced or edited set changes it for free. The stored config is
+`programs.dpr_goal`, `users.dpr_tier_overrides`, `dpr_rotation` and `dpr_plateau`, `sets.calibration`,
+`dpr_blocks.rolling` and the block rows; the one logged output is `session_exercises.dpr_suggestion`,
+a record for the backtest that the engine never reads. Layers, bottom up: `e1rm` and `estimate` (the
+filtered e1RM with its band), `tier` and `profile` (what each lift's call follows), `decide` and
+`lift-status` (the call), `rotation` and `held` (pushed or held), `calibration`, `stall`, `deload`,
+`plateau` and `phase` (what the estimate says about the week and the phase), `backtest` and
+`suggestion` (scoring). The app (`lib/dpr`) and the MCP's `dpr_status` call the same functions.
+
 ---
 
 ## 5. MCP server
@@ -245,7 +256,7 @@ the dashboard and Claude report the same numbers. It never writes. Response sche
 | `volume_report(group_by, from, to, goal?)` | Working-set volume by muscle, exercise or week; by muscle, weekly sets checked against the strength or hypertrophy range |
 | `weekly_summary(date?, weeks?, goal?)` | One training week (or the last few): workouts, working sets and volume, per muscle against the goal's set range, and per exercise |
 | `search_exercises(query, muscles?, equipment?)` | Catalog search, with machine make/model, pulley and gym when set |
-| `dpr_status()` | Dynamic Progression: block, each focused lift's next call, e1RM vs goal, recent decisions |
+| `dpr_status()` | PRP: the running phase or block (week, deload weeks), each focused lift's next call, tier and profile, e1RM estimate and band, this week's rotation, calibration ask, stall and plateau state, goal or forecast, recent decisions |
 | `list_routines(folder?, query?)` | Every routine, logged or not, with exercise count and last performed |
 | `get_routine(routine)` | One routine's ordered exercises and targets, in the shape `update_routine` takes |
 | `get_body_measurements(kinds?, from?, to?)` | Bodyweight, body fat and circumferences over time, with latest value and change |
@@ -269,7 +280,8 @@ Every write tool takes `dry_run`. A dry run executes the write inside its RLS tr
 rolls it back, so the preview is exactly what a committed call would write (only ids and timestamps
 differ). `merge_exercises` and every delete/cancel tool (`delete_routine`, `delete_program`, `delete_workout`,
 `delete_gym`, `cancel_scheduled_workout`, `delete_body_measurement`) default to `dry_run: true`
-because they are hard to undo; the others default to `false`.
+because they are hard to undo; the others default to `false`. `end_prp_phase`, `renew_prp_phase` and
+`delete_gym_card` also preview by default.
 
 **Explicitly excluded: mutating an in-progress session.** The phone owns the live session. A second
 writer there would force real conflict resolution for almost no benefit. `log_past_workout` doesn't

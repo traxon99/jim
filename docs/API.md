@@ -328,7 +328,9 @@ PR Progression (PRP), from the same code as `dpr_status`. Schema: `v1DprSchema`.
 ```
 
 - `block` is null with no block; `week` is the current week, 1-based. `status` is `active`,
-  `deload` (show it as a deload week) or `completed`.
+  `deload` (show it as a deload week) or `completed`. A rolling phase (#917) has `rolling: true`
+  and no planned end: `endsAt` is its next deload week and `weeks` is its weeks so far. A deload
+  week keeps the load and cuts sets (#915).
 - `status` is how the lift tracks against its goal: `ahead`, `on_track` or `behind`, or null.
 - `next.call` is `increase`, `hold`, `deload`, `reenter`, `light` or `insufficient`; treat it as
   open-ended.

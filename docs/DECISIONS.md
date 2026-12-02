@@ -796,3 +796,97 @@ option.
 
 **Not possible: NFC, RFID and magnetic stripes.** A web app can't read most fobs (Web NFC is
 Android-only and NDEF-only) and no browser can emulate a card.
+
+## ADR-027 — PRP v2: goal profiles, rotation and calibration on top of derived calls
+
+**Status:** Accepted · 2026-12-02
+
+**Context.** PRP (ADR-016) made one kind of call for every lift: double progression on one rep range,
+judged from the last few sessions, with a median-of-3 check on logged RPE. That fits a squat and
+misfits a lateral raise (one step is 15–25% of the load), asks every lift to progress every week,
+trusts a face-value Epley estimate however old or noisy, and cuts a deload's load by 10% while
+keeping the volume that tires the lifter. Epic #905 (design report `prp-v2-research-2026-12-01`)
+replaced those parts one by one. The internal name stays `dpr`; the lifter sees PRP and the UP, STAY,
+DOWN and EASE marks.
+
+**Decision.** ADR-016's rule stands and is the load-bearing one: **a call is a pure `@jim/core`
+function of the set history plus a small stored config.** v2 stores more config, never a call, an
+estimate, a rotation, a stall, a deload or a suggestion's effect. Only the lifter's choices are stored.
+
+| Part | What it does | Stored (config only) |
+|---|---|---|
+| Tier and goal (#907, #908) | `liftTier` infers main / secondary / accessory. The program's goal (Strength, Size or Both) and the tier pick a profile: strength (3–6, one top set judged alone, back-offs 10% lighter), size (6–10), secondary (8–12, RPE 8.5), accessory (10–20, reps first, one step up at the top of the range). The routine's own rep range still wins | `programs.dpr_goal`, `users.dpr_tier_overrides` |
+| Tempo (#916) | History is keyed on (exercise, rep range, tempo). A new tempo starts a fresh comparison seeded from the old e1RM. A lift that never had a tempo keeps its history | none (tempo columns existed) |
+| e1RM estimate (#909) | One Kalman filter per lift over its whole history gives an e1RM with an 80% band and an `uncertain` flag. It learns the lifter's RPE bias and judges each RPE against its own prediction | none |
+| Rotation (#910, #911) | Each week a few lifts are pushed (may go UP) and the rest held (STAY at the same weight, reps inside the range, RPE 8 at most). The credit scheme picks them fairly, one per muscle group and movement pattern | `users.dpr_rotation` (count, pins, skips) |
+| Calibration sets (#912) | When the estimate is uncertain, the top set is a calibration set at RPE 9 (rep-out on accessories and machine, cable and dumbbell lifts). It weighs most in the estimate | `sets.calibration` flag, set by the lifter or by logging a prompted set |
+| Stall and fatigue (#913) | A lift stalls when its measured e1RM trend is under a quarter of the level's expected rate with steady RPE. It is fatigued when the reps left in it at a fixed load fall. Several lifts doing either together flag the lifter | none |
+| Volume-cut deloads (#915) | A deload week keeps the load, calls STAY at RPE 7 or less and keeps 60% of the working sets. It comes after 6 / 5 / 4 trained weeks (novice / intermediate / advanced), or sooner on the fatigue flag | none |
+| Plateau ladder (#914) | A stalled lift gets one suggestion at a time: rep range, close variant, paused tempo (main squat, bench and presses only), then +1 set. Accept or Not now. A rung runs 3–6 weeks, then the lift returns with a calibration set | `users.dpr_plateau` (accepted rungs and Not nows) |
+| Rolling phases (#917) | A block with no planned end. Deloads come from the schedule above. A lift's goal is a forecast from the estimate, not a fixed table. Fixed 6/8/12-week blocks stay in Advanced | `dpr_blocks.rolling` |
+| Suggestion log (#906) | Each call is logged once when it first prefills a lift, to score the engine with `pnpm --filter @jim/core backtest`. Never read by the engine | `session_exercises.dpr_suggestion` |
+
+- **Derived, not stored.** The tables above are the whole stored surface. A rotation, a deload week,
+  a stall, a plateau rung's effect and a forecast are replayed from sets and config on every read,
+  so a logged set that is edited, deleted or synced late changes them with no migration. The
+  suggestion log is the one place a call is written down, and it is a record to measure against,
+  never an input.
+- **Held lifts and a new lift.** A lift with no weight logged before this week is not held: PRP
+  keeps its own call while it learns the lift.
+- **One engine version.** `DPR_ENGINE_VERSION` (now 4) is stored with each logged suggestion, so a
+  backtest compares like with like. Bump it when a change moves calls.
+- **Tunables live in named constants** (`E1RM_FILTER_TUNING`, `STALL_TUNING`, `DELOAD_TUNING`,
+  `PLATEAU_TUNING`, `CALIBRATION_TUNING`), so the backtest can retune them without a code hunt.
+- **Simple mode** shows PRP on or off, the program goal and the UP/STAY/DOWN/EASE marks. Tier
+  overrides, pushed count, pins and skips, plateau rungs and fixed block lengths are Advanced. A rung
+  accepted over MCP still runs in Simple mode. No explainer copy: word marks and target lines carry it.
+- **MCP parity.** Everything the app can set has a tool with `dry_run`: `set_prp_goal`,
+  `set_prp_tier`, `set_prp_rotation`, `apply_prp_plateau_step`, `start_prp_phase`, `end_prp_phase`,
+  `renew_prp_phase`, `set_prp_volume_mode`, plus `apply_suggested` on `set_tempo` and `calibration`
+  on `log_past_workout` and `edit_workout`. `dpr_status` reads every part. The phase tools close the
+  block gap from #437. See `docs/STORIES.md` S8.
+
+**Amends ADR-016.** The weekly increment stays gone and PRP is still the only automatic progression
+(ADR-019's custom rules stay a separate system). What changes is what a call may depend on: more
+history-derived inputs and more config, never stored calls.
+
+**Product calls agents made.** Jackson's five decisions in #905 were taken as recommended. These
+were not settled by the issues; each took the report's nearest option. Change one by opening an
+issue.
+
+- **Profiles (#908).** A load-first top set targets the middle of the range, rounded up (5 on 3–6),
+  and a top set under the range is a miss. Secondary lifts run 8–12 for every goal. A rep PR
+  compares the fewest top-set reps with the best earlier session at the same weight. Back-offs use
+  the top set's rep target. A known tier's range replaces the global default range. The advanced
+  `GOAL_TABLE` rates became 1 / 2 / 4% per 12 weeks. The goal lives on the program only.
+- **Tempo (#916).** Main lifts and free-weight secondary compounds get no default tempo (the report
+  lists none for them).
+- **Estimate (#909).** Outperformance jumps are smaller: a strong low-RPE day moves the estimate
+  only partway. A failure set logged at RPE 10 can stay unflagged when the prediction is loose.
+  Experience defaults to intermediate.
+- **Rotation (#910, #911).** Advanced waves are 2 weeks (report: 2–3). A sick week does not count
+  at all. Pins apply to every replayed week, skips to their own week. A lift with no weight before
+  this week is not held.
+- **Calibration (#912).** Staleness (6 weeks) asks only on pushed lifts. No calibration with no
+  history. Non-main lifts calibrate near the bottom of their range. "Barbell with safeties" rep-out
+  is not built. A healed lift stays held until calibrated or trained twice.
+- **Stall and fatigue (#913).** "Several lifts stalling" is 3 or more and at least half of those
+  judged. One fatigued lift is local, two flag the lifter. A stall without RPE is still judged.
+- **Deloads (#915).** A volume-cut week shows STAY, not DOWN. Fatigue can call a deload only after 3
+  trained weeks since the last. Spacing follows the block's experience level. The block's own
+  deload week also keeps 60% (it used 50%).
+- **Plateau (#914).** The volume rung adds 1 set a session to the stalled lift (config allows 2).
+  The overcoming-isometric option is left out because Jim logs weight and reps. A variant starts at
+  90% of the original's e1RM.
+- **Phases (#917).** The forecast points at the next deload week. Rolling is the default
+  everywhere. Blocks past their planned end also migrated to running phases.
+
+**Rejected: storing the rotation or the estimate.** A stored rotation would go stale the moment a
+set is edited or a sick day is marked, and would need its own sync and conflict rules for a value
+the history already implies.
+
+**Rejected: a goal per lift.** One program goal with inferred tiers keeps Simple mode to one choice;
+the per-lift tier override covers the exceptions.
+
+**Rejected: held lifts keep today's "last time" prefill.** Two behaviours inside one system would
+leave the lifter guessing which weight PRP means; STAY with a rep target is one rule.

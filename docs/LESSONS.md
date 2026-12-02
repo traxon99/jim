@@ -144,6 +144,11 @@ Answer each one that your diff touches. If you can't verify one from here, say s
 - [ ] Showing a PRP call on a lift? Lead with what to lift today (`dprTargetLine`: weight × reps @
       RPE, and how ramped sets build), not only the engine's reason, which describes last time.
       Boxes PRP fills keep its call's dashed outline until something is typed (#712).
+- [ ] Changing what PRP calls, rotates, deloads or suggests? It stays a pure `@jim/core` function of
+      set history plus a small stored config (ADR-016, ADR-027). Don't store a call, estimate,
+      rotation, stall or deload; bump `DPR_ENGINE_VERSION` when calls move; put tunables in the
+      `*_TUNING` constants; a new setting for it gets a Simple-mode decision (Advanced by default) and
+      a `dpr_status` / write tool with `dry_run`.
 - [ ] Sets are append-only and sync is foreground-driven (`docs/DECISIONS.md`). Don't edit rows in
       place. A deleted set's row must not be planned again (#438): record it on the workout's
       exercise (`skippedSetIndices`), not by reading the tombstone, so an unlog can bring its row
