@@ -16,6 +16,7 @@ import {
   callForLift,
   currentBlockOf,
   dayKey,
+  detectFatigue,
   goalProgramOf,
   injuryLimit,
   injuryPrpEffect,
@@ -23,12 +24,14 @@ import {
   liftDecisionLog,
   liftProgress,
   liftRepRanges,
+  liftStallSignal,
   liftTier,
   markInjuredHistory,
   parseRotationConfig,
   parseTierOverrides,
   programDprGoal,
   rotationHolds,
+  rotationWeekOf,
 } from "@jim/core";
 import {
   type DbOrTx,
@@ -207,6 +210,32 @@ export function dprStatusFromRows(input: DprStatusInput) {
   const rotationConfig = parseRotationConfig(user.dprRotation);
   const rotationOf = new Map(rotation?.lifts.map((lift) => [lift.exerciseId, lift]));
 
+  // Stalled and fatigued lifts, and the lifter's fatigue flag (issue #913).
+  const stalls = detectFatigue(
+    new Map(
+      liftIds.map((id) => {
+        const entry = rotationOf.get(id);
+        return [
+          id,
+          liftStallSignal({
+            snapshot,
+            exerciseId: id,
+            settings,
+            rotation:
+              block && rotation?.rotating && entry
+                ? {
+                    pushedWeeks: entry.pushedWeeks,
+                    since: block.startedAt,
+                    weekOf: (date) => rotationWeekOf(dayKeyOf(date), user.weekStart ?? 0),
+                  }
+                : null,
+            now,
+          }),
+        ];
+      }),
+    ),
+  );
+
   return {
     enabled: user.dprEnabled,
     preset: user.dprAggressiveness,
@@ -236,6 +265,8 @@ export function dprStatusFromRows(input: DprStatusInput) {
       pins: rotationConfig.pins,
       skips: rotationConfig.skips.filter((skip) => skip.week === rotation.week),
     },
+    // Fatigued: two or more lifts are, or several stalled together (issue #913).
+    fatigue: stalls.fatigue,
     lifts: lifts.map((lift) => {
       const exercise = exerciseById.get(lift.exerciseId);
       const rotationEntry = rotationOf.get(lift.exerciseId);
@@ -334,6 +365,22 @@ export function dprStatusFromRows(input: DprStatusInput) {
           goal: round(goal.goalE1rm),
         },
         status: progress.status,
+        // Stalled (flat or falling e1RM against the expected rate, RPE steady) or
+        // fatigued (RPE up at a fixed load, or stalled with several lifts), and why (issue #913).
+        stall: (() => {
+          const signal = stalls.lifts.get(lift.exerciseId);
+          return (
+            signal && {
+              stalled: signal.stalled,
+              fatigued: signal.fatigued,
+              reason: signal.reason,
+              exposures: signal.exposures,
+              since: signal.since?.toISOString() ?? null,
+              weeklyRate: signal.weeklyRate,
+              repsLost: signal.repsLost,
+            }
+          );
+        })(),
         recentDecisions: log.slice(0, RECENT_DECISIONS).map((entry) => ({
           after: entry.sessionDate.toISOString(),
           repRange: entry.repRange,
