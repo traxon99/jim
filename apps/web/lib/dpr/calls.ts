@@ -15,6 +15,7 @@ import {
   type DprDeloadPlan,
   type DprLiftCall,
   type DprLogEntry,
+  type DprPhaseLiftGoal,
   type DprPlateauConfig,
   type DprRotation,
   type DprUserSettings,
@@ -28,8 +29,11 @@ import {
   applyDprProfiles,
   applyPlateauRanges,
   blockDeloads,
+  blockLiftGoal,
   blockRotation,
   blockStallSignals,
+  blockWeekNumber,
+  blockWeeksOf,
   buildExercisePreferenceMap,
   buildProfileContext,
   calibrationSetOrdinal,
@@ -39,12 +43,15 @@ import {
   goalProgramOf,
   injuryLimit,
   injuryPrpEffect,
+  isRollingPhase,
+  isRunningPhase,
   isStrengthExercise,
   liftProgress,
   markInjuredHistory,
   mesocycleVolumePlan,
   parsePlateauConfig,
   parseTierOverrides,
+  phaseForecastDate,
   plateauCallFor,
   plateauExtraSets,
   plateauStepForVariant,
@@ -578,13 +585,29 @@ const STATUS_TEXT: Record<OnTrackStatus, string> = {
 };
 
 /**
+ * The goal a focused lift is shown against: a fixed block's stored goal, or
+ * a rolling phase's forecast to its next deload week (issue #917).
+ */
+export function dprLiftGoal(ctx: DprContext, lift: DprBlockLiftRow): DprPhaseLiftGoal {
+  return blockLiftGoal({
+    block: ctx.block,
+    stored: liftGoal(lift),
+    snapshot: ctx.snapshot,
+    exerciseId: lift.exerciseId,
+    forecastAt: phaseForecastDate(ctx.deload, ctx.now),
+    now: ctx.now,
+  });
+}
+
+/**
  * The block goal for the PRP popover, e.g. "On track · e1RM 231 → 245". The
- * block's end date is in the popover's header, so it isn't repeated here.
+ * block's end date (a phase's next deload) is in the popover's header, so it
+ * isn't repeated here.
  */
 export function dprGoalLine(ctx: DprContext, exerciseId: string): DprGoalLine | null {
   const lift = ctx.lifts.get(exerciseId);
   if (!lift) return null;
-  const goal = liftGoal(lift);
+  const goal = dprLiftGoal(ctx, lift);
   if (goal.baselineE1rm === null || goal.goalE1rm === null) {
     return { status: null, text: "Goal unlocks after your next session with RPE" };
   }
@@ -596,24 +619,58 @@ export function dprGoalLine(ctx: DprContext, exerciseId: string): DprGoalLine | 
   };
 }
 
+export interface DprBlockProgress {
+  label: string;
+  /** Whole days to `until`. */
+  daysLeft: number;
+  /** How far through the block (a phase: through this stretch between deloads), 0–1. */
+  fraction: number;
+  /** The block's end, or a rolling phase's next deload week (issue #917). */
+  until: Date;
+  untilKind: "end" | "deload";
+}
+
 /**
  * Where the block stands for the PRP popover's header: "Week 3 of 4" (or
- * "Deload week"), whole days left, and how far through it is (0–1).
+ * "Deload week"), whole days left, and how far through it is (0–1). A
+ * rolling phase (issue #917) has no end: "Week 3", counting down to its next
+ * deload week instead.
  */
 export function dprBlockProgress(
-  block: Pick<DprBlockRow, "startedAt" | "endsAt" | "weeks" | "status">,
+  block: Pick<DprBlockRow, "startedAt" | "endsAt" | "weeks" | "status"> &
+    Partial<Pick<DprBlockRow, "rolling">>,
   now: Date,
-  /** This week is a deload week inside the block (issue #915). */
-  deloadWeek = false,
-): { label: string; daysLeft: number; fraction: number } {
-  const total = block.endsAt.getTime() - block.startedAt.getTime();
+  /** This week is a deload week inside the block (issue #915), or the block's whole deload plan. */
+  deload: boolean | Pick<DprDeloadPlan, "current" | "next" | "weeks" | "everyWeeks"> = false,
+): DprBlockProgress {
+  const plan = typeof deload === "boolean" ? null : deload;
+  const deloadWeek = typeof deload === "boolean" ? deload : deload.current !== null;
   const elapsed = now.getTime() - block.startedAt.getTime();
-  const week = Math.min(block.weeks, Math.max(1, Math.floor(elapsed / WEEK_MS) + 1));
+  const inDeload = block.status === "deload" || deloadWeek;
+  if (isRunningPhase(block)) {
+    const until = phaseForecastDate(plan, now);
+    // This stretch runs from the phase's start or the end of its last deload week.
+    const last = plan?.weeks.filter((week) => week !== plan.current).at(-1);
+    const from = last
+      ? new Date(`${last.week}T12:00:00Z`).getTime() + WEEK_MS
+      : block.startedAt.getTime();
+    const span = until.getTime() - from;
+    return {
+      label: inDeload ? "Deload week" : `Week ${blockWeekNumber(block, now)}`,
+      daysLeft: Math.max(0, Math.ceil((until.getTime() - now.getTime()) / DAY_MS)),
+      fraction: span > 0 ? Math.min(1, Math.max(0, (now.getTime() - from) / span)) : 1,
+      until,
+      untilKind: "deload",
+    };
+  }
+  const total = block.endsAt.getTime() - block.startedAt.getTime();
+  const weeks = blockWeeksOf(block, now);
   return {
-    label:
-      block.status === "deload" || deloadWeek ? "Deload week" : `Week ${week} of ${block.weeks}`,
+    label: inDeload ? "Deload week" : `Week ${blockWeekNumber(block, now)} of ${weeks}`,
     daysLeft: Math.max(0, Math.ceil((block.endsAt.getTime() - now.getTime()) / DAY_MS)),
     fraction: total > 0 ? Math.min(1, Math.max(0, elapsed / total)) : 1,
+    until: block.endsAt,
+    untilKind: "end",
   };
 }
 
@@ -638,13 +695,17 @@ export function dprPlainWhy(decision: DprDecision): string {
   }
 }
 
-export function liftGoal(lift: DprBlockLiftRow): {
+export function liftGoal(
+  lift: DprBlockLiftRow,
+  /** A rolling phase (issue #917) sets no goal to hit: its recap has none. */
+  block?: Partial<Pick<DprBlockRow, "rolling">> | null,
+): {
   baselineE1rm: number | null;
   goalE1rm: number | null;
 } {
   return {
     baselineE1rm: lift.baselineE1rm === null ? null : Number(lift.baselineE1rm),
-    goalE1rm: lift.goalE1rm === null ? null : Number(lift.goalE1rm),
+    goalE1rm: lift.goalE1rm === null || isRollingPhase(block) ? null : Number(lift.goalE1rm),
   };
 }
 

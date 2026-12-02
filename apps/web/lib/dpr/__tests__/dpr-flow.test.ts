@@ -1,4 +1,4 @@
-import { programDprGoal, uuidv7 } from "@jim/core";
+import { ROLLING_PHASE_END, programDprGoal, uuidv7 } from "@jim/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mutate } from "../../db/mutate";
 import {
@@ -310,6 +310,36 @@ describe("setup wizard → Dexie", () => {
     expect(outbox.map((m) => m.table)).toEqual(["dprBlocks", "dprBlockLifts", "dprBlockLifts"]);
   });
 
+  it("starts a rolling phase: no end, a stored baseline and a forecast goal (#917)", async () => {
+    await seed([logged("bench", 10, 200, 5, 10), logged("bench", 7, 205, 5, 10)]);
+    const snapshot = await loadDprSnapshot(testDb, RANGE);
+    const now = new Date();
+    const plan = planBlock(snapshot, {
+      exerciseIds: ["bench"],
+      weeks: null,
+      preset: "moderate",
+      experience: "intermediate",
+      now,
+    });
+    // The wizard shows a forecast to the first deload week, five weeks out.
+    expect(plan.lifts[0]?.goalDate.getTime()).toBe(now.getTime() + 35 * DAY_MS);
+    expect(plan.lifts[0]?.goalE1rm).toBeGreaterThan(plan.lifts[0]?.baselineE1rm ?? 0);
+
+    const blockId = await startDprBlock(USER_ID, plan, {}, testDb);
+    const block = await testDb.dprBlocks.get(blockId);
+    expect(block).toMatchObject({ rolling: true, weeks: 0, endsAt: ROLLING_PHASE_END });
+    const [lift] = liveBlockLifts(await testDb.dprBlockLifts.toArray(), blockId);
+    expect(lift?.baselineE1rm).toBe("239.17");
+    expect(lift?.goalE1rm).toBeNull();
+
+    // A lift added mid-phase gets a baseline but no stored goal either.
+    if (!block) throw new Error("block not written");
+    await updateBlockFocus(block, lift ? [lift] : [], ["bench", "squat"], snapshot, testDb);
+    const squat = liveBlockLifts(await testDb.dprBlockLifts.toArray(), blockId)[1];
+    expect(squat?.exerciseId).toBe("squat");
+    expect(squat?.goalE1rm).toBeNull();
+  });
+
   it("plans every picked lift, with no five-lift cap (#889)", () => {
     const plan = planBlock(buildDprSnapshot(rowsOf([]), RANGE), {
       exerciseIds: ["a", "b", "c", "d", "e", "f", "g"],
@@ -356,6 +386,7 @@ describe("setup wizard → Dexie", () => {
       aggressiveness: "moderate" as const,
       experience: "novice" as const,
       volumeMode: false,
+      rolling: false,
       programId: null,
       createdAt: new Date(),
       updatedAt: new Date(),

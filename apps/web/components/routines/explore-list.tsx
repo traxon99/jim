@@ -379,7 +379,7 @@ function ProgramCard({
                     <span className="text-xs text-zinc-500 dark:text-zinc-500">
                       {dprRunning
                         ? "You already have a block running."
-                        : `${lifts.join(", ")} · ${PRESET_LABELS[info.dpr.preset]} · ${info.dpr.weeks} weeks`}
+                        : `${lifts.join(", ")} · ${PRESET_LABELS[info.dpr.preset]}`}
                     </span>
                   </span>
                   <input

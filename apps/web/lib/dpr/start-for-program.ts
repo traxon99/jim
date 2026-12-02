@@ -2,20 +2,19 @@ import { type JimDatabase, db } from "@/lib/db/schema";
 import { currentBlock, planBlock, startDprBlock } from "@/lib/dpr/block";
 import { defaultRepRange, loadDprSnapshot } from "@/lib/dpr/data";
 import { getCachedSettings, patchSettings } from "@/lib/settings";
-import type { DprBlockWeeks, DprPresetName, ExperienceLevel } from "@jim/core";
+import type { DprPresetName, ExperienceLevel } from "@jim/core";
 
 export interface StartDprForProgramOptions {
   /** Catalog slugs of the lifts to progress; ones not on this device are skipped. */
   focusSlugs: readonly string[];
   experience: ExperienceLevel;
-  weeks: DprBlockWeeks;
   /** Also sets the user's DPR preset. Omitted keeps the one in Settings. */
   preset?: DprPresetName;
 }
 
 /**
- * Starts a Dynamic Progression block on a program's focus lifts, tied to
- * that program, and turns DPR on. Shared by the program generator (issue
+ * Starts a Dynamic Progression rolling phase (issue #917) on a program's
+ * focus lifts, tied to that program, and turns DPR on. Shared by the program generator (issue
  * #251) and Explore's program templates (issue #243). Returns a message
  * for the user when it couldn't (a block is already running) or only half
  * could (the settings patch needs the network), else null.
@@ -47,7 +46,7 @@ export async function startDprForProgram(
   const snapshot = await loadDprSnapshot(database, defaultRepRange(settings));
   const plan = planBlock(snapshot, {
     exerciseIds,
-    weeks: options.weeks,
+    weeks: null,
     preset,
     experience: options.experience,
     now: new Date(),

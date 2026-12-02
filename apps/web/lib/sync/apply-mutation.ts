@@ -252,6 +252,7 @@ export const LWW_TABLES: Record<Exclude<SyncTable, "sets">, LwwTable> = {
       "aggressiveness",
       "experience",
       "volumeMode",
+      "rolling",
       "programId",
     ],
   },

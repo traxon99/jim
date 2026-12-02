@@ -308,7 +308,12 @@ describe("dpr_status", () => {
     // Sure of bench, so no calibration set; squat's call waits on RPE first (issue #912).
     expect(bench?.nextCall.calibration).toBeNull();
     expect(squat?.nextCall.calibration).toBeNull();
-    expect(squat?.e1rm).toEqual({ baseline: null, current: null, goal: null });
+    expect(squat?.e1rm).toEqual({
+      baseline: null,
+      current: null,
+      goal: null,
+      goalIsForecast: false,
+    });
     expect(squat?.status).toBeNull();
   });
 

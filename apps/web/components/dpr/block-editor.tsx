@@ -23,6 +23,7 @@ import {
   exerciseDisplayName,
   isDprFocusable,
   isLiftTier,
+  isRollingPhase,
   liftTier,
   parseTierOverrides,
   programDprGoal,
@@ -157,13 +158,15 @@ export function BlockEditor({
           >
             <span className="text-base font-medium">{PRESET_LABELS[preset]}</span>
             <span className="text-xs text-zinc-500 dark:text-zinc-500">
-              {presetSummary(preset, block.experience)}
+              {presetSummary(preset, block.experience, isRollingPhase(block))}
             </span>
           </button>
         ))}
-        <p className="text-xs text-zinc-500 dark:text-zinc-500">
-          Changes future weight calls. This block's goals stay as they are.
-        </p>
+        {!isRollingPhase(block) && (
+          <p className="text-xs text-zinc-500 dark:text-zinc-500">
+            Changes future weight calls. This block's goals stay as they are.
+          </p>
+        )}
       </div>
 
       <div className="flex flex-col gap-2">

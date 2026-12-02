@@ -6,6 +6,7 @@ import { formatDate } from "@/components/dpr/labels";
 import { LiftCard } from "@/components/dpr/lift-card";
 import { VolumePlan } from "@/components/dpr/volume-plan";
 import { type PortalProgressionData, buildProgressionView } from "@/lib/portal/progression-data";
+import { blockWeeksOf, isRollingPhase, phaseForecastDate } from "@jim/core";
 import { useMemo } from "react";
 import { PortalSectionHeader } from "./analysis-range";
 import { useIsClient } from "./use-is-client";
@@ -55,6 +56,8 @@ export function PortalProgression({ data }: { data: PortalProgressionData }) {
             block={view.context.block}
             effectiveEnd={view.effectiveEnd}
             now={view.context.now}
+            deloadWeek={view.context.deload.current !== null}
+            nextDeload={phaseForecastDate(view.context.deload, view.context.now)}
           />
           <div className="grid gap-4 lg:grid-cols-2">
             {view.blockLifts.map((lift) => (
@@ -93,7 +96,9 @@ export function PortalProgression({ data }: { data: PortalProgressionData }) {
                 <details>
                   <summary className="flex min-h-11 cursor-pointer flex-wrap items-center justify-between gap-x-3 py-2 text-sm">
                     <span className="font-medium">
-                      {past.block.weeks}-week block from {formatDate(past.block.startedAt)}
+                      {blockWeeksOf(past.block, past.block.endsAt)}-week{" "}
+                      {isRollingPhase(past.block) ? "phase" : "block"} from{" "}
+                      {formatDate(past.block.startedAt)}
                     </span>
                     <span className="text-xs text-zinc-500 dark:text-zinc-500">
                       {past.summary.goalsSet > 0

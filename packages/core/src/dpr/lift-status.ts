@@ -19,7 +19,13 @@ import {
 import { rpeAdjustedE1rm } from "./e1rm";
 import { type IncrementOverrides, resolveIncrement } from "./equipment-increments";
 import { roundToIncrement } from "./equipment-increments";
-import { type E1rmBand, e1rmTargetWeight, learnRpeBias, runE1rmFilter } from "./estimate";
+import {
+  E1RM_FILTER_TUNING,
+  type E1rmBand,
+  e1rmTargetWeight,
+  learnRpeBias,
+  runE1rmFilter,
+} from "./estimate";
 import { type ExperienceLevel, type OnTrackStatus, layoffDays, onTrackStatus } from "./goal";
 import { HELD_RPE_CAP, applyHeld } from "./held";
 import { applyIntensity } from "./intensity";
@@ -55,6 +61,10 @@ export interface DprBlockInfo {
   weeks: number;
   endsAt: Date;
   status: "active" | "deload" | "completed";
+  /** A rolling phase (issue #917): no planned end, a forecast goal. Absent on older rows: a fixed block. */
+  rolling?: boolean | null;
+  /** The block's level, for a phase's expected rate; absent, intermediate. */
+  experience?: ExperienceLevel;
 }
 
 export interface DprLiftGoal {
@@ -142,7 +152,7 @@ function plateauSeedWeight(input: {
 }
 
 /** Every session of a lift, keyed on its rep range and tempo, for the e1RM estimate (issue #909). */
-function liftEstimateSessions(snapshot: DprSnapshot, exerciseId: string) {
+export function liftEstimateSessions(snapshot: DprSnapshot, exerciseId: string) {
   return snapshot.history
     .filter((entry) => entry.exerciseId === exerciseId)
     .map((entry) => ({ ...entry, tempo: entry.tempo ?? null }));
@@ -397,15 +407,31 @@ export function liftProgress(
   const inBlock = series.filter((p) => p.date >= block.startedAt && p.date <= now);
   const currentE1rm = recentBest(inBlock) ?? goal.baselineE1rm;
   if (goal.baselineE1rm === null || goal.goalE1rm === null) return { currentE1rm, status: null };
+  // A rolling phase (issue #917) has no end to aim at: it is judged against a
+  // line from the baseline at the estimate's expected weekly rate.
+  const rollingWeeks = Math.max(
+    12,
+    Math.ceil((now.getTime() - block.startedAt.getTime()) / (7 * DAY_MS)) + 1,
+  );
+  const rate =
+    E1RM_FILTER_TUNING.weeklyRate[block.experience ?? "intermediate"] ??
+    E1RM_FILTER_TUNING.weeklyRate.intermediate;
   return {
     currentE1rm,
     status: onTrackStatus(
-      {
-        startDate: block.startedAt,
-        weeks: block.weeks,
-        baselineE1rm: goal.baselineE1rm,
-        goalE1rm: goal.goalE1rm,
-      },
+      block.rolling === true
+        ? {
+            startDate: block.startedAt,
+            weeks: rollingWeeks,
+            baselineE1rm: goal.baselineE1rm,
+            goalE1rm: goal.baselineE1rm * (1 + rate * rollingWeeks),
+          }
+        : {
+            startDate: block.startedAt,
+            weeks: block.weeks,
+            baselineE1rm: goal.baselineE1rm,
+            goalE1rm: goal.goalE1rm,
+          },
       series,
       now,
       (snapshot.sickDays ?? []).map(dayKeyNoon),

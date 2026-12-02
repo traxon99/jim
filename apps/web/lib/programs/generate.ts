@@ -80,7 +80,7 @@ export async function saveGeneratedProgram(
     dprError = await startDprForProgram(
       userId,
       programId,
-      { focusSlugs: options.dprFocusSlugs, experience: options.answers.experience, weeks: 8 },
+      { focusSlugs: options.dprFocusSlugs, experience: options.answers.experience },
       database,
       settingsPatcher,
     );

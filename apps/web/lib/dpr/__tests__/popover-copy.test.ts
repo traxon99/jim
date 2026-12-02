@@ -1,4 +1,4 @@
-import type { DprDecision } from "@jim/core";
+import { type DprDecision, ROLLING_PHASE_END } from "@jim/core";
 import { describe, expect, it } from "vitest";
 import { dprBlockProgress, dprPlainWhy } from "../calls";
 
@@ -12,6 +12,8 @@ describe("dprBlockProgress (PRP popover header)", () => {
       label: "Week 3 of 4",
       daysLeft: 13,
       fraction: 15 / 28,
+      until: day(29),
+      untilKind: "end",
     });
   });
 
@@ -28,6 +30,46 @@ describe("dprBlockProgress (PRP popover header)", () => {
     expect(dprBlockProgress({ ...block, status: "deload" }, day(25)).label).toBe("Deload week");
     // A deload week inside the block (issue #915).
     expect(dprBlockProgress(block, day(16), true).label).toBe("Deload week");
+  });
+});
+
+describe("dprBlockProgress for a rolling phase (issue #917)", () => {
+  const phase = {
+    startedAt: day(1),
+    endsAt: ROLLING_PHASE_END,
+    weeks: 0,
+    status: "active" as const,
+    rolling: true,
+  };
+  const key = (n: number) => day(n).toISOString().slice(0, 10);
+
+  it("counts weeks with no end, down to the next deload week", () => {
+    const deload = { current: null, next: key(36), weeks: [], everyWeeks: 5 };
+    expect(dprBlockProgress(phase, day(16), deload)).toEqual({
+      label: "Week 3",
+      daysLeft: 20,
+      fraction: 15 / 35,
+      until: day(36),
+      untilKind: "deload",
+    });
+  });
+
+  it("starts the countdown again after a deload week", () => {
+    const deload = {
+      current: null,
+      next: key(78),
+      weeks: [{ week: key(36), reason: "scheduled" as const }],
+      everyWeeks: 5,
+    };
+    const progress = dprBlockProgress(phase, day(50), deload);
+    expect(progress.label).toBe("Week 8");
+    expect(progress.fraction).toBeCloseTo((50 - 43) / (78 - 43));
+  });
+
+  it("calls the deload week by name", () => {
+    const current = { week: key(36), reason: "fatigue" as const };
+    const deload = { current, next: key(78), weeks: [current], everyWeeks: 5 };
+    expect(dprBlockProgress(phase, day(38), deload).label).toBe("Deload week");
   });
 });
 

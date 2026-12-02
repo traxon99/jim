@@ -55,7 +55,7 @@ export const STARTING_STRENGTH: ExploreProgramTemplate = {
     daysPerWeek: 3,
     goal: "strength",
     progression: "Add weight every session while you can.",
-    dpr: { preset: "aggressive", weeks: 12, focusSlugs: [SQUAT, BENCH, DEADLIFT, OHP] },
+    dpr: { preset: "aggressive", focusSlugs: [SQUAT, BENCH, DEADLIFT, OHP] },
   },
 };
 
@@ -102,7 +102,7 @@ export const FIVE_BY_FIVE: ExploreProgramTemplate = {
     daysPerWeek: 3,
     goal: "strength",
     progression: "Add weight each session you hit all 5×5.",
-    dpr: { preset: "aggressive", weeks: 12, focusSlugs: [SQUAT, BENCH, ROW, OHP, DEADLIFT] },
+    dpr: { preset: "aggressive", focusSlugs: [SQUAT, BENCH, ROW, OHP, DEADLIFT] },
   },
 };
 
@@ -146,7 +146,7 @@ export const GZCLP: ExploreProgramTemplate = {
     daysPerWeek: 4,
     goal: "strength",
     progression: "Add weight to T1 and T2 lifts each session they're completed.",
-    dpr: { preset: "moderate", weeks: 12, focusSlugs: [SQUAT, BENCH, DEADLIFT, OHP] },
+    dpr: { preset: "moderate", focusSlugs: [SQUAT, BENCH, DEADLIFT, OHP] },
   },
 };
 
@@ -214,7 +214,7 @@ export const FIVE_THREE_ONE_BBB: ExploreProgramTemplate = {
     daysPerWeek: 4,
     goal: "strength",
     progression: "Raise your training max once a month.",
-    dpr: { preset: "conservative", weeks: 12, focusSlugs: [SQUAT, BENCH, DEADLIFT, OHP] },
+    dpr: { preset: "conservative", focusSlugs: [SQUAT, BENCH, DEADLIFT, OHP] },
   },
 };
 
@@ -321,7 +321,7 @@ export const PUSH_PULL_LEGS: ExploreProgramTemplate = {
     daysPerWeek: 6,
     goal: "hypertrophy",
     progression: "Add reps across the range, then add weight.",
-    dpr: { preset: "moderate", weeks: 8, focusSlugs: [BENCH, SQUAT, DEADLIFT, ROW, OHP] },
+    dpr: { preset: "moderate", focusSlugs: [BENCH, SQUAT, DEADLIFT, ROW, OHP] },
   },
 };
 
@@ -402,7 +402,7 @@ export const UPPER_LOWER: ExploreProgramTemplate = {
     daysPerWeek: 4,
     goal: "hypertrophy",
     progression: "Add reps across the range, then add weight.",
-    dpr: { preset: "moderate", weeks: 8, focusSlugs: [BENCH, SQUAT, ROW, DEADLIFT] },
+    dpr: { preset: "moderate", focusSlugs: [BENCH, SQUAT, ROW, DEADLIFT] },
   },
 };
 

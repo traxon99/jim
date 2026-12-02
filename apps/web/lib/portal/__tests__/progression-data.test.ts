@@ -25,6 +25,7 @@ function block(overrides: Partial<DprBlockRow>): DprBlockRow {
     aggressiveness: "moderate",
     experience: "intermediate",
     volumeMode: false,
+    rolling: false,
     programId: null,
     createdAt: daysAgo(20),
     updatedAt: daysAgo(20),

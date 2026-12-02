@@ -3,7 +3,13 @@
 import { ExerciseNameButton } from "@/components/exercises/exercise-name-button";
 import { CircleCheck, CircleX } from "@/components/icons/solar";
 import type { DprBlockRow, ExerciseRow } from "@/lib/db/schema";
-import { type DprBlockRecapSummary, type DprLiftRecap, exerciseDisplayName } from "@jim/core";
+import {
+  type DprBlockRecapSummary,
+  type DprLiftRecap,
+  blockWeeksOf,
+  exerciseDisplayName,
+  isRollingPhase,
+} from "@jim/core";
 import { formatDate, formatWeight } from "./labels";
 
 function pct(change: number | null): string {
@@ -22,7 +28,7 @@ export function BlockRecap({
   onDeload,
   onNextBlock,
   busy = false,
-  title = "Block complete",
+  title,
   portal = false,
 }: {
   block: DprBlockRow;
@@ -38,12 +44,16 @@ export function BlockRecap({
   /** On the desktop portal names link to their exercise pages (issue #796). */
   portal?: boolean;
 }) {
+  // A rolling phase (issue #917) ran as long as the lifter kept it going.
+  const phase = isRollingPhase(block);
   return (
     <section className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 className="text-lg font-semibold">
+          {title ?? (phase ? "Phase complete" : "Block complete")}
+        </h2>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          {block.weeks} weeks from {formatDate(block.startedAt)}
+          {blockWeeksOf(block, block.endsAt)} weeks from {formatDate(block.startedAt)}
           {summary.goalsSet > 0 && ` · ${summary.goalsHit} of ${summary.goalsSet} goals hit`}
           {summary.averageChange !== null && ` · e1RM ${pct(summary.averageChange)} on average`}
         </p>
@@ -117,7 +127,7 @@ export function BlockRecap({
             onClick={onNextBlock}
             className="min-h-11 rounded-lg bg-accent px-4 text-sm font-medium text-accent-foreground disabled:opacity-50"
           >
-            Start next block
+            {phase ? "Start next phase" : "Start next block"}
           </button>
         </div>
       )}

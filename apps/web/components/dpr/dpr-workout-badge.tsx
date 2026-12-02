@@ -184,8 +184,8 @@ function PrpPopover({
     };
   }, [anchor, onClose]);
 
-  const progress = dprBlockProgress(context.block, context.now, context.deload.current !== null);
-  const blockEnds = context.block.endsAt.toLocaleDateString(undefined, {
+  const progress = dprBlockProgress(context.block, context.now, context.deload);
+  const blockEnds = progress.until.toLocaleDateString(undefined, {
     month: "short",
     day: "numeric",
   });
@@ -231,10 +231,14 @@ function PrpPopover({
           </h2>
           <p className="text-[13px] text-zinc-500 dark:text-zinc-400">
             <span className="font-semibold text-zinc-900 dark:text-zinc-100">{progress.label}</span>{" "}
-            · ends {blockEnds}
+            · {progress.untilKind === "deload" ? "deload" : "ends"} {blockEnds}
           </p>
         </div>
-        <BlockRing fraction={progress.fraction} daysLeft={progress.daysLeft} />
+        <BlockRing
+          fraction={progress.fraction}
+          daysLeft={progress.daysLeft}
+          until={progress.untilKind}
+        />
       </div>
 
       <ul className="allow-pwa-select flex min-h-0 flex-col overflow-y-auto overscroll-contain px-4 pt-3 pb-4">
@@ -250,13 +254,25 @@ function PrpPopover({
 }
 
 /** Days left in the block, as a ring that fills as the block runs. */
-function BlockRing({ fraction, daysLeft }: { fraction: number; daysLeft: number }) {
+function BlockRing({
+  fraction,
+  daysLeft,
+  until,
+}: {
+  fraction: number;
+  daysLeft: number;
+  /** A rolling phase counts down to its next deload week (issue #917). */
+  until: "end" | "deload";
+}) {
   const r = 19;
   const length = 2 * Math.PI * r;
+  const days = `${daysLeft} day${daysLeft === 1 ? "" : "s"}`;
   return (
     <span
       role="img"
-      aria-label={`${daysLeft} day${daysLeft === 1 ? "" : "s"} left in the block`}
+      aria-label={
+        until === "deload" ? `${days} to the next deload week` : `${days} left in the block`
+      }
       className="relative grid h-[38px] w-[38px] shrink-0 place-items-center text-accent"
     >
       <svg viewBox="0 0 44 44" className="absolute inset-0 -rotate-90" aria-hidden="true">

@@ -221,7 +221,6 @@ export async function startExploreProgramDpr(
     programId,
     {
       focusSlugs: dpr.focusSlugs,
-      weeks: dpr.weeks,
       preset: dpr.preset,
       experience: settings.dprExperience ?? template.info.level,
     },

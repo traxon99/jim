@@ -21,8 +21,10 @@ import {
   blockEffectiveEnd,
   blockHasEnded,
   blockRecapSummary,
+  isRollingPhase,
   liftRecap,
   nextBlockBaselines,
+  phaseForecastDate,
   programExerciseIds,
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -115,7 +117,7 @@ export function ProgressionHome({ userId }: { userId: string }) {
     if (!previous) return null;
     const previousLifts = liveBlockLifts(lifts, previous.id);
     const recaps = previousLifts.map((lift) =>
-      liftRecap(snapshot, lift.exerciseId, previous, liftGoal(lift), previous.endsAt),
+      liftRecap(snapshot, lift.exerciseId, previous, liftGoal(lift, previous), previous.endsAt),
     );
     return {
       focus: previousLifts.map((lift) => lift.exerciseId),
@@ -143,10 +145,12 @@ export function ProgressionHome({ userId }: { userId: string }) {
   function renderBlock() {
     if (!block || !snapshot || !context) return null;
     const effectiveEnd = blockEffectiveEnd(block, snapshot, liftIds, now);
+    // A rolling phase (issue #917) runs until it's ended here.
+    const unit = isRollingPhase(block) ? "phase" : "block";
 
     if (blockHasEnded(block, snapshot, liftIds, now)) {
       const recaps = blockLifts.map((lift) =>
-        liftRecap(snapshot, lift.exerciseId, block, liftGoal(lift), effectiveEnd),
+        liftRecap(snapshot, lift.exerciseId, block, liftGoal(lift, block), effectiveEnd),
       );
       return (
         <BlockRecap
@@ -167,7 +171,7 @@ export function ProgressionHome({ userId }: { userId: string }) {
         <section className="flex flex-col gap-2 rounded-lg border border-zinc-300 px-4 py-3 dark:border-zinc-700">
           <h2 className="text-base font-semibold">Deload week done</h2>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Ready for the next block? Your lifts carry over, starting from where this block ended.
+            Ready for the next {unit}? Your lifts carry over, starting from where this {unit} ended.
           </p>
           <button
             type="button"
@@ -175,7 +179,7 @@ export function ProgressionHome({ userId }: { userId: string }) {
             onClick={() => void run(() => completeBlock(block))}
             className="min-h-11 rounded-lg bg-accent px-4 text-sm font-medium text-accent-foreground disabled:opacity-50"
           >
-            Start next block
+            Start next {unit}
           </button>
         </section>
       );
@@ -188,6 +192,7 @@ export function ProgressionHome({ userId }: { userId: string }) {
           effectiveEnd={effectiveEnd}
           now={now}
           deloadWeek={context.deload.current !== null}
+          nextDeload={phaseForecastDate(context.deload, now)}
         />
         <RotationCard context={context} settings={settings} />
         {blockLifts.map((lift) => (
@@ -222,16 +227,20 @@ export function ProgressionHome({ userId }: { userId: string }) {
             onClick={() => {
               if (block.status === "deload") {
                 // As "End block early" asks first, so does this (#520).
-                if (confirm("Skip the rest of the deload and start the next block?")) {
+                if (confirm(`Skip the rest of the deload and start the next ${unit}?`)) {
                   void run(() => completeBlock(block));
                 }
-              } else if (confirm("End this block now and see the recap?")) {
+              } else if (confirm(`End this ${unit} now and see the recap?`)) {
                 void run(() => endBlockNow(block));
               }
             }}
             className="min-h-11 rounded-lg border border-zinc-300 px-4 text-sm font-medium text-red-600 disabled:opacity-50 dark:border-zinc-700 dark:text-red-500"
           >
-            {block.status === "deload" ? "Skip to next block" : "End block early"}
+            {block.status === "deload"
+              ? `Skip to next ${unit}`
+              : unit === "phase"
+                ? "End phase"
+                : "End block early"}
           </button>
         </div>
       </>

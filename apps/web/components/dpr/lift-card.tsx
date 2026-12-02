@@ -7,11 +7,11 @@ import {
   type DprContext,
   dprBadge,
   dprCallFor,
+  dprLiftGoal,
   dprTargetLine,
   dprUserSettings,
   dprWhyLine,
   formatLogEntry,
-  liftGoal,
 } from "@/lib/dpr/calls";
 import {
   activePlateauStep,
@@ -42,7 +42,7 @@ export function LiftCard({
 }) {
   const exercise = context.exercises.get(lift.exerciseId);
   const units = context.settings.units;
-  const goal = liftGoal(lift);
+  const goal = dprLiftGoal(context, lift);
   const progress = liftProgress(
     context.snapshot,
     lift.exerciseId,
@@ -102,7 +102,9 @@ export function LiftCard({
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-zinc-500 dark:text-zinc-500">Goal</dt>
+          <dt className="text-xs text-zinc-500 dark:text-zinc-500">
+            {goal.forecast ? "Forecast" : "Goal"}
+          </dt>
           <dd className="text-lg font-semibold tabular-nums">
             {formatWeight(goal.goalE1rm, units)}
           </dd>
@@ -143,7 +145,15 @@ export function LiftCard({
 
       <PlateauRow context={context} exerciseId={lift.exerciseId} />
 
-      <GoalChart series={series} block={context.block} goal={goal} units={units} />
+      <GoalChart
+        series={series}
+        block={{
+          startedAt: context.block.startedAt,
+          endsAt: goal.goalDate ?? context.block.endsAt,
+        }}
+        goal={goal}
+        units={units}
+      />
 
       <details className="text-sm">
         <summary className="min-h-11 cursor-pointer py-2 font-medium">
