@@ -1,0 +1,1 @@
+ALTER TABLE "sets" ADD COLUMN "calibration" boolean DEFAULT false NOT NULL;

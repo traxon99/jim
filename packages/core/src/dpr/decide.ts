@@ -40,6 +40,8 @@ export interface DprSet {
   /** Rest taken before this set and its target (issue #233); absent = unknown. */
   restSeconds?: number | null;
   restTargetSeconds?: number | null;
+  /** A calibration set PRP asked for or the lifter marked (issue #912). */
+  calibration?: boolean | null;
 }
 
 /** The "how hard today?" pick for a session (issue #235). */

@@ -2,7 +2,7 @@ import { epleyRepsToFailure, epleyWeightForReps } from "../epley";
 import type { DprSession, DprSet, RepRange } from "./decide";
 import { rpeAdjustedE1rm } from "./e1rm";
 import type { ExperienceLevel } from "./goal";
-import { countsForDpr, dprSetRpe, isFailureSet } from "./set-kinds";
+import { countsForDpr, dprSetRpe, isCalibrationSet, isFailureSet } from "./set-kinds";
 import { tempoKey, tempoPenalty } from "./tempo";
 
 /**
@@ -79,6 +79,12 @@ export const E1RM_FILTER_TUNING = {
   /** Two looks-off sessions in a row the same way, and the third is a new normal. */
   newNormalAfter: 2,
   newNormalSd: 0.05,
+  /**
+   * A calibration set (issue #912): a low-rep set PRP asked for, taken near
+   * failure. It is the best evidence there is, so its noise is cut to this
+   * share and its RPE is never second-guessed.
+   */
+  calibrationMultiplier: 0.6,
   /** Above this relative SD the estimate is "uncertain". */
   uncertainSd: 0.05,
   /** The band is the 80% interval: ± this many SDs. */
@@ -104,6 +110,12 @@ export interface E1rmEstimate {
   uncertain: boolean;
   /** Sessions measured. */
   measurements: number;
+  /** The first session measured. */
+  firstAt: Date;
+  /** How the newest session's RPE compared with the prediction before it. */
+  lastRpeCheck: RpeCheck;
+  /** The newest session with a calibration set (issue #912), or null with none. */
+  calibratedAt: Date | null;
 }
 
 /** How a session's RPE compares with what the estimate before it predicts. */
@@ -154,22 +166,34 @@ interface TopSet {
   reps: number;
   rpe: number | null;
   failure: boolean;
+  calibration: boolean;
 }
 
-/** The working sets at the session's top weight (the first alone with `topSetOnly`). */
+/**
+ * The working sets at the session's top weight (the first alone with
+ * `topSetOnly`). A calibration set with an RPE (issue #912) is the session's
+ * measurement whatever else was lifted, so it alone is returned.
+ */
 function topSetsOf(sets: readonly DprSet[], topSetOnly: boolean): TopSet[] {
   const working: TopSet[] = [];
   for (const set of sets) {
     if (!countsForDpr(set.kind) || set.weight === null || set.reps === null) continue;
     if (set.weight <= 0 || set.reps <= 0) continue;
+    const rpe = dprSetRpe(set);
     working.push({
       weight: set.weight,
       reps: set.reps,
-      rpe: dprSetRpe(set),
+      rpe,
       failure: isFailureSet(set),
+      calibration: isCalibrationSet(set),
     });
   }
   if (working.length === 0) return [];
+  const calibration = working.filter((set) => set.calibration);
+  if (calibration.length > 0) {
+    const heaviest = Math.max(...calibration.map((set) => set.weight));
+    return calibration.filter((set) => set.weight === heaviest).slice(0, 1);
+  }
   const top = Math.max(...working.map((set) => set.weight));
   const atTop = working.filter((set) => set.weight === top);
   return topSetOnly ? atTop.slice(0, 1) : atTop;
@@ -231,6 +255,9 @@ export function runE1rmFilter(
   let measurements = 0;
   let lastDate: Date | null = null;
   let lastKey: string | null = null;
+  let firstAt: Date | null = null;
+  let calibratedAt: Date | null = null;
+  let lastRpeCheck: RpeCheck = "normal";
   const recentChecks: RpeCheck[] = [];
   const steps: EstimateStep[] = [];
 
@@ -259,6 +286,7 @@ export function runE1rmFilter(
     const prior = measurements > 0 ? { e1rm: x * factor, sd: Math.sqrt(p), measurements } : null;
 
     const light = session.intensity === "light";
+    const calibrated = top.some((set) => set.calibration);
     const rpes = top.map((set) => set.rpe);
     const loggedRpe = rpes.every((rpe): rpe is number => rpe !== null)
       ? rpes.reduce((sum, rpe) => sum + rpe, 0) / rpes.length
@@ -270,6 +298,7 @@ export function runE1rmFilter(
     if (
       prior &&
       !light &&
+      !calibrated &&
       loggedRpe !== null &&
       prior.measurements >= tune.checkMinMeasurements &&
       prior.sd <= tune.checkMaxSd
@@ -304,6 +333,10 @@ export function runE1rmFilter(
     if (rpe === null) r = Math.sqrt(r ** 2 + tune.noRpeSd ** 2);
     if (light) r *= tune.lightMultiplier;
     if (rpeCheck !== "normal") r *= tune.offMultiplier;
+    if (calibrated) {
+      r *= tune.calibrationMultiplier;
+      calibratedAt = session.date;
+    }
 
     if (measurements === 0) {
       x = z;
@@ -314,12 +347,14 @@ export function runE1rmFilter(
       p *= 1 - gain;
     }
     measurements++;
+    firstAt ??= session.date;
+    if (!light) lastRpeCheck = rpeCheck;
     lastDate = session.date;
     lastKey = key;
     steps.push({ date: session.date, prior, rpeCheck, loggedRpe, judgedRpe });
   }
 
-  if (measurements === 0) return { estimate: null, steps };
+  if (measurements === 0 || firstAt === null) return { estimate: null, steps };
   // A call at a rep range or tempo the lift wasn't last done at is less sure.
   const targetKey = options.repRange ? keyOf({ date: options.now, sets: [] }, options) : null;
   predict(options.now, targetKey);
@@ -336,6 +371,9 @@ export function runE1rmFilter(
       sd: Math.round(sd * 10000) / 10000,
       uncertain: sd > tune.uncertainSd,
       measurements,
+      firstAt,
+      lastRpeCheck,
+      calibratedAt,
     },
     steps,
   };
@@ -374,17 +412,21 @@ export const RPE_BIAS_TUNING = {
   priorPairs: 5,
   /** The bias stays within ± this many reps. */
   maxBias: 1.5,
+  /** A pair read against a calibration set counts as this many (issue #912). */
+  calibrationPairWeight: 2,
 } as const;
 
 /**
  * The lifter's RPE bias in reps (issue #909): how many more reps in reserve
- * they really had than their RPE said. Learned from sessions with a set taken
- * to failure and RPE-logged sets near failure before it at a similar load:
- * the failure set says what the e1RM was (less the fatigue of the sets in
- * between), so it says what the earlier sets' RPE should have been. Positive
- * means they under-call reserve (RPE 8 with 3 left), the common direction.
- * Shrunk toward 0 with little evidence. Calibration sets (issue #917) will
- * add pairs.
+ * they really had than their RPE said. Learned from sessions with an anchor,
+ * a set taken to failure or a calibration set (issue #912), and RPE-logged
+ * sets near failure at a similar load: the anchor says what the e1RM was
+ * (less the fatigue of the sets in between), so it says what the other sets'
+ * RPE should have been. A failure anchor is read against the sets before it;
+ * a calibration set, usually the first at the top weight, against the sets on
+ * both sides, and its pairs weigh `calibrationPairWeight`. Positive means
+ * they under-call reserve (RPE 8 with 3 left), the common direction. Shrunk
+ * toward 0 with little evidence.
  */
 export function learnRpeBias(sessions: readonly Pick<DprSession, "sets">[]): number {
   const tune = RPE_BIAS_TUNING;
@@ -399,20 +441,29 @@ export function learnRpeBias(sessions: readonly Pick<DprSession, "sets">[]): num
         set.weight > 0 &&
         set.reps > 0,
     );
-    working.forEach((failure, at) => {
-      if (!isFailureSet(failure)) return;
-      const failWeight = failure.weight as number;
-      const reps = (failure.reps as number) + E1RM_FILTER_TUNING.failureReserve;
-      const e1rm = rpeAdjustedE1rm(failWeight, reps, 10);
-      working.slice(0, at).forEach((set, index) => {
-        if (isFailureSet(set) || set.rpe === null || set.rpe < tune.minRpe) return;
-        const weight = set.weight as number;
-        if (Math.abs(weight - failWeight) > failWeight * tune.maxLoadGap) return;
+    working.forEach((anchor, at) => {
+      const failure = isFailureSet(anchor);
+      const calibration = isCalibrationSet(anchor);
+      if (!failure && !calibration) return;
+      const anchorWeight = anchor.weight as number;
+      // A calibration set short of failure is read at its RPE: near failure is where RPE is sharpest.
+      const reserve = failure
+        ? E1RM_FILTER_TUNING.failureReserve
+        : 10 - (dprSetRpe(anchor) as number);
+      const e1rm = rpeAdjustedE1rm(anchorWeight, (anchor.reps as number) + reserve, 10);
+      const weight = calibration ? tune.calibrationPairWeight : 1;
+      working.forEach((set, index) => {
+        if (index === at || (index > at && !calibration)) return;
+        if (isFailureSet(set) || isCalibrationSet(set)) return;
+        if (set.rpe === null || set.rpe < tune.minRpe) return;
+        const setWeight = set.weight as number;
+        if (Math.abs(setWeight - anchorWeight) > anchorWeight * tune.maxLoadGap) return;
+        // Sets before the anchor were fresher than it, sets after it more tired.
         const fatigue = (at - index) * tune.fatigueRepsPerSet;
-        const trueReserve = epleyRepsToFailure(e1rm, weight) + fatigue - (set.reps as number);
+        const trueReserve = epleyRepsToFailure(e1rm, setWeight) + fatigue - (set.reps as number);
         const diff = trueReserve - (10 - set.rpe);
-        sum += Math.max(-tune.maxPairDiff, Math.min(tune.maxPairDiff, diff));
-        pairs++;
+        sum += weight * Math.max(-tune.maxPairDiff, Math.min(tune.maxPairDiff, diff));
+        pairs += weight;
       });
     });
   }

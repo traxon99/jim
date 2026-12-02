@@ -24,6 +24,7 @@ import {
   applyDprProfiles,
   blockRotation,
   buildProfileContext,
+  calibrationSetOrdinal,
   callForLift,
   dayKey,
   goalProgramOf,
@@ -239,13 +240,18 @@ export function dprCallFor(
       units: ctx.settings.units,
     }),
     held: dprHeld(ctx, exerciseId),
+    returning: dprRotationEntry(ctx, exerciseId)?.reason === "returning",
     now: ctx.now,
   });
 }
 
+function dprRotationEntry(ctx: DprContext, exerciseId: string) {
+  return ctx.rotation?.lifts.find((lift) => lift.exerciseId === exerciseId);
+}
+
 /** Whether this week's rotation holds a focused lift (issue #911). */
 export function dprHeld(ctx: DprContext, exerciseId: string): boolean {
-  return rotationHolds(ctx.rotation?.lifts.find((lift) => lift.exerciseId === exerciseId));
+  return rotationHolds(dprRotationEntry(ctx, exerciseId));
 }
 
 /** Calls for every focused lift in a routine, in routine order. */
@@ -415,6 +421,26 @@ export function dprTargetLine(
         : ` · back-offs ${formatWeight(steps[1] as number)}`;
   }
   return text;
+}
+
+/**
+ * The calibration set PRP asks for (issue #912), as the exercise card shows
+ * it: "Calibrate: 185 lb × 3–5 @ RPE 9". Null when PRP isn't asking.
+ */
+export function dprCalibrationLine(info: DprCallInfo | null, units: string): string | null {
+  const calibration = info?.calibration;
+  if (!calibration) return null;
+  return `Calibrate: ${formatWeight(calibration.weight)} ${units} × ${calibration.repsLow}–${calibration.repsHigh} @ RPE ${calibration.rpe}`;
+}
+
+/**
+ * Which planned working set is the calibration set (issue #912), by its
+ * place among `count` working sets: the plan's top set. Null when PRP isn't
+ * asking for one.
+ */
+export function dprCalibrationOrdinal(info: DprCallInfo | null, count: number): number | null {
+  if (!info?.calibration) return null;
+  return calibrationSetOrdinal(info.decision, count, info.increment, info.profile?.backoffPct);
 }
 
 /**

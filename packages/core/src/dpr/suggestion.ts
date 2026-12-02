@@ -17,8 +17,9 @@ import { countsForDpr, dprSetRpe } from "./set-kinds";
  * Bump when the engine's rules change, so old suggestions aren't scored as
  * the new engine's. 2: tier × goal progression profiles (issue #908).
  * 3: the e1RM estimate judges RPE and sizes jumps (issue #909).
+ * 4: calibration sets weigh most in the estimate and the RPE bias (issue #912).
  */
-export const DPR_ENGINE_VERSION = 3;
+export const DPR_ENGINE_VERSION = 4;
 
 export interface DprSuggestion {
   call: DprCall;
@@ -34,6 +35,8 @@ export interface DprSuggestion {
   /** The lift's e1RM estimate and whether it was unsure (issue #909); absent before version 3. */
   e1rm?: number;
   uncertain?: boolean;
+  /** PRP asked for a calibration set (issue #912); absent before version 4 and when it didn't. */
+  calibrate?: boolean;
 }
 
 const CALLS: readonly DprCall[] = [
@@ -56,6 +59,7 @@ export function dprSuggestionFrom(info: DprLiftCall, preset: DprPresetName): Dpr
     version: DPR_ENGINE_VERSION,
     ...(info.profile ? { profile: info.profile.name } : {}),
     ...(info.e1rm !== null ? { e1rm: info.e1rm, uncertain: info.uncertain } : {}),
+    ...(info.calibration ? { calibrate: true } : {}),
   };
 }
 
@@ -99,6 +103,7 @@ export function parseDprSuggestion(value: unknown): DprSuggestion | null {
       : {}),
     ...(typeof raw.e1rm === "number" && Number.isFinite(raw.e1rm) ? { e1rm: raw.e1rm } : {}),
     ...(typeof raw.uncertain === "boolean" ? { uncertain: raw.uncertain } : {}),
+    ...(raw.calibrate === true ? { calibrate: true } : {}),
   };
 }
 

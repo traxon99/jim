@@ -70,13 +70,22 @@ describe("unlogging a set (issue #645)", () => {
       reps: "8",
       rpe: "8",
       kind: "failure",
+      calibration: false,
     });
     expect(unloggedSetDraft({ weight: null, reps: null, rpe: null, kind: "warmup" })).toEqual({
       weight: "",
       reps: "",
       rpe: "",
       kind: "warmup",
+      calibration: false,
     });
+  });
+
+  it("keeps a calibration set's flag on its row (issue #912)", () => {
+    expect(
+      unloggedSetDraft({ weight: "185", reps: 4, rpe: "9", kind: "working", calibration: true })
+        .calibration,
+    ).toBe(true);
   });
 
   it("brings an old drop set back as a working set", () => {

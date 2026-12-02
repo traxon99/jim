@@ -52,7 +52,9 @@ type SessionExerciseSelect = typeof sessionExercises.$inferSelect;
 type SessionExercisePlanFields = "addedSets" | "skippedSetIndices" | "tempo" | "dprSuggestion";
 export type SessionExerciseRow = Omit<SessionExerciseSelect, SessionExercisePlanFields> &
   Partial<Pick<SessionExerciseSelect, SessionExercisePlanFields>>;
-export type SetRow = typeof sets.$inferSelect;
+type SetSelect = typeof sets.$inferSelect;
+/** The calibration flag (issue #912) is optional: rows cached before the column don't carry it. */
+export type SetRow = Omit<SetSelect, "calibration"> & Partial<Pick<SetSelect, "calibration">>;
 export type PersonalRecordRow = typeof personalRecords.$inferSelect;
 export type BodyMeasurementRow = typeof bodyMeasurements.$inferSelect;
 type ExerciseSelect = typeof exercises.$inferSelect;

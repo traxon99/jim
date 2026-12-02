@@ -6,6 +6,7 @@ import {
   applyInjuryLimit,
 } from "../injuries/effects";
 import { dayKeyNoon } from "../sick-days";
+import { type CalibrationRequest, calibrationRequest } from "./calibration";
 import {
   type DprDecision,
   type RepRange,
@@ -83,6 +84,11 @@ export interface DprLiftCall {
   e1rm: number | null;
   e1rmBand: E1rmBand | null;
   uncertain: boolean;
+  /**
+   * The calibration set PRP asks for today (issue #912): the top set at a
+   * prescribed load for a few reps near failure. Null when PRP is sure enough.
+   */
+  calibration?: CalibrationRequest | null;
 }
 
 /** Every session of a lift, keyed on its rep range and tempo, for the e1RM estimate (issue #909). */
@@ -141,6 +147,11 @@ export function callForLift(input: {
   injuryLimit?: InjuryLimit | null;
   /** This week's rotation holds the lift (issue #911); ignored in a deload week. */
   held?: boolean;
+  /**
+   * The lift is back from an injury and the rotation holds it until it is
+   * calibrated (rotation reason "returning", issue #912).
+   */
+  returning?: boolean;
   now: Date;
 }): DprLiftCall {
   const { snapshot, exerciseId, settings, now } = input;
@@ -193,8 +204,9 @@ export function callForLift(input: {
     injured: input.injuryEffect != null,
   });
   const estimate = decision.estimate ?? null;
+  const deloadWeek = isDeloadWeek(input.block ?? null, now);
 
-  if (isDeloadWeek(input.block ?? null, now)) {
+  if (deloadWeek) {
     const from = decision.previousWeight ?? decision.weight;
     decision = {
       ...decision,
@@ -211,8 +223,22 @@ export function callForLift(input: {
     decision = applyInjuryEffect(decision, input.injuryEffect, increment);
   }
   decision = applyInjuryLimit(decision, input.injuryLimit, increment);
-  const held =
-    input.held === true && decision.call === "hold" && !isDeloadWeek(input.block ?? null, now);
+  const held = input.held === true && decision.call === "hold" && !deloadWeek;
+  // No hard set on a deload week or on a lift an injury still pulls on or caps.
+  const calibration =
+    deloadWeek || input.injuryEffect != null || input.injuryLimit != null
+      ? null
+      : calibrationRequest({
+          decision: { call: decision.call, estimate },
+          repRange,
+          tier: snapshot.profiles?.tiers[exerciseId] ?? null,
+          equipment: input.equipment,
+          increment,
+          rpeBias: snapshotRpeBias(snapshot),
+          returning: input.returning,
+          pushed: input.held !== true,
+          now,
+        });
   return {
     exerciseId,
     decision,
@@ -225,6 +251,7 @@ export function callForLift(input: {
     e1rm: estimate?.e1rm ?? null,
     e1rmBand: estimate?.band ?? null,
     uncertain: estimate?.uncertain ?? true,
+    calibration,
   };
 }
 

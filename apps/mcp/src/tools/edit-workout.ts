@@ -50,6 +50,8 @@ export interface EditWorkoutSetValues {
   durationSeconds?: number | null;
   distance?: number | null;
   kind?: SetKind;
+  /** Mark (or unmark) a calibration set (issue #912). */
+  calibration?: boolean;
 }
 
 export interface EditWorkoutInput {
@@ -97,6 +99,7 @@ function applyValues(target: DraftSet, values: EditWorkoutSetValues) {
     if (value !== undefined) target[field] = value;
   }
   if (values.kind) target.kind = values.kind;
+  if (values.calibration !== undefined) target.calibration = values.calibration;
 }
 
 /** The fields a set entry sends, as log_past_workout checks them per tracking type. */

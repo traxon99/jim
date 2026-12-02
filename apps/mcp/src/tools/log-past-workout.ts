@@ -31,6 +31,8 @@ export interface LogPastWorkoutSetInput {
   durationSeconds?: number;
   distance?: number;
   kind?: SetKind;
+  /** A calibration set (issue #912): a low-rep set near failure, logged with RPE. */
+  calibration?: boolean;
 }
 
 export interface LogPastWorkoutExerciseInput {
@@ -291,6 +293,7 @@ export async function logPastWorkout(context: UserContext, input: LogPastWorkout
           distance: set.distance == null ? null : String(set.distance),
           rpe: set.rpe == null ? null : String(set.rpe),
           rir: set.rir ?? null,
+          calibration: set.calibration === true,
           completedAt,
         });
 
@@ -320,6 +323,7 @@ export async function logPastWorkout(context: UserContext, input: LogPastWorkout
           weight: set.weight ?? null,
           reps: set.reps ?? null,
           rpe: set.rpe ?? null,
+          calibration: set.calibration === true,
           completedAt: completedAt.toISOString(),
           prs: prs.map((pr) => pr.kind),
         });

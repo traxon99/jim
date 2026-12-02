@@ -10,7 +10,7 @@ import {
   type SetRow,
   createTestDb,
 } from "../../db/schema";
-import { completeSet } from "../../sessions/set-actions";
+import { completeSet, updateSetCalibration } from "../../sessions/set-actions";
 import { DEFAULT_SETTINGS } from "../../settings/defaults";
 import { buildPreWorkoutRows, formatPlan } from "../../workout/pre-workout-preview";
 import {
@@ -18,6 +18,8 @@ import {
   type DprContext,
   buildDprContext,
   dprBadge,
+  dprCalibrationLine,
+  dprCalibrationOrdinal,
   dprCallCounts,
   dprCallFor,
   dprCallSummary,
@@ -761,5 +763,50 @@ describe("weekly rotation (issue #911)", () => {
     expect(dprWeightPlaceholder(info, "working")).toBe("185");
     expect(dprRepsPlaceholder(info, "working")).toBe("8");
     expect(dprBadge(info?.decision.call ?? "hold").word).toBe("STAY");
+  });
+});
+
+describe("calibration sets (issue #912)", () => {
+  it("asks for one on a lift PRP is unsure of, as the plan's top set", async () => {
+    await logSession(BENCH, 3, 185, 8, 7);
+    const ctx = await context();
+    if (!ctx) throw new Error("expected a PRP context");
+    const info = dprCallFor(ctx, BENCH, target(BENCH, 0));
+    expect(info?.uncertain).toBe(true);
+    expect(info?.calibration).toMatchObject({ repsLow: 3, repsHigh: 5, rpe: 9, repOut: false });
+    expect(dprCalibrationLine(info, "lb")).toMatch(/^Calibrate: \d+(\.\d+)? lb × 3–5 @ RPE 9$/);
+    // A Size main lift ramps up to its top set, the last of three.
+    expect(dprCalibrationOrdinal(info, 3)).toBe(2);
+  });
+
+  it("is quiet once PRP is sure of the lift", async () => {
+    for (const back of [17, 14, 10, 7, 3]) await logSession(BENCH, back, 185, 8, 7);
+    const ctx = await context();
+    if (!ctx) throw new Error("expected a PRP context");
+    const info = dprCallFor(ctx, BENCH, target(BENCH, 0));
+    expect(info?.uncertain).toBe(false);
+    expect(info?.calibration).toBeNull();
+    expect(dprCalibrationLine(info, "lb")).toBeNull();
+    expect(dprCalibrationOrdinal(info, 3)).toBeNull();
+  });
+
+  it("logs the flag on the set and can take it off again, append-only", async () => {
+    const { set } = await completeSet(
+      {
+        userId: USER_ID,
+        sessionExerciseId: "current",
+        exerciseId: BENCH,
+        setIndex: 0,
+        kind: "working",
+        weight: 205,
+        reps: 4,
+        rpe: 9,
+        calibration: true,
+      },
+      testDb,
+    );
+    expect(set.calibration).toBe(true);
+    const unmarked = await updateSetCalibration(set, false, testDb);
+    expect(unmarked).toMatchObject({ calibration: false, supersedesId: set.id });
   });
 });

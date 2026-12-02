@@ -355,7 +355,7 @@ describe("computeRotation", () => {
     expect(r.count).toBe(2);
   });
 
-  it("brings a healed lift back held until it's trained again", () => {
+  it("brings a healed lift back held until it's calibrated (or trained twice)", () => {
     const lifts = [lift("bench", "main", ["chest"], { name: "Barbell Bench Press" }), solo("curl")];
     const injuries: InjuryLike[] = [
       {
@@ -378,13 +378,24 @@ describe("computeRotation", () => {
       ],
     });
     expect(healedWeek.lifts[0]?.reason).toBe("returning");
-    const later = rotation({
+    const config = { count: 2, pins: [], skips: [] };
+    // One plain session since healing (START + 3) isn't enough…
+    const once = rotation({ lifts, injuries, config, today: addDays(START, 8) });
+    expect(once.lifts[0]?.reason).toBe("returning");
+    // …a calibration set is (issue #912)…
+    const calibrated = rotation({
       lifts,
       injuries,
-      config: { count: 2, pins: [], skips: [] },
+      config,
       today: addDays(START, 8),
+      sessions: trainEveryWeek(lifts, addDays(START, 8)).map((s) =>
+        s.exerciseId === "bench" && s.day === addDays(START, 3) ? { ...s, calibrated: true } : s,
+      ),
     });
-    expect(later.lifts[0]?.pushed).toBe(true);
+    expect(calibrated.lifts[0]?.pushed).toBe(true);
+    // …and so are two sessions, so a lift never asked to calibrate isn't held for good.
+    const twice = rotation({ lifts, injuries, config, today: addDays(START, 15) });
+    expect(twice.lifts[0]?.reason).not.toBe("returning");
   });
 
   it("pushes nothing in a deload week", () => {
@@ -419,8 +430,8 @@ describe("rotationSessions", () => {
       (d) => d.toISOString().slice(0, 10),
     );
     expect(sessions).toEqual([
-      { exerciseId: "a", day: "2026-01-05", weighted: true },
-      { exerciseId: "b", day: "2026-01-05", weighted: false },
+      { exerciseId: "a", day: "2026-01-05", weighted: true, calibrated: false },
+      { exerciseId: "b", day: "2026-01-05", weighted: false, calibrated: false },
     ]);
   });
 });

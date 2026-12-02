@@ -827,6 +827,10 @@ export const sets = pgTable(
     // How long the set itself took (issue #634): Start set to End set (or to
     // the log tap), from the working set timer. Null when it wasn't used.
     workSeconds: integer("work_seconds"),
+    // A calibration set (issue #912): a low-rep set near failure PRP asked
+    // for (or the lifter marked) when it is unsure of the lift's e1RM. The
+    // e1RM estimate and the RPE-bias term weigh it most.
+    calibration: boolean("calibration").notNull().default(false),
     completedAt: timestamp("completed_at", { withTimezone: true }).notNull().defaultNow(),
     supersedesId: uuid("supersedes_id"),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),

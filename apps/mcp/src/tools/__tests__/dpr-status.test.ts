@@ -273,6 +273,7 @@ describe("dpr_status", () => {
       e1rm: call.e1rm === null ? null : Math.round(call.e1rm * 100) / 100,
       e1rmBand: call.e1rmBand,
       uncertain: call.uncertain,
+      calibration: call.calibration,
     });
     expect(bench?.e1rm.current).toBeCloseTo(progress.currentE1rm ?? 0, 2);
     expect(bench?.status).toBe(progress.status);
@@ -303,8 +304,79 @@ describe("dpr_status", () => {
     expect(bench?.e1rm).toMatchObject({ baseline: 240, goal: 260 });
     // Squat has no RPE yet.
     expect(squat?.nextCall).toMatchObject({ call: "insufficient", reason: "Add RPE for PRP" });
+    // Sure of bench, so no calibration set; squat's call waits on RPE first (issue #912).
+    expect(bench?.nextCall.calibration).toBeNull();
+    expect(squat?.nextCall.calibration).toBeNull();
     expect(squat?.e1rm).toEqual({ baseline: null, current: null, goal: null });
     expect(squat?.status).toBeNull();
+  });
+
+  it("asks for a calibration set on a lift it is unsure of (#912)", () => {
+    const base = rows();
+    const withOhp: DprStatusInput = {
+      ...input,
+      exercises: [
+        ...input.exercises,
+        {
+          id: "ohp",
+          name: "Overhead Press",
+          equipment: "barbell",
+          mechanic: "compound" as const,
+        },
+      ],
+      lifts: [
+        ...input.lifts,
+        {
+          blockId: "block",
+          exerciseId: "ohp",
+          position: 2,
+          baselineE1rm: null,
+          goalE1rm: null,
+          deletedAt: null,
+        },
+      ],
+      rows: {
+        ...base,
+        sessions: [
+          ...base.sessions,
+          {
+            id: "o1",
+            routineId: null,
+            startedAt: daysAgo(3),
+            endedAt: daysAgo(3),
+            deletedAt: null,
+          },
+        ],
+        sessionExercises: [
+          ...base.sessionExercises,
+          { id: "o1-se", sessionId: "o1", exerciseId: "ohp", deletedAt: null },
+        ],
+        sets: [
+          ...base.sets,
+          {
+            id: "o1-0",
+            sessionExerciseId: "o1-se",
+            setIndex: 0,
+            kind: "working",
+            weight: "115",
+            reps: 5,
+            rpe: "8",
+            supersedesId: null,
+            deletedAt: null,
+          },
+        ],
+      },
+    };
+    const ohp = dprStatusFromRows(withOhp).lifts.find((lift) => lift.exercise.id === "ohp");
+    expect(ohp?.nextCall.uncertain).toBe(true);
+    expect(ohp?.nextCall.calibration).toMatchObject({
+      repsLow: 3,
+      repsHigh: 5,
+      rpe: 9,
+      repOut: false,
+      reason: "uncertain",
+    });
+    expect(ohp?.nextCall.calibration?.weight).toBeGreaterThan(0);
   });
 
   it("reports no block when none is running", () => {

@@ -78,6 +78,51 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("edit_workout (#882)", () => {
     expect(prs).toEqual([expect.objectContaining({ value: 220 })]);
   });
 
+  it("logs and marks calibration sets (#912)", async () => {
+    const logged = await logPastWorkout(context, {
+      startedAt: "2026-09-15T17:00:00Z",
+      durationMinutes: 40,
+      exercises: [
+        {
+          exercise: "leg-press",
+          sets: [
+            { weight: 400, reps: 6, rpe: 9, calibration: true },
+            { weight: 360, reps: 8, rpe: 8 },
+          ],
+        },
+      ],
+    });
+    const [top, backoff] = logged.exercises[0]?.sets ?? [];
+    if (!top || !backoff) throw new Error("no sets");
+    expect(top.calibration).toBe(true);
+    expect(backoff.calibration).toBe(false);
+
+    await editWorkout(context, {
+      sessionId: logged.id,
+      sets: {
+        update: [
+          { setId: top.id, calibration: false },
+          { setId: backoff.id, calibration: true },
+        ],
+      },
+      dryRun: false,
+    });
+    const detail = await getWorkout(context, logged.id);
+    expect(detail.exercises[0]?.sets.map((set) => set.calibration)).toEqual([false, true]);
+    // An edit that leaves the flag alone keeps it.
+    const marked = detail.exercises[0]?.sets[1];
+    if (!marked) throw new Error("no set");
+    await editWorkout(context, {
+      sessionId: logged.id,
+      sets: { update: [{ setId: marked.id, reps: 9 }] },
+      dryRun: false,
+    });
+    expect((await getWorkout(context, logged.id)).exercises[0]?.sets[1]).toMatchObject({
+      reps: 9,
+      calibration: true,
+    });
+  });
+
   it("moves the date with every set, the day's pain and the gym", async () => {
     const day = await legDay("2026-09-15T17:00:00Z", 135);
     const [injury] = await admin`

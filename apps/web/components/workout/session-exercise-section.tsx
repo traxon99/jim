@@ -30,6 +30,8 @@ import {
 import {
   type DprCallInfo,
   dprBadge,
+  dprCalibrationLine,
+  dprCalibrationOrdinal,
   dprRepsPlaceholder,
   dprTargetLine,
   dprVolumeLine,
@@ -50,6 +52,7 @@ import {
   deleteSet,
   editSet,
   restoreSet,
+  updateSetCalibration,
   updateSetKind,
 } from "@/lib/sessions/set-actions";
 import { type SetKind, setNumberLabels } from "@/lib/sessions/set-kinds";
@@ -352,6 +355,26 @@ export function SessionExerciseSection({
       : previousSets.working[ordinal];
   }
 
+  // The calibration set PRP asks for (issue #912) is the plan's top working
+  // set, until one is logged today; the set menu can mark or unmark any row.
+  const calibrationLogged = sets.some((set) => set.calibration === true);
+  const calibrationOrdinal = calibrationLogged ? null : dprCalibrationOrdinal(dpr, workingTarget);
+  function isCalibrationRow(index: number): boolean {
+    const kind = kindAt(index);
+    if (kind === "warmup") return false;
+    const marked = draftOverrides.get(index)?.calibration;
+    if (marked !== undefined) return marked;
+    return (
+      kind === "working" && calibrationOrdinal !== null && ordinals[index] === calibrationOrdinal
+    );
+  }
+  // The load and reps PRP asks for on the row, when it's the requested calibration set.
+  function calibrationTargetFor(index: number) {
+    if (!dpr?.calibration || !isCalibrationRow(index)) return null;
+    if (ruleWeightPlaceholder(rule, draftFor(index).kind) !== null) return null;
+    return dpr.calibration;
+  }
+
   const nextIndex = visiblePlannedIndices[0] ?? lastLoggedIndex + 1;
   // Last time's working set to beat next (warm-ups aside).
   const previous =
@@ -397,6 +420,8 @@ export function SessionExerciseSection({
       const weight = ramp[ordinal]?.weight ?? previousFor(index)?.weight;
       return weight == null ? "" : String(weight);
     }
+    const calibration = calibrationTargetFor(index);
+    if (calibration) return String(calibration.weight);
     return (
       ruleWeightPlaceholder(rule, draftFor(index).kind) ??
       dprWeightPlaceholder(dpr, draftFor(index).kind, { ordinal, count: workingTarget }) ??
@@ -421,12 +446,14 @@ export function SessionExerciseSection({
   function dprSuggestsWeight(index: number, draft: SessionSetDraftValues): boolean {
     if (draft.weight !== "" || kindAt(index) === "warmup") return false;
     if (ruleWeightPlaceholder(rule, draft.kind) !== null) return false;
+    if (calibrationTargetFor(index)) return true;
     const ordinal = ordinals[index] ?? 0;
     return dprWeightPlaceholder(dpr, draft.kind, { ordinal, count: workingTarget }) !== null;
   }
   function dprSuggestsReps(index: number, draft: SessionSetDraftValues): boolean {
     if (draft.reps !== "" || kindAt(index) === "warmup") return false;
     if (ruleRepsPlaceholder(rule, draft.kind) !== null) return false;
+    if (calibrationTargetFor(index)) return true;
     return dprRepsPlaceholder(dpr, draft.kind) !== null;
   }
   function inputClassFor(dprSuggested: boolean): string {
@@ -438,6 +465,8 @@ export function SessionExerciseSection({
     if (kindAt(index) === "warmup") {
       return String(ramp[ordinals[index] ?? 0]?.reps ?? previousFor(index)?.reps ?? "");
     }
+    const calibration = calibrationTargetFor(index);
+    if (calibration) return String(calibration.repsLow);
     const dprReps =
       ruleRepsPlaceholder(rule, draftFor(index).kind) ??
       dprRepsPlaceholder(dpr, draftFor(index).kind);
@@ -525,6 +554,7 @@ export function SessionExerciseSection({
       reps,
       rpe: parseSetDraftRpe(draft.rpe),
       workSeconds: workSeconds?.() ?? null,
+      calibration: isCalibrationRow(index),
     });
     dropUndoFor(index);
     setJustLoggedId(set.id);
@@ -581,6 +611,9 @@ export function SessionExerciseSection({
   async function handleChangeKind(original: SetRowEntity, kind: SetKind) {
     await updateSetKind(original, kind);
   }
+
+  // Marking a set as a calibration set is a PRP knob, behind set types (issue #912).
+  const canMarkCalibration = dpr !== null && showSetTypes;
 
   // A deleted warm-up stays deleted (issue #438): its row is skipped on the
   // workout's exercise, so it isn't planned again as a fresh warm-up row,
@@ -930,6 +963,9 @@ export function SessionExerciseSection({
               {dprTargetLine(dpr, settings.units, workingTarget)}
             </p>
           )}
+          {dprCalibrationLine(calibrationLogged ? null : dpr, settings.units) && (
+            <p className={`${sizes.meta} font-medium`}>{dprCalibrationLine(dpr, settings.units)}</p>
+          )}
           <p className={sizes.meta}>{dprWhyLine(dpr.decision, settings.units)}</p>
         </div>
       )}
@@ -1005,6 +1041,17 @@ export function SessionExerciseSection({
         weightLabel={settings.units}
         kindFor={(index) => draftFor(index).kind}
         onChangeKind={(index, kind) => updateDraft(index, { kind })}
+        calibrationFor={isCalibrationRow}
+        onToggleCalibration={
+          canMarkCalibration
+            ? (index) => updateDraft(index, { calibration: !isCalibrationRow(index) })
+            : undefined
+        }
+        onToggleLoggedCalibration={
+          canMarkCalibration
+            ? (set) => void updateSetCalibration(set, set.calibration !== true)
+            : undefined
+        }
         onEdit={(set, patch) => void handleEdit(set, patch)}
         onChangeLoggedKind={(set, kind) => void handleChangeKind(set, kind)}
         onDelete={(set) => void handleDelete(set)}
