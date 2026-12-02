@@ -28,6 +28,11 @@ interface Props {
   /** The Weight column's heading: the user's unit ("lb" or "kg"). */
   weightLabel: string;
   kindFor: (index: number) => SetKind;
+  /** Whether a planned row is the calibration set PRP asks for, or one marked so (issue #912). */
+  calibrationFor: (index: number) => boolean;
+  /** Given with PRP on and set types shown: a working row can be marked a calibration set. */
+  onToggleCalibration?: (index: number) => void;
+  onToggleLoggedCalibration?: (set: SetRowEntity) => void;
   onChangeKind: (index: number, kind: SetKind) => void;
   onEdit: (
     set: SetRowEntity,
@@ -60,6 +65,9 @@ export function SessionSetTable({
   sizes,
   weightLabel,
   kindFor,
+  calibrationFor,
+  onToggleCalibration,
+  onToggleLoggedCalibration,
   onChangeKind,
   onEdit,
   onChangeLoggedKind,
@@ -99,6 +107,11 @@ export function SessionSetTable({
         justLogged={set.id === justLoggedId}
         onEdit={(patch) => void onEdit(set, patch)}
         onChangeKind={(kind) => void onChangeLoggedKind(set, kind)}
+        onToggleCalibration={
+          onToggleLoggedCalibration && set.kind !== "warmup"
+            ? () => onToggleLoggedCalibration(set)
+            : undefined
+        }
         onDelete={() => void onDelete(set)}
         onUnlog={() => void onUnlog(set)}
       />
@@ -127,6 +140,12 @@ export function SessionSetTable({
                 onChange={(kind) => onChangeKind(index, kind)}
                 onDelete={remove}
                 showKinds={showSetTypes}
+                calibration={calibrationFor(index)}
+                onToggleCalibration={
+                  onToggleCalibration && kindFor(index) !== "warmup"
+                    ? () => onToggleCalibration(index)
+                    : undefined
+                }
               />
             </td>
             <td className={sizes.cell}>{inputs.weight}</td>

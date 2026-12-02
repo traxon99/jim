@@ -8,6 +8,11 @@ export interface SessionSetDraftValues {
   reps: string;
   rpe: string;
   kind: SetKind;
+  /**
+   * Marked (or unmarked) as a calibration set from the set menu (issue #912).
+   * Absent: the row is one when it's the set PRP asks to calibrate.
+   */
+  calibration?: boolean;
 }
 
 export function parseSetDraftNumber(value: string): number | null {
@@ -42,12 +47,14 @@ export function unloggedSetDraft(set: {
   reps: number | null;
   rpe: string | number | null;
   kind: string;
+  calibration?: boolean | null;
 }): SessionSetDraftValues {
   return {
     weight: formatSetValue(set.weight),
     reps: set.reps == null ? "" : String(set.reps),
     rpe: formatSetValue(set.rpe),
     kind: (SET_KINDS as readonly string[]).includes(set.kind) ? (set.kind as SetKind) : "working",
+    calibration: set.calibration === true,
   };
 }
 

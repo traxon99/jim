@@ -1,7 +1,7 @@
 import { type InjuryLike, injuryHit, injuryRuleFor, isInjuryOpenOn } from "../injuries/effects";
 import type { DprHistoryEntry } from "./decide";
 import type { ExperienceLevel } from "./goal";
-import { countsForDpr } from "./set-kinds";
+import { countsForDpr, isCalibrationSet } from "./set-kinds";
 import type { LiftTier } from "./tier";
 
 /**
@@ -259,7 +259,16 @@ export interface RotationSession {
   day: string;
   /** A working set was logged with a weight (#889's "recorded weight"). */
   weighted: boolean;
+  /** A calibration set was logged (issue #912). */
+  calibrated?: boolean;
 }
+
+/**
+ * Sessions since healing that bring a lift back into rotation without a
+ * calibration set (issue #912), so a lift whose call never asked for one
+ * can't be held for good.
+ */
+export const RETURN_SESSIONS_WITHOUT_CALIBRATION = 2;
 
 export interface DprRotationInput {
   /** The lifts in rotation, in program order (ties go to the earlier one). */
@@ -341,6 +350,7 @@ export function rotationSessions(
     exerciseId: entry.exerciseId,
     day: dayKeyOf(entry.date),
     weighted: entry.sets.some((set) => countsForDpr(set.kind) && (set.weight ?? 0) > 0),
+    calibrated: entry.sets.some((set) => isCalibrationSet(set)),
   }));
 }
 
@@ -386,7 +396,7 @@ export function automaticRotationCount(lifts: readonly RotationLift[]): number {
  * pushed and skips held for their week. A pushed lift that wasn't trained
  * stays pushed. A week with a sick day, a deload, or no training doesn't
  * count. Disliked lifts, lifts an open injury holds, and a healed lift not
- * yet trained since are held and earn nothing.
+ * yet calibrated since (issue #912) are held and earn nothing.
  */
 export function computeRotation(input: DprRotationInput): DprRotation {
   const config = input.config ?? EMPTY_ROTATION_CONFIG;
@@ -447,7 +457,12 @@ export function computeRotation(input: DprRotationInput): DprRotation {
         .map((injury) => injury.healedOn as string)
         .sort()
         .at(-1);
-      if (healed && !sessions.some((s) => s.day >= healed && s.day < week)) {
+      const since = healed ? sessions.filter((s) => s.day >= healed && s.day < week) : [];
+      if (
+        healed &&
+        !since.some((s) => s.calibrated) &&
+        since.length < RETURN_SESSIONS_WITHOUT_CALIBRATION
+      ) {
         blocked.set(lift.id, "returning");
         continue;
       }

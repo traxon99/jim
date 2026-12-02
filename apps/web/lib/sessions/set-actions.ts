@@ -182,6 +182,8 @@ export interface CompleteSetInput {
   distance?: number | null;
   /** How long the set took, from the working set timer (issue #634). */
   workSeconds?: number | null;
+  /** The calibration set PRP asked for, or one the lifter marked (issue #912). */
+  calibration?: boolean;
 }
 
 export interface CompleteSetResult {
@@ -221,6 +223,7 @@ export async function completeSet(
     restSeconds: rest.restSeconds,
     restTargetSeconds: rest.restTargetSeconds,
     workSeconds: input.workSeconds ?? null,
+    calibration: input.calibration === true,
     completedAt: now,
     supersedesId: null,
     deletedAt: null,
@@ -284,6 +287,26 @@ export async function updateSetKind(
     ...original,
     id: uuidv7(),
     kind,
+    supersedesId: original.id,
+    deletedAt: null,
+  };
+  await mutate("sets", updated, database);
+  return updated;
+}
+
+/**
+ * Marks or unmarks a logged set as a calibration set (issue #912), the same
+ * append-only supersede as `updateSetKind`.
+ */
+export async function updateSetCalibration(
+  original: SetRow,
+  calibration: boolean,
+  database: JimDatabase = db,
+): Promise<SetRow> {
+  const updated: SetRow = {
+    ...original,
+    id: uuidv7(),
+    calibration,
     supersedesId: original.id,
     deletedAt: null,
   };

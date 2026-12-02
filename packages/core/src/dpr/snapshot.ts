@@ -96,6 +96,8 @@ export interface DprSourceSet {
   rpe: string | number | null;
   restSeconds?: number | null;
   restTargetSeconds?: number | null;
+  /** A calibration set (issue #912); absent on rows cached before the column. */
+  calibration?: boolean | null;
   supersedesId: string | null;
   deletedAt: Date | null;
 }
@@ -114,6 +116,7 @@ export function toDprSet(row: DprSourceSet): DprSet {
     rpe: toNumber(row.rpe),
     restSeconds: row.restSeconds ?? null,
     restTargetSeconds: row.restTargetSeconds ?? null,
+    calibration: row.calibration === true,
   };
 }
 

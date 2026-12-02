@@ -5,6 +5,9 @@ import type { SetRow } from "@/lib/db/schema";
 import { SET_KINDS, type SetKind, setKindLabel } from "@/lib/sessions/set-kinds";
 import { useEffect, useRef, useState } from "react";
 
+/** A calibration set's label (issue #912), under its number and in the menu. */
+const CALIBRATION_LABEL = "Calibrate";
+
 interface Props {
   /** The set's number, or "W" for a warm-up (see `setNumberLabels`). */
   label: string;
@@ -21,6 +24,10 @@ interface Props {
    * keeps only Delete, and a row with nothing to delete shows a plain label.
    */
   showKinds?: boolean;
+  /** A calibration set PRP asks for or the lifter marked (issue #912): labelled under the number. */
+  calibration?: boolean;
+  /** Given on a PRP lift's working set: the menu can mark or unmark it as a calibration set. */
+  onToggleCalibration?: () => void;
 }
 
 /**
@@ -35,6 +42,8 @@ export function SetKindMenu({
   onDelete,
   large = false,
   showKinds = true,
+  calibration = false,
+  onToggleCalibration,
 }: Props) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -57,9 +66,14 @@ export function SetKindMenu({
 
   const isWarmup = kind === "warmup";
   // The W already says "warm-up"; other non-working kinds get a subtitle.
-  const subtitle = kind !== "working" && !isWarmup ? setKindLabel(kind) : null;
+  const subtitle =
+    calibration && !isWarmup
+      ? CALIBRATION_LABEL
+      : kind !== "working" && !isWarmup
+        ? setKindLabel(kind)
+        : null;
   const warmupClass = "font-bold text-amber-500 dark:text-amber-400";
-  const hasMenu = showKinds || onDelete !== undefined;
+  const hasMenu = showKinds || onDelete !== undefined || onToggleCalibration !== undefined;
   const chevron = hasMenu ? (
     <ChevronDown className={large ? "h-3.5 w-3.5" : "h-3 w-3"} strokeWidth={2} aria-hidden="true" />
   ) : null;
@@ -137,6 +151,24 @@ export function SetKindMenu({
                 {setKindLabel(option)}
               </button>
             ))}
+          {onToggleCalibration && (
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={calibration}
+              onClick={() => {
+                onToggleCalibration();
+                setOpen(false);
+              }}
+              className={`${showKinds ? "mt-1 border-t border-zinc-200 dark:border-zinc-700" : ""} ${
+                calibration
+                  ? "min-h-11 px-3 py-2 text-left text-sm font-medium text-accent"
+                  : "min-h-11 px-3 py-2 text-left text-sm text-zinc-700 dark:text-zinc-300"
+              }`}
+            >
+              {CALIBRATION_LABEL}
+            </button>
+          )}
           {onDelete && (
             <button
               type="button"
@@ -145,7 +177,7 @@ export function SetKindMenu({
                 setOpen(false);
                 onDelete();
               }}
-              className={`${showKinds ? "mt-1 border-t border-zinc-200 dark:border-zinc-700" : ""} min-h-11 px-3 py-2 text-left text-sm text-red-600 dark:text-red-500`}
+              className={`${showKinds || onToggleCalibration ? "mt-1 border-t border-zinc-200 dark:border-zinc-700" : ""} min-h-11 px-3 py-2 text-left text-sm text-red-600 dark:text-red-500`}
             >
               Delete set
             </button>

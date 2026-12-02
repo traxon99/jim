@@ -243,30 +243,41 @@ export function dprStatusFromRows(input: DprStatusInput) {
         baselineE1rm: numberOrNull(lift.baselineE1rm),
         goalE1rm: numberOrNull(lift.goalE1rm),
       };
-      const { decision, repRange, tempo, rpeCap, held, profile, e1rm, e1rmBand, uncertain } =
-        callForLift({
-          snapshot,
+      const {
+        decision,
+        repRange,
+        tempo,
+        rpeCap,
+        held,
+        profile,
+        e1rm,
+        e1rmBand,
+        uncertain,
+        calibration,
+      } = callForLift({
+        snapshot,
+        exerciseId: lift.exerciseId,
+        equipment: exercise?.equipment,
+        settings,
+        block,
+        injuryEffect: injuryPrpEffect({
           exerciseId: lift.exerciseId,
-          equipment: exercise?.equipment,
-          settings,
-          block,
-          injuryEffect: injuryPrpEffect({
-            exerciseId: lift.exerciseId,
-            exercise: musclesOf(lift.exerciseId),
-            injuries: injuryRows,
-            history: snapshot.history,
-            today: dayKeyOf(now),
-            dayKeyOf,
-          }),
-          injuryLimit: injuryLimit({
-            exerciseId: lift.exerciseId,
-            injuries: injuryRows,
-            today: dayKeyOf(now),
-            units: user.units,
-          }),
-          held: rotationHolds(rotationEntry),
-          now,
-        });
+          exercise: musclesOf(lift.exerciseId),
+          injuries: injuryRows,
+          history: snapshot.history,
+          today: dayKeyOf(now),
+          dayKeyOf,
+        }),
+        injuryLimit: injuryLimit({
+          exerciseId: lift.exerciseId,
+          injuries: injuryRows,
+          today: dayKeyOf(now),
+          units: user.units,
+        }),
+        held: rotationHolds(rotationEntry),
+        returning: rotationEntry?.reason === "returning",
+        now,
+      });
       const progress = block
         ? liftProgress(snapshot, lift.exerciseId, block, goal, now)
         : { currentE1rm: null, status: null };
@@ -313,6 +324,9 @@ export function dprStatusFromRows(input: DprStatusInput) {
           e1rm: round(e1rm),
           e1rmBand: e1rmBand && { low: round(e1rmBand.low), high: round(e1rmBand.high) },
           uncertain,
+          // The calibration set PRP asks for today when it is unsure (issue #912): the top
+          // set at this weight for repsLow–repsHigh, stopping at rpe (10 = a rep-out).
+          calibration,
         },
         e1rm: {
           baseline: round(goal.baselineE1rm),

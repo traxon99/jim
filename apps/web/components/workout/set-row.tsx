@@ -26,6 +26,8 @@ interface Props {
   justLogged?: boolean;
   onEdit: (patch: { weight: number | null; reps: number | null; rpe: number | null }) => void;
   onChangeKind: (kind: SetKind) => void;
+  /** Given on a PRP lift's working set: marks or unmarks it as a calibration set (issue #912). */
+  onToggleCalibration?: () => void;
   onDelete: () => void;
   /** Tapping the ✓ takes the set back to a planned row (issue #645). */
   onUnlog: () => void;
@@ -172,6 +174,7 @@ export function SetRow({
   justLogged = false,
   onEdit,
   onChangeKind,
+  onToggleCalibration,
   onDelete,
   onUnlog,
 }: Props) {
@@ -238,6 +241,8 @@ export function SetRow({
           onChange={onChangeKind}
           onDelete={onDelete}
           showKinds={showSetTypes}
+          calibration={set.calibration === true}
+          onToggleCalibration={onToggleCalibration}
         />
       </td>
       {/* The PR badge is pinned to the cell's corner rather than sitting

@@ -106,6 +106,8 @@ export async function exerciseHistory(context: UserContext, input: ExerciseHisto
         restTargetSeconds: set.restTargetSeconds,
         shortRest: isShortRest(set.restSeconds, set.restTargetSeconds),
         workSeconds: set.workSeconds,
+        // A calibration set PRP asked for (issue #912).
+        calibration: set.calibration,
         completedAt: set.completedAt.toISOString(),
       })),
       // Rest compliance across these sets (issue #233).

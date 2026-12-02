@@ -134,6 +134,7 @@ export function backtestExport(raw: unknown, options: BacktestExportOptions = {}
     rpe: (set.rpe as string | number | null) ?? null,
     restSeconds: (set.restSeconds as number | null) ?? null,
     restTargetSeconds: (set.restTargetSeconds as number | null) ?? null,
+    calibration: set.calibration === true,
     supersedesId: null,
     deletedAt: null,
   }));

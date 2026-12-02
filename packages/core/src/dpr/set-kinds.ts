@@ -19,3 +19,12 @@ export function countsForDpr(kind: DprSetKind | string): boolean {
 export function dprSetRpe(set: Pick<DprSet, "kind" | "rpe">): number | null {
   return set.rpe ?? (set.kind === "failure" ? FAILURE_RPE : null);
 }
+
+/**
+ * A calibration set (issue #912): a working set PRP asked for (or the lifter
+ * marked) as a low-rep test near failure. It only counts as one with an RPE
+ * logged, or taken to failure, since its effort is the whole point.
+ */
+export function isCalibrationSet(set: Pick<DprSet, "kind" | "rpe" | "calibration">): boolean {
+  return set.calibration === true && countsForDpr(set.kind) && dprSetRpe(set) !== null;
+}

@@ -164,6 +164,10 @@ function dryRunParam(defaultValue: boolean) {
 
 const PREVIEW_HINT = " Preview with dry_run: true before committing.";
 
+/** The set flag PRP's calibration requests ask for (issue #912). */
+const CALIBRATION_HINT =
+  "A calibration set: the low-rep top set near failure PRP asked for in dpr_status (nextCall.calibration), logged with its RPE. PRP's e1RM estimate and RPE-bias learning weigh it most.";
+
 /** How deep a volume report breaks each muscle group down (issue #876). */
 const DETAIL_PARAM = z
   .enum(["group", "muscle", "head"])
@@ -363,7 +367,7 @@ export function createMcpServer(context: UserContext): McpServer {
     {
       title: "PRP status",
       description:
-        "Read-only. Whether PR Progression (PRP, formerly DPR) is on, the PRP goal (strength, size or both) of the block's program, the current training block, and for each focused lift: its tier (main, secondary or accessory, with the inferred tier and any override), its rep ranges, PRP's next call (increase / hold / deload / reenter / insufficient) with weight, target reps, target RPE (stay at or under), reason, and PRP's personal e1RM estimate for the lift with its 80% band and whether it is uncertain (a new lift, a layoff, a rep range or tempo change, an injury), baseline / current / goal e1RM with on-track status, and the last 5 decisions. Also this week's PRP rotation: whether it rotates (a novice pushes every lift), how many lifts are pushed and whether that count is automatic, and per lift whether it is pushed (UP-eligible) or held, why (pinned, carried, rotation, all, held, skipped, disliked, injured, returning, deload, no_weight) and its rotation credit. The rotation is shown only; calls don't follow it yet.",
+        "Read-only. Whether PR Progression (PRP, formerly DPR) is on, the PRP goal (strength, size or both) of the block's program, the current training block, and for each focused lift: its tier (main, secondary or accessory, with the inferred tier and any override), its rep ranges, PRP's next call (increase / hold / deload / reenter / insufficient) with weight, target reps, target RPE (stay at or under), reason, and PRP's personal e1RM estimate for the lift with its 80% band and whether it is uncertain (a new lift, a layoff, a rep range or tempo change, an injury), the calibration set PRP asks for today when it is unsure (weight, rep range, RPE to stop at, whether it is a rep-out to failure, and why: uncertain, rpe_off, stale, returning; log it with calibration: true in log_past_workout or edit_workout), baseline / current / goal e1RM with on-track status, and the last 5 decisions. Also this week's PRP rotation: whether it rotates (a novice pushes every lift), how many lifts are pushed and whether that count is automatic, and per lift whether it is pushed (UP-eligible) or held, why (pinned, carried, rotation, all, held, skipped, disliked, injured, returning, deload, no_weight) and its rotation credit. Held lifts STAY at the same weight; a lift back from an injury (returning) is held until a calibration set.",
       inputSchema: {},
     },
     handle(() => dprStatus(context)),
@@ -825,6 +829,7 @@ export function createMcpServer(context: UserContext): McpServer {
                     durationSeconds: z.number().int().positive().optional(),
                     distance: z.number().nonnegative().optional(),
                     kind: z.enum(setKindEnum.enumValues).optional(),
+                    calibration: z.boolean().optional().describe(CALIBRATION_HINT),
                   }),
                 )
                 .min(1),
@@ -845,6 +850,7 @@ export function createMcpServer(context: UserContext): McpServer {
     durationSeconds: z.number().int().positive().nullable().optional(),
     distance: z.number().nonnegative().nullable().optional(),
     kind: z.enum(setKindEnum.enumValues).optional(),
+    calibration: z.boolean().optional().describe(CALIBRATION_HINT),
   };
   server.registerTool(
     "edit_workout",

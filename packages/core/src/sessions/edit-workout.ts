@@ -32,6 +32,8 @@ export interface EditableSetRow {
   restSeconds: number | null;
   restTargetSeconds: number | null;
   workSeconds: number | null;
+  /** A calibration set (issue #912); absent on rows cached before the column. */
+  calibration?: boolean;
   completedAt: Date;
   supersedesId: string | null;
   deletedAt: Date | null;
@@ -75,6 +77,8 @@ export interface DraftSet {
   rir: number | null;
   durationSeconds: number | null;
   distance: number | null;
+  /** A calibration set (issue #912); absent reads as not one. */
+  calibration?: boolean;
 }
 
 export interface DraftExercise {
@@ -120,6 +124,7 @@ function draftSetOf(set: EditableSetRow): DraftSet {
     rir: set.rir,
     durationSeconds: set.durationSeconds,
     distance: numberOrNull(set.distance),
+    calibration: set.calibration === true,
   };
 }
 
@@ -279,7 +284,8 @@ function sameSetValues(row: EditableSetRow, set: DraftSet): boolean {
     numberOrNull(row.rpe) === set.rpe &&
     row.rir === set.rir &&
     row.durationSeconds === set.durationSeconds &&
-    numberOrNull(row.distance) === set.distance
+    numberOrNull(row.distance) === set.distance &&
+    (row.calibration === true) === (set.calibration === true)
   );
 }
 
@@ -410,6 +416,7 @@ export function planWorkoutEdit<
           rir: set.rir,
           durationSeconds: set.durationSeconds,
           distance: textOrNull(set.distance),
+          calibration: set.calibration === true,
           completedAt: shift(row.completedAt),
           supersedesId: row.id,
           deletedAt: null,
@@ -440,6 +447,7 @@ export function planWorkoutEdit<
         restSeconds: null,
         restTargetSeconds: null,
         workSeconds: null,
+        calibration: set.calibration === true,
         completedAt: at,
         supersedesId: null,
         deletedAt: null,

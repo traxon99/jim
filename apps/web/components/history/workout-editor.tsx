@@ -93,6 +93,8 @@ interface UiSet {
   /** Seconds for a hold, minutes for cardio. */
   duration: string;
   distance: string;
+  /** A calibration set (issue #912), kept as it was. */
+  calibration: boolean;
   /** The values as loaded, so a changed box can show it. */
   initial: { weight: string; reps: string; rpe: string; duration: string; distance: string } | null;
 }
@@ -149,6 +151,7 @@ function uiSetOf(set: DraftSet, shape: SetShape): UiSet {
     setId: set.setId,
     kind: set.kind,
     rir: set.rir,
+    calibration: set.calibration === true,
     ...values,
     initial: values,
   };
@@ -217,6 +220,7 @@ function draftOf(ui: UiWorkout, shapes: (exerciseId: string) => SetShape): Worko
             durationSeconds:
               duration == null ? null : Math.round(shape === "cardio" ? duration * 60 : duration),
             distance: shape === "cardio" ? numberOrNull(set.distance) : null,
+            calibration: set.calibration,
           };
         }),
       }),
@@ -393,6 +397,7 @@ export function WorkoutEditor({
           rir: null,
           duration: last?.duration ?? "",
           distance: last?.distance ?? "",
+          calibration: false,
           initial: null,
         };
         return { ...exercise, sets: [...exercise.sets, added] };
@@ -441,6 +446,7 @@ export function WorkoutEditor({
               rir: null,
               duration: "",
               distance: "",
+              calibration: false,
               initial: null,
             },
           ],
