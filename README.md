@@ -7,13 +7,20 @@ Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the system design,
 [docs/DECISIONS.md](docs/DECISIONS.md) for why it's built this way, and
 [docs/STORIES.md](docs/STORIES.md) for what's built and what's next.
 
+## Deploying
+
+Jim runs hosted (web on Vercel, Postgres/Auth/Storage on Supabase, MCP server on Fly) or
+self-hosted as one `docker compose` stack: see [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md) and
+`deploy/selfhost/`.
+
 ## Workspace
 
 ```
 apps/web      Next.js 16 App Router PWA
 apps/mcp      MCP server (streamable HTTP + OAuth) — stub until S8
 packages/core shared types + pure logic (1RM, volume, PRs, plate math)
-packages/db   Drizzle schema, migrations, RLS, catalog seed — stub until S1
+packages/db   Drizzle schema, migrations, RLS, catalog seed, Postgres scheduler
+deploy/selfhost  docker compose stack for self-hosting (GoTrue, storage-api, Caddy, backups)
 ```
 
 ## Commands
