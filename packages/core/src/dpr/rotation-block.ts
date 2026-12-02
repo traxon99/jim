@@ -50,6 +50,8 @@ export function blockRotation(input: {
   /** The stored `users.dpr_rotation`. */
   config: unknown;
   weekStart: number | null | undefined;
+  /** The block's deload weeks so far (`blockDeloads`, issue #915). */
+  deloadWeeks?: readonly string[];
   dayKeyOf: (date: Date) => string;
   now: Date;
 }): DprRotation {
@@ -79,5 +81,6 @@ export function blockRotation(input: {
       block.status === "deload"
         ? input.dayKeyOf(new Date(block.endsAt.getTime() - DPR_DELOAD_WEEK_DAYS * DAY_MS))
         : null,
+    deloadWeeks: input.deloadWeeks,
   });
 }

@@ -96,8 +96,23 @@ export const RAMP_MAX_STEPS = 2;
 /** "Go light" (issue #235) takes this off the day's weight, rounded down. */
 export const LIGHT_DAY_PCT = 0.1;
 
-/** How much a deload takes off, before rounding down to the increment. */
+/**
+ * How much a miss-driven deload (DOWN after missed sessions) takes off,
+ * before rounding down to the increment. Deload weeks keep the load and cut
+ * sets instead (issue #915).
+ */
 export const DELOAD_PCT = 0.1;
+
+/** A deload week keeps this share of the working sets, at the same load (issue #915). */
+export const DELOAD_SETS_KEPT = 0.6;
+
+/** A deload week's sets stay at or under this RPE. */
+export const DELOAD_RPE_CAP = 7;
+
+/** A deload week's working sets: about 40% fewer, at least one. */
+export function deloadSets(sets: number): number {
+  return Math.max(1, Math.round(sets * DELOAD_SETS_KEPT));
+}
 
 /**
  * Layoff re-entry, checked longest gap first: 28+ days off drops the weight

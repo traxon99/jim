@@ -404,6 +404,20 @@ describe("computeRotation", () => {
     expect(pushedIds(r)).toEqual([]);
     expect(r.lifts.every((l) => l.reason === "deload")).toBe(true);
   });
+
+  it("pushes nothing in a deload week inside the block, then rotates on (issue #915)", () => {
+    const lifts = Array.from({ length: 4 }, (_, i) => solo(`l${i}`));
+    const r = rotation({ lifts, deloadWeeks: [START] });
+    expect(pushedIds(r)).toEqual([]);
+    expect(r.lifts.every((l) => l.reason === "deload")).toBe(true);
+    const later = rotation({
+      lifts,
+      deloadWeeks: [START],
+      sessions: trainEveryWeek(lifts, addDays(START, 7)),
+      today: addDays(START, 7),
+    });
+    expect(pushedIds(later).length).toBeGreaterThan(0);
+  });
 });
 
 describe("automaticRotationCount", () => {

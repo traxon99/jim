@@ -17,16 +17,12 @@ import {
   sessionsForKey,
 } from "./decide";
 import { rpeAdjustedE1rm } from "./e1rm";
-import {
-  type IncrementOverrides,
-  resolveIncrement,
-  roundToIncrement,
-} from "./equipment-increments";
+import { type IncrementOverrides, resolveIncrement } from "./equipment-increments";
 import { type E1rmBand, learnRpeBias } from "./estimate";
 import { type ExperienceLevel, type OnTrackStatus, layoffDays, onTrackStatus } from "./goal";
 import { HELD_RPE_CAP, applyHeld } from "./held";
 import { applyIntensity } from "./intensity";
-import { DELOAD_PCT, DPR_PRESETS, type DprPresetName } from "./presets";
+import { DELOAD_RPE_CAP, DPR_PRESETS, type DprPresetName } from "./presets";
 import { type DprProfile, loadTargetReps, profileForLift, profilePreset } from "./profile";
 import { countsForDpr, dprSetRpe } from "./set-kinds";
 import { type DprSnapshot, e1rmSeries, predictionSetsFromHistory } from "./snapshot";
@@ -75,6 +71,8 @@ export interface DprLiftCall {
   rpeCap: number;
   /** Held by this week's rotation (issue #911): STAY at the same weight, never UP. */
   held?: boolean;
+  /** A deload week (issue #915): the same load, about 40% fewer sets (`deloadSets`). */
+  deloadWeek?: boolean;
   /** The progression profile the call was made on (issue #908); null or absent runs the v1 rules. */
   profile?: DprProfile | null;
   /**
@@ -120,7 +118,7 @@ export function currentBlockOf<T extends DprBlockInfo & { deletedAt: Date | null
   );
 }
 
-/** A deload week (issue #215) calls every focused lift at −10%, rounded down. */
+/** The block's own deload week after its end (issue #215), as started from the recap. */
 export function isDeloadWeek(block: DprBlockInfo | null, now: Date): boolean {
   return block?.status === "deload" && now < block.endsAt;
 }
@@ -141,12 +139,17 @@ export function callForLift(input: {
   block?: DprBlockInfo | null;
   /** The session's "how hard today?" pick (issue #235); ignored in a deload week. */
   intensity?: SessionIntensity | null;
-  /** An injury's pull on the lift (issue #627); ignored in a deload week, which is lighter already. */
+  /** An injury's pull on the lift (issue #627); it still applies in a deload week. */
   injuryEffect?: InjuryPrpEffect | null;
   /** Exercise rules' weight cap and rep range (issue #724); held in a deload week too. */
   injuryLimit?: InjuryLimit | null;
   /** This week's rotation holds the lift (issue #911); ignored in a deload week. */
   held?: boolean;
+  /**
+   * This week is a deload week mid-block, scheduled or called by fatigue
+   * (`blockDeloads`, issue #915). The block's own deload week counts either way.
+   */
+  deloadWeek?: boolean;
   /**
    * The lift is back from an injury and the rotation holds it until it is
    * calibrated (rotation reason "returning", issue #912).
@@ -204,14 +207,17 @@ export function callForLift(input: {
     injured: input.injuryEffect != null,
   });
   const estimate = decision.estimate ?? null;
-  const deloadWeek = isDeloadWeek(input.block ?? null, now);
+  const deloadWeek = input.deloadWeek === true || isDeloadWeek(input.block ?? null, now);
 
   if (deloadWeek) {
+    // A deload week keeps the load and cuts the sets (issue #915): STAY,
+    // never UP, and a miss-driven DOWN or an EASE keeps its lighter weight.
     const from = decision.previousWeight ?? decision.weight;
+    const lighter = decision.call === "deload" || decision.call === "reenter";
     decision = {
       ...decision,
-      call: "deload",
-      weight: from === null ? null : roundToIncrement(from * (1 - DELOAD_PCT), increment, "down"),
+      call: lighter ? "deload" : "hold",
+      weight: lighter ? decision.weight : from,
       previousWeight: from,
       targetReps: repRange.low,
       reason: "Deload week",
@@ -220,8 +226,8 @@ export function callForLift(input: {
   } else {
     if (input.held) decision = applyHeld(decision, repRange);
     decision = applyIntensity(decision, input.intensity, increment);
-    decision = applyInjuryEffect(decision, input.injuryEffect, increment);
   }
+  decision = applyInjuryEffect(decision, input.injuryEffect, increment);
   decision = applyInjuryLimit(decision, input.injuryLimit, increment);
   const held = input.held === true && decision.call === "hold" && !deloadWeek;
   // No hard set on a deload week or on a lift an injury still pulls on or caps.
@@ -245,8 +251,13 @@ export function callForLift(input: {
     repRange,
     tempo,
     increment,
-    rpeCap: held ? Math.min(preset.rpeCap, HELD_RPE_CAP) : preset.rpeCap,
+    rpeCap: deloadWeek
+      ? Math.min(preset.rpeCap, DELOAD_RPE_CAP)
+      : held
+        ? Math.min(preset.rpeCap, HELD_RPE_CAP)
+        : preset.rpeCap,
     held,
+    deloadWeek,
     profile,
     e1rm: estimate?.e1rm ?? null,
     e1rmBand: estimate?.band ?? null,

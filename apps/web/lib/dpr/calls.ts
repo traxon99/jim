@@ -12,6 +12,7 @@ import { injuriesAffectPrp } from "@/lib/settings/features";
 import {
   type DprCall,
   type DprDecision,
+  type DprDeloadPlan,
   type DprLiftCall,
   type DprLogEntry,
   type DprRotation,
@@ -22,14 +23,17 @@ import {
   type OnTrackStatus,
   type SessionIntensity,
   applyDprProfiles,
+  blockDeloads,
   blockRotation,
   buildProfileContext,
   calibrationSetOrdinal,
   callForLift,
   dayKey,
+  deloadSets,
   goalProgramOf,
   injuryLimit,
   injuryPrpEffect,
+  isStrengthExercise,
   liftProgress,
   markInjuredHistory,
   mesocycleVolumePlan,
@@ -67,6 +71,11 @@ export interface DprContext {
    * STAY at the same weight, never UP. Null without a block.
    */
   rotation: DprRotation | null;
+  /**
+   * The block's deload weeks (issue #915): this week's, if it is one, keeps
+   * the load and cuts the sets about 40%.
+   */
+  deload: DprDeloadPlan;
   now: Date;
 }
 
@@ -115,20 +124,40 @@ export function buildDprContext(input: {
     }),
   );
   const blockLifts = liveBlockLifts(input.lifts, block.id);
-  const rotation = blockRotation({
+  const liftIds = [...blockLifts]
+    .sort((a, b) => a.position - b.position)
+    .map((lift) => lift.exerciseId);
+  const rotationFor = (deloadWeeks?: readonly string[]) =>
+    blockRotation({
+      block,
+      liftIds,
+      exercises,
+      tierOverrides,
+      preferences: input.preferences,
+      history: snapshot.history,
+      injuries,
+      sickDays: snapshot.sickDays?.map((day) => ({ day, deletedAt: null })),
+      config: input.settings.dprRotation,
+      weekStart: input.settings.weekStart,
+      deloadWeeks,
+      dayKeyOf: (date) => dayKey(date),
+      now: input.now,
+    });
+  // Deload weeks (issue #915) are judged on the rotation without them; a
+  // deload week then pushes nothing.
+  const baseRotation = rotationFor();
+  const deload = blockDeloads({
     block,
-    liftIds: [...blockLifts].sort((a, b) => a.position - b.position).map((l) => l.exerciseId),
-    exercises,
-    tierOverrides,
-    preferences: input.preferences,
-    history: snapshot.history,
-    injuries,
-    sickDays: snapshot.sickDays?.map((day) => ({ day, deletedAt: null })),
-    config: input.settings.dprRotation,
+    liftIds,
+    snapshot,
+    settings: dprUserSettings(input.settings),
+    rotation: baseRotation,
     weekStart: input.settings.weekStart,
     dayKeyOf: (date) => dayKey(date),
     now: input.now,
   });
+  const rotation =
+    deload.weeks.length > 0 ? rotationFor(deload.weeks.map((week) => week.week)) : baseRotation;
   // Rows synced before the column existed have no volumeMode: off.
   const volume = block.volumeMode
     ? new Map(
@@ -136,6 +165,8 @@ export function buildDprContext(input: {
           history: snapshot.history,
           exercises,
           block,
+          deloadWeek: deload.current !== null,
+          deloadWeeks: deload.weeks.map((week) => week.week),
           now: input.now,
         }).map((plan) => [plan.muscle, plan]),
       )
@@ -149,16 +180,18 @@ export function buildDprContext(input: {
     volume,
     injuries,
     rotation,
+    deload,
     now: input.now,
   };
 }
 
 /**
- * Mesocycle mode (issue #250): this week's working sets for an exercise,
- * the routine's sets scaled by its muscles' plans. Null when the mode is
- * off, the routine sets no count, no muscle of the exercise is planned, or
- * the routine item has its own progression rule (issue #255), which then
- * owns its sets: one automatic system per lift (ADR-016).
+ * This week's working sets for an exercise when PRP changes them: in
+ * mesocycle mode (issue #250) the routine's sets scaled by its muscles'
+ * plans, and in a deload week (issue #915) about 40% fewer. Null when
+ * neither applies, the routine sets no count, or the routine item has its
+ * own progression rule (issue #255), which then owns its sets: one automatic
+ * system per lift (ADR-016).
  */
 export function dprVolumeSets(
   ctx: DprContext | null,
@@ -170,11 +203,14 @@ export function dprVolumeSets(
     | undefined,
 ): number | null {
   const routineSets = target?.targetSets;
-  if (!ctx?.volume || routineSets == null || routineSets <= 0) return null;
+  if (!ctx || routineSets == null || routineSets <= 0) return null;
   if (ruleOf(target)) return null;
   const exercise = ctx.exercises.get(exerciseId);
   if (!exercise) return null;
-  return volumeAdjustedSets(routineSets, exercise, ctx.volume);
+  // The volume plan cuts a deload week's sets itself.
+  const planned = ctx.volume ? volumeAdjustedSets(routineSets, exercise, ctx.volume) : null;
+  if (planned !== null) return planned;
+  return ctx.deload.current && isStrengthExercise(exercise) ? deloadSets(routineSets) : null;
 }
 
 export type DprCallInfo = DprLiftCall;
@@ -240,6 +276,7 @@ export function dprCallFor(
       units: ctx.settings.units,
     }),
     held: dprHeld(ctx, exerciseId),
+    deloadWeek: ctx.deload.current !== null,
     returning: dprRotationEntry(ctx, exerciseId)?.reason === "returning",
     now: ctx.now,
   });
@@ -513,12 +550,15 @@ export function dprGoalLine(ctx: DprContext, exerciseId: string): DprGoalLine | 
 export function dprBlockProgress(
   block: Pick<DprBlockRow, "startedAt" | "endsAt" | "weeks" | "status">,
   now: Date,
+  /** This week is a deload week inside the block (issue #915). */
+  deloadWeek = false,
 ): { label: string; daysLeft: number; fraction: number } {
   const total = block.endsAt.getTime() - block.startedAt.getTime();
   const elapsed = now.getTime() - block.startedAt.getTime();
   const week = Math.min(block.weeks, Math.max(1, Math.floor(elapsed / WEEK_MS) + 1));
   return {
-    label: block.status === "deload" ? "Deload week" : `Week ${week} of ${block.weeks}`,
+    label:
+      block.status === "deload" || deloadWeek ? "Deload week" : `Week ${week} of ${block.weeks}`,
     daysLeft: Math.max(0, Math.ceil((block.endsAt.getTime() - now.getTime()) / DAY_MS)),
     fraction: total > 0 ? Math.min(1, Math.max(0, elapsed / total)) : 1,
   };

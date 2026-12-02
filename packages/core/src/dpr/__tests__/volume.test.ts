@@ -9,6 +9,7 @@ import {
 } from "../volume";
 
 const day = (n: number) => new Date(Date.UTC(2026, 0, 1 + n));
+const key = (n: number) => day(n).toISOString().slice(0, 10);
 
 const exercises = new Map<string, VolumeExercise>([
   ["bench", { primaryMuscles: ["chest"], secondaryMuscles: ["triceps"] }],
@@ -137,10 +138,47 @@ describe("mesocycleVolumePlan", () => {
     expect(biceps?.current.call).toBe("max");
   });
 
-  it("halves the sets in the deload week", () => {
+  it("cuts the sets about 40% in the deload week", () => {
     const deload: DprBlockInfo = { ...block, status: "deload", endsAt: day(35) };
     const chest = planFor(growing, day(30), deload).get("chest");
-    expect(chest?.current).toEqual({ week: 5, planned: 8, actual: 0, call: "deload" });
+    // 16 × 0.6 = 9.6 → 9.5
+    expect(chest?.current).toEqual({ week: 5, planned: 9.5, actual: 0, call: "deload" });
+  });
+
+  it("cuts this week's sets in a deload week inside the block (issue #915)", () => {
+    const normal = planFor(growing, day(22)).get("chest")?.current;
+    const cut = mesocycleVolumePlan({
+      history: growing,
+      exercises,
+      block,
+      deloadWeek: true,
+      now: day(22),
+    }).find((plan) => plan.muscle === "chest")?.current;
+    expect(normal?.call).not.toBe("deload");
+    expect(cut).toMatchObject({
+      week: normal?.week,
+      planned: Math.round((normal?.planned ?? 0) * 0.6 * 2) / 2,
+      call: "deload",
+    });
+  });
+
+  it("keeps a past deload week cut and picks the plan up the week after", () => {
+    // Week 2 was a deload week: 12 planned, cut to 7 and trained at 6.
+    const history = [
+      ...chestWeek(-1),
+      ...chestWeek(0),
+      ...chestWeek(1, 7, 8, [2, 1]),
+      ...chestWeek(2, 7, 8, [3, 3]),
+    ];
+    const chest = mesocycleVolumePlan({
+      history,
+      exercises,
+      block,
+      deloadWeeks: [key(7)],
+      now: day(22),
+    }).find((plan) => plan.muscle === "chest");
+    expect(chest?.weeks.map((w) => w.call)).toEqual(["start", "deload", "add", "add"]);
+    expect(chest?.weeks.map((w) => w.planned)).toEqual([10, 7, 12, 14]);
   });
 });
 

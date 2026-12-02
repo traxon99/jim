@@ -26,6 +26,8 @@ describe("dprBlockProgress (PRP popover header)", () => {
 
   it("calls the deload week by name", () => {
     expect(dprBlockProgress({ ...block, status: "deload" }, day(25)).label).toBe("Deload week");
+    // A deload week inside the block (issue #915).
+    expect(dprBlockProgress(block, day(16), true).label).toBe("Deload week");
   });
 });
 

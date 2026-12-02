@@ -16,6 +16,7 @@ import {
   liftRepRanges,
   nextBlockBaselines,
 } from "../lift-status";
+import { DELOAD_RPE_CAP } from "../presets";
 import { type DprSnapshot, predictionSetsFromHistory } from "../snapshot";
 
 const day = (n: number) => new Date(Date.UTC(2026, 0, 1 + n));
@@ -95,7 +96,7 @@ describe("callForLift", () => {
     expect(callForLift({ ...input, injuryEffect: "ease" }).uncertain).toBe(true);
   });
 
-  it("calls every lift at −10% (rounded down) during a deload week", () => {
+  it("keeps the load and caps RPE during the block's deload week (issue #915)", () => {
     const deload: DprBlockInfo = { ...block, status: "deload", endsAt: day(35) };
     expect(isDeloadWeek(deload, day(30))).toBe(true);
     const call = callForLift({
@@ -106,14 +107,70 @@ describe("callForLift", () => {
       block: deload,
       now: day(30),
     });
-    // 185 × 0.9 = 166.5 → 165
+    // The engine would call UP; a deload week keeps 185 and cuts the sets.
     expect(call.decision).toMatchObject({
-      call: "deload",
-      weight: 165,
+      call: "hold",
+      weight: 185,
       previousWeight: 185,
       reason: "Deload week",
     });
+    expect(call.deloadWeek).toBe(true);
+    expect(call.rpeCap).toBe(DELOAD_RPE_CAP);
+    expect(call.calibration).toBeNull();
     expect(isDeloadWeek(deload, day(35))).toBe(false);
+  });
+
+  it("makes a deload week mid-block from the deloadWeek input", () => {
+    const input = {
+      snapshot: snapshot([{ day: 20, weight: 200, reps: 8, rpe: 7 }]),
+      exerciseId: "bench",
+      equipment: "barbell",
+      settings,
+      block,
+      now: day(22),
+    };
+    expect(callForLift(input).decision).toMatchObject({ call: "increase", weight: 205 });
+    const call = callForLift({ ...input, deloadWeek: true });
+    expect(call.decision).toMatchObject({ call: "hold", weight: 200, targetReps: 6 });
+    expect(call.deloadWeek).toBe(true);
+    expect(callForLift(input).deloadWeek).toBe(false);
+  });
+
+  it("keeps a miss-driven DOWN's lighter weight in a deload week", () => {
+    const missed = snapshot([
+      { day: 14, weight: 200, reps: 4, rpe: 9.5 },
+      { day: 17, weight: 200, reps: 4, rpe: 9.5 },
+      { day: 20, weight: 200, reps: 4, rpe: 9.5 },
+    ]);
+    const input = {
+      snapshot: missed,
+      exerciseId: "bench",
+      equipment: "barbell",
+      settings,
+      block,
+      now: day(22),
+    };
+    const engine = callForLift(input).decision;
+    expect(engine.call).toBe("deload");
+    expect(callForLift({ ...input, deloadWeek: true }).decision).toMatchObject({
+      call: "deload",
+      weight: engine.weight,
+    });
+  });
+
+  it("still applies an injury's light day in a deload week", () => {
+    const call = callForLift({
+      snapshot: snapshot([{ day: 20, weight: 200, reps: 8, rpe: 7 }]),
+      exerciseId: "bench",
+      equipment: "barbell",
+      settings,
+      block,
+      deloadWeek: true,
+      injuryEffect: "light",
+      now: day(22),
+    });
+    expect(call.decision.call).toBe("light");
+    expect(call.deloadWeek).toBe(true);
   });
 
   it("adjusts the call for the session's intensity", () => {
@@ -147,7 +204,7 @@ describe("callForLift", () => {
       intensity: "light",
       now: day(30),
     });
-    expect(call.decision).toMatchObject({ call: "deload", weight: 165 });
+    expect(call.decision).toMatchObject({ call: "hold", weight: 185 });
   });
 });
 

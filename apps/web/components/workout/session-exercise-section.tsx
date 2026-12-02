@@ -897,11 +897,7 @@ export function SessionExerciseSection({
               title={dprBadge(dpr.decision.call).label}
               className={`shrink-0 rounded-full border px-1.5 text-xs font-semibold ${dprBadge(dpr.decision.call).className}`}
             >
-              {dpr.decision.reason === "Deload week" ? (
-                "Deload week"
-              ) : (
-                <CallMark call={dpr.decision.call} inherit />
-              )}
+              {dpr.deloadWeek ? "Deload week" : <CallMark call={dpr.decision.call} inherit />}
             </span>
           )}
           {rule && (

@@ -1,4 +1,5 @@
 import {
+  DELOAD_SETS_KEPT,
   type DprBlockInfo,
   type DprPresetName,
   type DprSourceRows,
@@ -8,6 +9,7 @@ import {
   type InjuryLike,
   type LiftTier,
   applyDprProfiles,
+  blockDeloads,
   blockEffectiveEnd,
   blockHasEnded,
   blockRotation,
@@ -191,22 +193,42 @@ export function dprStatusFromRows(input: DprStatusInput) {
   const liftIds = lifts.map((lift) => lift.exerciseId);
 
   // This week's pushed and held lifts (issues #910, #911), replayed from the block's start.
-  const rotation = block
-    ? blockRotation({
+  const rotationFor = (deloadWeeks?: readonly string[]) =>
+    block
+      ? blockRotation({
+          block,
+          liftIds,
+          exercises: exerciseById,
+          tierOverrides,
+          preferences: input.preferences,
+          history: snapshot.history,
+          injuries: injuryRows,
+          sickDays: input.rows.sickDays,
+          config: user.dprRotation,
+          weekStart: user.weekStart,
+          deloadWeeks,
+          dayKeyOf,
+          now,
+        })
+      : null;
+  // Deload weeks (issue #915), judged on the rotation without them, as in the app.
+  const baseRotation = rotationFor();
+  const deload = block
+    ? blockDeloads({
         block,
         liftIds,
-        exercises: exerciseById,
-        tierOverrides,
-        preferences: input.preferences,
-        history: snapshot.history,
-        injuries: injuryRows,
-        sickDays: input.rows.sickDays,
-        config: user.dprRotation,
+        snapshot,
+        settings,
+        rotation: baseRotation,
         weekStart: user.weekStart,
         dayKeyOf,
         now,
       })
     : null;
+  const rotation =
+    deload && deload.weeks.length > 0
+      ? rotationFor(deload.weeks.map((week) => week.week))
+      : baseRotation;
   const rotationConfig = parseRotationConfig(user.dprRotation);
   const rotationOf = new Map(rotation?.lifts.map((lift) => [lift.exerciseId, lift]));
 
@@ -267,6 +289,20 @@ export function dprStatusFromRows(input: DprStatusInput) {
     },
     // Fatigued: two or more lifts are, or several stalled together (issue #913).
     fatigue: stalls.fatigue,
+    // Deload weeks (issue #915): the same load, about 40% fewer sets, every few
+    // trained weeks or sooner on fatigue.
+    deload: deload && {
+      active: deload.current !== null,
+      week: deload.current?.week ?? null,
+      reason: deload.current?.reason ?? null,
+      next: deload.next,
+      everyWeeks: deload.everyWeeks,
+      weeksSince: deload.weeksSince,
+      setsKept: DELOAD_SETS_KEPT,
+      past: deload.weeks
+        .filter((week) => week !== deload.current)
+        .map((week) => ({ week: week.week, reason: week.reason })),
+    },
     lifts: lifts.map((lift) => {
       const exercise = exerciseById.get(lift.exerciseId);
       const rotationEntry = rotationOf.get(lift.exerciseId);
@@ -280,6 +316,7 @@ export function dprStatusFromRows(input: DprStatusInput) {
         tempo,
         rpeCap,
         held,
+        deloadWeek,
         profile,
         e1rm,
         e1rmBand,
@@ -306,6 +343,7 @@ export function dprStatusFromRows(input: DprStatusInput) {
           units: user.units,
         }),
         held: rotationHolds(rotationEntry),
+        deloadWeek: deload?.current != null,
         returning: rotationEntry?.reason === "returning",
         now,
       });
@@ -339,6 +377,8 @@ export function dprStatusFromRows(input: DprStatusInput) {
           targetRpe: rpeCap,
           // True when this week's rotation holds the lift: STAY at the same weight (issue #911).
           held,
+          // A deload week (issue #915): the same weight, about 40% fewer working sets.
+          deloadWeek,
           reason: decision.reason,
           repRange,
           // The tempo the call's history is keyed on (issue #916); null for none.

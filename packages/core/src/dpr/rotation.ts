@@ -286,6 +286,8 @@ export interface DprRotationInput {
   weekStart: number;
   /** First day of the block's deload, when it has one: those weeks push nothing. */
   deloadFrom?: string | null;
+  /** Deload weeks inside the block (their first days, issue #915): they push nothing either. */
+  deloadWeeks?: readonly string[];
 }
 
 export type RotationReason =
@@ -411,6 +413,7 @@ export function computeRotation(input: DprRotationInput): DprRotation {
   );
   const deloadWeek =
     input.deloadFrom != null ? rotationWeekOf(input.deloadFrom, input.weekStart) : null;
+  const deloadWeeks = new Set(input.deloadWeeks ?? []);
   const injuries = (input.injuries ?? []).filter((injury) => !injury.deletedAt);
 
   const sessionsOf = new Map<string, RotationSession[]>();
@@ -441,7 +444,7 @@ export function computeRotation(input: DprRotationInput): DprRotation {
         blocked.set(lift.id, "no_weight");
         continue;
       }
-      if (deloadWeek !== null && week >= deloadWeek) {
+      if ((deloadWeek !== null && week >= deloadWeek) || deloadWeeks.has(week)) {
         blocked.set(lift.id, "deload");
         continue;
       }

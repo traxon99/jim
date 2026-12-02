@@ -6,13 +6,13 @@ import { WEEKLY_SET_TARGETS } from "../history/volume-targets";
 import { type ExerciseCategory, isStrengthExercise } from "../warmups/category";
 import type { DprHistoryEntry } from "./decide";
 import { DPR_DELOAD_WEEK_DAYS, type DprBlockInfo } from "./lift-status";
-import { MISS_RPE } from "./presets";
+import { DELOAD_SETS_KEPT, MISS_RPE } from "./presets";
 import { isFailureSet } from "./set-kinds";
 
 /**
  * Mesocycle mode (issue #250): on top of load, DPR grows each muscle's
- * weekly working sets through a block, RP-style, and the deload week cuts
- * them back. Like every DPR call, the plan is a pure function of set
+ * weekly working sets through a block, RP-style, and a deload week cuts
+ * them back like any deload week (issue #915). Like every DPR call, the plan is a pure function of set
  * history and the block, never stored (ADR-016).
  *
  * Each muscle starts from the weekly sets it got the week before the block
@@ -28,8 +28,8 @@ export const VOLUME_STEP_SETS = 2;
 /** A week whose sets for a muscle average this RPE or more holds its sets. */
 export const VOLUME_HOLD_RPE = 9;
 
-/** The deload week keeps this fraction of the last week's sets. */
-export const VOLUME_DELOAD_FRACTION = 0.5;
+/** A deload week keeps this fraction of the week's planned sets. */
+export const VOLUME_DELOAD_FRACTION = DELOAD_SETS_KEPT;
 
 /**
  * Where growth stops: the top of the hypertrophy range (more sets past it
@@ -171,13 +171,29 @@ export function mesocycleVolumePlan(input: {
   history: readonly DprHistoryEntry[];
   exercises: ReadonlyMap<string, VolumeExercise>;
   block: DprBlockInfo;
+  /** This week is a deload week inside the block (`blockDeloads`, issue #915). */
+  deloadWeek?: boolean;
+  /**
+   * The block's deload weeks so far (their first days, YYYY-MM-DD, as
+   * `blockDeloads` counts weeks): each keeps the plan's sets cut, and the week
+   * after picks the plan up from the week before it.
+   */
+  deloadWeeks?: readonly string[];
   now: Date;
 }): MuscleVolumePlan[] {
   const { block, now } = input;
   const nowWeek = blockWeekOf(block, now) ?? block.weeks;
   const lastWeek = Math.max(1, Math.min(nowWeek, block.weeks));
   const deload = nowWeek === block.weeks + 1;
+  const deloadInBlock = !deload && input.deloadWeek === true;
   const stats = weeklyStats(input.history, input.exercises, block);
+  // A deload week's middle day places it in the block's own weeks.
+  const deloadBlockWeeks = new Set<number>();
+  for (const day of input.deloadWeeks ?? []) {
+    const week = blockWeekOf(block, new Date(Date.parse(`${day}T12:00:00`) + 3 * DAY_MS));
+    if (week !== null && week >= 1 && week <= block.weeks) deloadBlockWeeks.add(week);
+  }
+  if (deloadInBlock) deloadBlockWeeks.add(lastWeek);
 
   const plans: MuscleVolumePlan[] = [];
   for (const [muscle, weeks] of stats) {
@@ -199,18 +215,31 @@ export function mesocycleVolumePlan(input: {
     const planWeeks: MuscleVolumeWeek[] = [];
     let planned = start;
     let call: VolumeWeekCall = "start";
+    // The last week that wasn't a deload: the plan grows from how it went.
+    let judged: number | null = null;
     for (let week = firstWeek; week <= lastWeek; week += 1) {
-      if (week > firstWeek) {
-        const previous = planWeeks[planWeeks.length - 1] as MuscleVolumeWeek;
-        call = nextCall(weeks.get(week - 1), previous.planned);
-        if (call === "add") {
-          planned = Math.min(max, planned + VOLUME_STEP_SETS);
-          if (planned === previous.planned) call = "max";
-        } else if (call === "drop") {
-          planned = Math.max(1, planned - VOLUME_STEP_SETS);
+      const actual = weeks.get(week)?.sets ?? 0;
+      let next = planned;
+      let nextCallFor: VolumeWeekCall = call;
+      if (judged !== null) {
+        nextCallFor = nextCall(weeks.get(judged), planned);
+        if (nextCallFor === "add") {
+          next = Math.min(max, planned + VOLUME_STEP_SETS);
+          if (next === planned) nextCallFor = "max";
+        } else if (nextCallFor === "drop") {
+          next = Math.max(1, planned - VOLUME_STEP_SETS);
         }
       }
-      planWeeks.push({ week, planned, actual: weeks.get(week)?.sets ?? 0, call });
+      if (deloadBlockWeeks.has(week)) {
+        // This week's plan with about 40% fewer sets; the week after picks it up.
+        const cut = Math.max(1, roundHalf(next * VOLUME_DELOAD_FRACTION));
+        planWeeks.push({ week, planned: cut, actual, call: "deload" });
+        continue;
+      }
+      planned = next;
+      call = nextCallFor;
+      planWeeks.push({ week, planned, actual, call });
+      judged = week;
     }
     if (deload) {
       planWeeks.push({

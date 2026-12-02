@@ -28,7 +28,7 @@ export const NOTIFICATION_BADGE_URL = "/icons/badge";
  * `shouldSendReleasePush`).
  */
 export const LATEST_RELEASE_NOTE =
-  "When PRP is unsure of a lift, it now asks for one calibration set near failure to get its numbers right.";
+  "PRP deload weeks now keep your weights and cut your sets, every few weeks or sooner when you're worn down.";
 
 /** At most one "What's new" push per this long (issue #668). */
 export const RELEASE_PUSH_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;
