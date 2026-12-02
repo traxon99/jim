@@ -351,6 +351,13 @@ export const users = pgTable(
       }>()
       .notNull()
       .default({}),
+    // PRP's plateau ladder (issue #914): the rungs the user accepted and the
+    // "Not now"s. Read it with @jim/core's `parsePlateauConfig`; the next rung
+    // and each rung's effect on the call are derived.
+    dprPlateau: jsonb("dpr_plateau")
+      .$type<{ steps?: unknown[]; snoozes?: unknown[] }>()
+      .notNull()
+      .default({}),
   },
   (table) => [
     uniqueIndex("users_username").on(table.username),

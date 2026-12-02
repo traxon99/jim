@@ -18,10 +18,12 @@ import {
 } from "./decide";
 import { rpeAdjustedE1rm } from "./e1rm";
 import { type IncrementOverrides, resolveIncrement } from "./equipment-increments";
-import { type E1rmBand, learnRpeBias } from "./estimate";
+import { roundToIncrement } from "./equipment-increments";
+import { type E1rmBand, e1rmTargetWeight, learnRpeBias, runE1rmFilter } from "./estimate";
 import { type ExperienceLevel, type OnTrackStatus, layoffDays, onTrackStatus } from "./goal";
 import { HELD_RPE_CAP, applyHeld } from "./held";
 import { applyIntensity } from "./intensity";
+import { PLATEAU_TUNING } from "./plateau";
 import { DELOAD_RPE_CAP, DPR_PRESETS, type DprPresetName } from "./presets";
 import { type DprProfile, loadTargetReps, profileForLift, profilePreset } from "./profile";
 import { countsForDpr, dprSetRpe } from "./set-kinds";
@@ -87,6 +89,56 @@ export interface DprLiftCall {
    * prescribed load for a few reps near failure. Null when PRP is sure enough.
    */
   calibration?: CalibrationRequest | null;
+  /** The plateau rung the call runs on (issue #914), or null. */
+  plateau?: DprPlateauCall | null;
+}
+
+/**
+ * What a running plateau rung (issue #914) changes about a lift's call: its
+ * rep range or tempo, or, for a variant, the lift whose e1RM seeds it.
+ * `returning`: the rung just ended, so the first sessions back calibrate.
+ */
+export interface DprPlateauCall {
+  repRange?: RepRange | null;
+  tempo?: string | null;
+  /** The variant stands in for this lift; its e1RM seeds the variant's first session. */
+  seedFrom?: string | null;
+  returning?: boolean;
+}
+
+/**
+ * The first weight at a rung's new key (issue #914): the lift's own e1RM at
+ * the new range or tempo, or a share of the original's for a variant.
+ */
+function plateauSeedWeight(input: {
+  snapshot: DprSnapshot;
+  exerciseId: string;
+  plateau: DprPlateauCall;
+  repRange: RepRange;
+  tempo: string | null;
+  reps: number;
+  rpeCap: number;
+  increment: number;
+  settings: DprUserSettings;
+  now: Date;
+}): number | null {
+  const source = input.plateau.seedFrom ?? input.exerciseId;
+  const bias = snapshotRpeBias(input.snapshot);
+  const { estimate } = runE1rmFilter(liftEstimateSessions(input.snapshot, source), {
+    now: input.now,
+    experience: input.settings.experience,
+    rpeBias: bias,
+    repRange: input.repRange,
+    tempo: input.tempo,
+  });
+  if (!estimate) return null;
+  const e1rm = estimate.e1rm * (input.plateau.seedFrom ? PLATEAU_TUNING.variantSeedShare : 1);
+  const weight = roundToIncrement(
+    e1rmTargetWeight(e1rm, input.reps, input.rpeCap, bias),
+    input.increment,
+    "down",
+  );
+  return weight > 0 ? weight : null;
 }
 
 /** Every session of a lift, keyed on its rep range and tempo, for the e1RM estimate (issue #909). */
@@ -155,16 +207,21 @@ export function callForLift(input: {
    * calibrated (rotation reason "returning", issue #912).
    */
   returning?: boolean;
+  /** A running plateau rung's changes, or one just ended (issue #914). */
+  plateau?: DprPlateauCall | null;
   now: Date;
 }): DprLiftCall {
   const { snapshot, exerciseId, settings, now } = input;
+  const plateau = input.plateau ?? null;
   const profile = profileForLift(snapshot.profiles, exerciseId);
-  const repRange = resolveRepRange(
-    exerciseId,
-    input.target ?? null,
-    snapshot.routineRanges,
-    profile?.repRange ?? settings.defaultRange,
-  );
+  const repRange =
+    plateau?.repRange ??
+    resolveRepRange(
+      exerciseId,
+      input.target ?? null,
+      snapshot.routineRanges,
+      profile?.repRange ?? settings.defaultRange,
+    );
   const increment = resolveIncrement(
     input.equipment,
     settings.units,
@@ -173,23 +230,43 @@ export function callForLift(input: {
   );
   const basePreset = DPR_PRESETS[settings.aggressiveness];
   const preset = profile ? profilePreset(profile, basePreset) : basePreset;
-  const tempo =
-    input.tempo === undefined ? currentTempo(snapshot, exerciseId) : tempoKey(input.tempo);
+  const tempo = plateau?.tempo
+    ? tempoKey(plateau.tempo)
+    : input.tempo === undefined
+      ? currentTempo(snapshot, exerciseId)
+      : tempoKey(input.tempo);
   const sessions = sessionsForKey(snapshot.history, exerciseId, repRange, tempo);
   // A tempo with no history yet starts a fresh comparison seeded from the
   // lift's e1RM at its other tempo (issue #916), like a new rep range.
   const loadFirst = profile?.mode === "load";
+  const startReps = loadFirst ? loadTargetReps(repRange) : repRange.low;
   const seed =
     sessions.length === 0
-      ? tempoSeedWeight({
-          history: snapshot.history,
-          exerciseId,
-          repRange,
-          tempo,
-          repsToFailure:
-            (loadFirst ? loadTargetReps(repRange) : repRange.low) + (10 - preset.rpeCap),
-          increment,
-        })
+      ? ((plateau?.seedFrom
+          ? null
+          : tempoSeedWeight({
+              history: snapshot.history,
+              exerciseId,
+              repRange,
+              tempo,
+              repsToFailure: startReps + (10 - preset.rpeCap),
+              increment,
+            })) ??
+        // A plateau rung's new range, tempo or variant starts from the e1RM (issue #914).
+        (plateau
+          ? plateauSeedWeight({
+              snapshot,
+              exerciseId,
+              plateau,
+              repRange,
+              tempo,
+              reps: startReps,
+              rpeCap: preset.rpeCap,
+              increment,
+              settings,
+              now,
+            })
+          : null))
       : null;
   let decision = decideNextWeight({
     sessions,
@@ -241,7 +318,7 @@ export function callForLift(input: {
           equipment: input.equipment,
           increment,
           rpeBias: snapshotRpeBias(snapshot),
-          returning: input.returning,
+          returning: input.returning === true || plateau?.returning === true,
           pushed: input.held !== true,
           now,
         });
@@ -263,6 +340,7 @@ export function callForLift(input: {
     e1rmBand: estimate?.band ?? null,
     uncertain: estimate?.uncertain ?? true,
     calibration,
+    plateau,
   };
 }
 

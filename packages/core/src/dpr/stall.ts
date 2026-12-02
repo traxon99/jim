@@ -3,6 +3,7 @@ import { E1RM_FILTER_TUNING, runE1rmFilter } from "./estimate";
 import type { ExperienceLevel } from "./goal";
 import { type DprUserSettings, snapshotRpeBias } from "./lift-status";
 import { profileForLift } from "./profile";
+import { type DprRotation, rotationWeekOf } from "./rotation";
 import type { DprSnapshot } from "./snapshot";
 
 /**
@@ -328,4 +329,48 @@ export function liftStallSignal(input: {
         ? (date) => date < rotation.since || weeks.has(rotation.weekOf(date))
         : null,
   });
+}
+
+/**
+ * Every block lift's stall and fatigue signal and the lifter-level flag
+ * (issue #913), as the app and `dpr_status` both read them: weeks the
+ * rotation held a lift don't count toward its expected gain.
+ */
+export function blockStallSignals(input: {
+  block: { startedAt: Date } | null;
+  liftIds: readonly string[];
+  snapshot: DprSnapshot;
+  settings: Pick<DprUserSettings, "experience">;
+  rotation: DprRotation | null;
+  weekStart: number | null | undefined;
+  dayKeyOf: (date: Date) => string;
+  now: Date;
+}): { fatigue: DprFatigue; lifts: Map<string, LiftStallSignal> } {
+  const { block, rotation, dayKeyOf } = input;
+  const weekStart = input.weekStart ?? 0;
+  const rotationOf = new Map(rotation?.lifts.map((lift) => [lift.exerciseId, lift]));
+  return detectFatigue(
+    new Map(
+      input.liftIds.map((id) => {
+        const entry = rotationOf.get(id);
+        return [
+          id,
+          liftStallSignal({
+            snapshot: input.snapshot,
+            exerciseId: id,
+            settings: input.settings,
+            rotation:
+              block && rotation?.rotating && entry
+                ? {
+                    pushedWeeks: entry.pushedWeeks,
+                    since: block.startedAt,
+                    weekOf: (date) => rotationWeekOf(dayKeyOf(date), weekStart),
+                  }
+                : null,
+            now: input.now,
+          }),
+        ];
+      }),
+    ),
+  );
 }

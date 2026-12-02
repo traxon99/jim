@@ -102,6 +102,7 @@ import { mergeExercises } from "./tools/merge-exercises.js";
 import { listOneOffWorkouts, saveOneOffAsRoutine } from "./tools/one-off.js";
 import { createProgram, deleteProgram, listPrograms, updateProgram } from "./tools/programs.js";
 import { setPrpFocus } from "./tools/prp-focus.js";
+import { applyPrpPlateauStep } from "./tools/prp-plateau.js";
 import { setPrpRotation } from "./tools/prp-rotation.js";
 import { setPrpGoal, setPrpTier } from "./tools/prp-tiers.js";
 import { scheduleDateSchema, scheduleWorkout } from "./tools/schedule-workout.js";
@@ -367,7 +368,7 @@ export function createMcpServer(context: UserContext): McpServer {
     {
       title: "PRP status",
       description:
-        "Read-only. Whether PR Progression (PRP, formerly DPR) is on, the PRP goal (strength, size or both) of the block's program, the current training block, and for each focused lift: its tier (main, secondary or accessory, with the inferred tier and any override), its rep ranges, PRP's next call (increase / hold / deload / reenter / insufficient) with weight, target reps, target RPE (stay at or under), reason, and PRP's personal e1RM estimate for the lift with its 80% band and whether it is uncertain (a new lift, a layoff, a rep range or tempo change, an injury), the calibration set PRP asks for today when it is unsure (weight, rep range, RPE to stop at, whether it is a rep-out to failure, and why: uncertain, rpe_off, stale, returning; log it with calibration: true in log_past_workout or edit_workout), baseline / current / goal e1RM with on-track status, and the last 5 decisions. Also this week's PRP rotation: whether it rotates (a novice pushes every lift), how many lifts are pushed and whether that count is automatic, and per lift whether it is pushed (UP-eligible) or held, why (pinned, carried, rotation, all, held, skipped, disliked, injured, returning, deload, no_weight) and its rotation credit. Held lifts STAY at the same weight; a lift back from an injury (returning) is held until a calibration set. Per lift, stall: stalled (flat or falling e1RM over 3+ recent exposures against the expected weekly rate, RPE steady; weeks the rotation held it don't count) or fatigued (RPE up a point or more at the same load over 2-3 exposures, or stalled along with several lifts), with reason (flat, falling, rpe_drift, many_stalled), the observed and expected weekly e1RM rate, and repsLost at the newest load. Top-level fatigue: true when two or more lifts are fatigued or several stall together (reason lifts_fatigued or many_stalled). Top-level deload: deload weeks keep the load and cut working sets about 40% (setsKept 0.6, RPE 7 cap; nextCall.deloadWeek is true and the call is hold at the same weight, or deload when a miss already called it lighter). One comes every everyWeeks trained weeks (novice 6, intermediate 5, advanced 4) or sooner, from the 4th week, when fatigue fired before the week started; active and reason (scheduled, fatigue, block_end) for this week, next for the next scheduled week (null when the block ends first; its own deload week is offered at the end), weeksSince, and past deload weeks.",
+        "Read-only. Whether PR Progression (PRP, formerly DPR) is on, the PRP goal (strength, size or both) of the block's program, the current training block, and for each focused lift: its tier (main, secondary or accessory, with the inferred tier and any override), its rep ranges, PRP's next call (increase / hold / deload / reenter / insufficient) with weight, target reps, target RPE (stay at or under), reason, and PRP's personal e1RM estimate for the lift with its 80% band and whether it is uncertain (a new lift, a layoff, a rep range or tempo change, an injury), the calibration set PRP asks for today when it is unsure (weight, rep range, RPE to stop at, whether it is a rep-out to failure, and why: uncertain, rpe_off, stale, returning; log it with calibration: true in log_past_workout or edit_workout), baseline / current / goal e1RM with on-track status, and the last 5 decisions. Also this week's PRP rotation: whether it rotates (a novice pushes every lift), how many lifts are pushed and whether that count is automatic, and per lift whether it is pushed (UP-eligible) or held, why (pinned, carried, rotation, all, held, skipped, disliked, injured, returning, deload, no_weight) and its rotation credit. Held lifts STAY at the same weight; a lift back from an injury (returning) is held until a calibration set. Per lift, stall: stalled (flat or falling e1RM over 3+ recent exposures against the expected weekly rate, RPE steady; weeks the rotation held it don't count) or fatigued (RPE up a point or more at the same load over 2-3 exposures, or stalled along with several lifts), with reason (flat, falling, rpe_drift, many_stalled), the observed and expected weekly e1RM rate, and repsLost at the newest load. Top-level fatigue: true when two or more lifts are fatigued or several stall together (reason lifts_fatigued or many_stalled). Top-level deload: deload weeks keep the load and cut working sets about 40% (setsKept 0.6, RPE 7 cap; nextCall.deloadWeek is true and the call is hold at the same weight, or deload when a miss already called it lighter). One comes every everyWeeks trained weeks (novice 6, intermediate 5, advanced 4) or sooner, from the 4th week, when fatigue fired before the week started; active and reason (scheduled, fatigue, block_end) for this week, next for the next scheduled week (null when the block ends first; its own deload week is offered at the end), weeksSince, and past deload weeks. Per lift, plateau: the plateau-ladder rung running now (active: range, variant, tempo or volume, with endsOn; during a variant rung nextCall is the variant's call), returning (just back from a rung, so its first sessions ask for a calibration set), and the next rung PRP suggests for a stall (suggestion) or why there is none (hold: not_stalled, active, settling, snoozed, none_fits); act on it with apply_prp_plateau_step.",
       inputSchema: {},
     },
     handle(() => dprStatus(context)),
@@ -432,6 +433,31 @@ export function createMcpServer(context: UserContext): McpServer {
       },
     },
     handle(({ dry_run, ...input }) => setPrpRotation(context, { ...input, dryRun: dry_run })),
+  );
+
+  // The plateau ladder (issue #914): the PRP page's Accept / Not now / End.
+  server.registerTool(
+    "apply_prp_plateau_step",
+    {
+      title: "Apply PRP plateau step",
+      description:
+        "Act on the plateau ladder for one stalled focused lift, as the PRP page's plateau row does. When a lift stalls (dpr_status stall.stalled), PRP suggests one rung at a time (dpr_status plateau.suggestion): range (a different rep range, e.g. 8-10 to 4-6), variant (a close variant done in the lift's place: same movement pattern and main muscle, never a disliked lift or one an open injury keeps out, its first weight seeded from the lift's e1RM), tempo (a paused 3-2-X squat or press, main lifts only) or volume (one more working set a session). A rung runs 3 to 6 weeks (default 4), then the lift goes back to how it was and its first sessions back ask for a calibration set. action accept starts PRP's suggestion, or the rung you pass (variant optionally names the exercise); not_now puts the suggestion off for two weeks, and the next one is the rung after it; end stops the running rung today. Fatigue across lifts is handled by deload weeks, not by this. Returns the lift's plateau state and next call as they come out. Pass dry_run: true to preview.",
+      inputSchema: {
+        exercise: z.string().describe("The focused lift's exercise id or name"),
+        action: z.enum(["accept", "not_now", "end"]),
+        rung: z
+          .enum(["range", "variant", "tempo", "volume"])
+          .optional()
+          .describe("Accept (or put off) this rung instead of PRP's suggestion"),
+        variant: z
+          .string()
+          .optional()
+          .describe('With rung "variant": the exercise id or name to do instead'),
+        weeks: z.number().int().min(3).max(6).optional().describe("How long the rung runs"),
+        dry_run: dryRunParam(false),
+      },
+    },
+    handle(({ dry_run, ...input }) => applyPrpPlateauStep(context, { ...input, dryRun: dry_run })),
   );
 
   server.registerTool(

@@ -48,5 +48,6 @@ export const DEFAULT_SETTINGS: SettingsRow = {
   dprPromptDismissedAt: null,
   dprTierOverrides: {},
   dprRotation: {},
+  dprPlateau: {},
   onboardedAt: null,
 };

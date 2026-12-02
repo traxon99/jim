@@ -456,6 +456,48 @@ describe("dpr_status stall and fatigue (issue #913)", () => {
     expect(bench?.weeklyRate?.expected).toBeGreaterThan(0);
   });
 
+  it("suggests the plateau ladder's next rung for a stalled lift (#914)", () => {
+    const flat = benchRows(
+      [37, 30, 23, 16, 9, 2].map((back) => [back, 195, 8, 8] as [number, number, number, number]),
+    );
+    const plateauInput = {
+      ...input,
+      rows: flat,
+      exercises: input.exercises.map((exercise) =>
+        exercise.id === "bench"
+          ? { ...exercise, mechanic: "compound" as const, primaryMuscles: ["chest"] }
+          : exercise,
+      ),
+      catalog: [
+        {
+          id: "cgbp",
+          name: "Close-Grip Bench Press",
+          equipment: "barbell",
+          mechanic: "compound" as const,
+          primaryMuscles: ["chest", "triceps"],
+        },
+      ],
+    };
+    const first = benchOf(dprStatusFromRows(plateauInput))?.plateau;
+    expect(first).toMatchObject({ active: null, returning: false, hold: null });
+    expect(first?.suggestion?.rung).toBe("range");
+    // Not now on the range rung: two weeks later the variant comes up.
+    const snoozedOn = new Date(now.getTime() - 15 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const later = benchOf(
+      dprStatusFromRows({
+        ...plateauInput,
+        user: {
+          ...input.user,
+          dprPlateau: { snoozes: [{ exerciseId: "bench", rung: "range", on: snoozedOn }] },
+        },
+      }),
+    )?.plateau;
+    expect(later?.suggestion).toMatchObject({
+      rung: "variant",
+      variant: { id: "cgbp", name: "Close-Grip Bench Press" },
+    });
+  });
+
   it("reports RPE up at the same load as fatigue", () => {
     const tiring = benchRows([
       [16, 195, 8, 7],

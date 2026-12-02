@@ -7,7 +7,15 @@ import {
   db,
 } from "@/lib/db/schema";
 import { getDeviceId } from "@/lib/sync/engine";
-import { type SessionIntensity, isWarmupExercise, planSessionExercises, uuidv7 } from "@jim/core";
+import {
+  type SessionIntensity,
+  dayKey,
+  isWarmupExercise,
+  parsePlateauConfig,
+  planSessionExercises,
+  plateauWorkoutLift,
+  uuidv7,
+} from "@jim/core";
 
 export async function startEmptySession(
   userId: string,
@@ -83,15 +91,28 @@ export async function startSessionFromRoutine(
         ).filter((item) => !item.deletedAt)
       : [];
 
-  const exerciseIds = [...new Set([...routineExercises, ...warmupItems].map((i) => i.exerciseId))];
+  // A running plateau rung (issue #914) swaps in its variant or sets its tempo.
+  const settings = await database.settings.get("me");
+  const plateau = settings?.dprEnabled ? parsePlateauConfig(settings.dprPlateau) : null;
+  const today = dayKey(now);
+  const inRoutine = new Set(routineExercises.map((item) => item.exerciseId));
+  const routineItems = plateau
+    ? routineExercises.map((item) => {
+        const lift = plateauWorkoutLift(plateau, item.exerciseId, today);
+        if (lift.exerciseId !== item.exerciseId && inRoutine.has(lift.exerciseId)) return item;
+        return lift.exerciseId === item.exerciseId && lift.tempo === undefined
+          ? item
+          : { ...item, exerciseId: lift.exerciseId, tempo: lift.tempo ?? item.tempo };
+      })
+    : routineExercises;
+
+  const exerciseIds = [...new Set([...routineItems, ...warmupItems].map((i) => i.exerciseId))];
   const exercises = await database.exercises.bulkGet(exerciseIds);
   const warmupExerciseIds = new Set(
     exercises.filter((e) => e != null && isWarmupExercise(e)).map((e) => e?.id),
   );
 
-  const plan = planSessionExercises(routineExercises, warmupItems, (id) =>
-    warmupExerciseIds.has(id),
-  );
+  const plan = planSessionExercises(routineItems, warmupItems, (id) => warmupExerciseIds.has(id));
   for (const { item, position } of plan) {
     const sessionExercise: SessionExerciseRow = {
       id: uuidv7(),

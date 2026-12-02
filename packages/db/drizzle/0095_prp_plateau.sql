@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "dpr_plateau" jsonb DEFAULT '{}'::jsonb NOT NULL;

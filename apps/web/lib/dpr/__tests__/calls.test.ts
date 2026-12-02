@@ -1,4 +1,4 @@
-import { type InjuryExerciseRule, uuidv7 } from "@jim/core";
+import { type InjuryExerciseRule, dayKey, uuidv7 } from "@jim/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   type DprBlockLiftRow,
@@ -854,5 +854,44 @@ describe("calibration sets (issue #912)", () => {
     expect(set.calibration).toBe(true);
     const unmarked = await updateSetCalibration(set, false, testDb);
     expect(unmarked).toMatchObject({ calibration: false, supersedesId: set.id });
+  });
+});
+
+describe("plateau rungs (issue #914)", () => {
+  const today = () => dayKey(new Date());
+  async function plateauContext(dprPlateau: unknown): Promise<DprContext> {
+    const ctx = buildDprContext({
+      settings: { ...DEFAULT_SETTINGS, ...MAIN_TIERS, dprEnabled: true, dprPlateau } as never,
+      blocks: [block],
+      lifts: [lift(BENCH, 0, "220"), lift(ROW, 1, null)],
+      exercises: [...EXERCISES, exercise("cgbp", "Close-Grip Bench", "barbell")],
+      snapshot: await loadDprSnapshot(testDb, { low: 6, high: 8 }),
+      programs: [SIZE_PROGRAM],
+      now: new Date(),
+    });
+    if (!ctx) throw new Error("expected a PRP context");
+    return ctx;
+  }
+  const step = (rung: string, extra: Record<string, unknown>) => ({
+    steps: [{ exerciseId: BENCH, rung, startedOn: today(), weeks: 4, ...extra }],
+  });
+
+  it("gives a running variant the call, seeded below its lift's", async () => {
+    await logSession(BENCH, 3, 185, 8, 7);
+    const ctx = await plateauContext(step("variant", { variantId: "cgbp" }));
+    const variant = dprCallFor(ctx, "cgbp", target(BENCH, 0));
+    expect(variant?.decision.weight).toBeGreaterThan(100);
+    expect(variant?.decision.weight).toBeLessThan(190);
+    // An unfocused lift with no rung still gets no call.
+    expect(dprCallFor(ctx, SQUAT, target(SQUAT, 1))).toBeNull();
+  });
+
+  it("runs a range rung's range, and a volume rung adds a set", async () => {
+    await logSession(BENCH, 3, 185, 8, 7);
+    const ranged = await plateauContext(step("range", { range: { low: 3, high: 5 } }));
+    expect(dprCallFor(ranged, BENCH, target(BENCH, 0))?.repRange).toEqual({ low: 3, high: 5 });
+    const volume = await plateauContext(step("volume", { extraSets: 1 }));
+    expect(dprVolumeSets(volume, BENCH, { targetSets: 3 })).toBe(4);
+    expect(dprVolumeSets(volume, ROW, { targetSets: 3 })).toBeNull();
   });
 });

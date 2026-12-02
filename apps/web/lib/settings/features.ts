@@ -170,3 +170,14 @@ export function showsPrpRotation(
 ): boolean {
   return settings.advancedFeatures !== false && settings.dprEnabled;
 }
+
+/**
+ * Whether the PRP page offers a stalled lift's plateau rung with Accept /
+ * Not now, and End on a running one (issue #914): only in Advanced. A rung
+ * accepted elsewhere (MCP) still runs in Simple mode.
+ */
+export function showsPrpPlateau(
+  settings: Pick<SettingsRow, "advancedFeatures" | "dprEnabled">,
+): boolean {
+  return settings.advancedFeatures !== false && settings.dprEnabled;
+}
