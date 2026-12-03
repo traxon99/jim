@@ -1,3 +1,4 @@
+import { deployAppUrl } from "@jim/core/deploy-env";
 import webpush from "web-push";
 
 /**
@@ -8,9 +9,8 @@ import webpush from "web-push";
 export function configureWebPush(): boolean {
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const privateKey = process.env.VAPID_PRIVATE_KEY;
-  const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  const subject =
-    process.env.VAPID_SUBJECT || (productionHost ? `https://${productionHost}` : undefined);
+  // Defaults to the app's own origin: JIM_APP_URL, else Vercel's production URL (#895).
+  const subject = process.env.VAPID_SUBJECT || deployAppUrl(process.env) || undefined;
   if (!publicKey || !privateKey || !subject) return false;
   webpush.setVapidDetails(subject, publicKey, privateKey);
   return true;

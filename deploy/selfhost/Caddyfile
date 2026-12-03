@@ -1,0 +1,63 @@
+# Jim's front door (issue #899). Two sites:
+#   - the app origin: the web app, plus Supabase Auth (/auth/v1) and Storage
+#     (/storage/v1), so NEXT_PUBLIC_SUPABASE_URL is the app's own URL;
+#   - the MCP origin: the MCP server, which is its own OAuth issuer.
+#
+# JIM_TLS is Caddy's `tls` setting: an email address for automatic Let's
+# Encrypt certificates when Caddy faces the internet itself, or "internal"
+# behind a proxy that already terminates public TLS (e.g. a Cloudflare Tunnel
+# pointed at https://localhost:8443 with No TLS Verify). Either way the
+# containers reach the app and MCP hosts through Caddy directly (network
+# aliases in docker-compose.yml) instead of going out to the internet and
+# back, and they trust Caddy's internal CA for it.
+
+{
+	admin off
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+(proxy_headers) {
+	header_up X-Forwarded-Proto https
+	header_up X-Forwarded-Host {host}
+}
+
+{$JIM_APP_HOST} {
+	tls {$JIM_TLS}
+	encode zstd gzip
+
+	handle_path /auth/v1/* {
+		reverse_proxy gotrue:9999 {
+			import proxy_headers
+		}
+	}
+
+	handle /storage/v1/* {
+		uri strip_prefix /storage/v1
+		reverse_proxy storage:5000 {
+			import proxy_headers
+			header_up X-Forwarded-Prefix /storage/v1
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000 {
+			import proxy_headers
+		}
+	}
+}
+
+{$JIM_MCP_HOST} {
+	tls {$JIM_TLS}
+	encode zstd gzip
+	reverse_proxy mcp:3001 {
+		import proxy_headers
+	}
+}
+
+# Email templates for GoTrue, on the compose network only (see templates/README.md).
+http://:8088 {
+	root * /srv/templates
+	file_server
+}

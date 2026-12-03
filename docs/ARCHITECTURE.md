@@ -33,6 +33,13 @@ Everything else is subordinate to that.
                       (RLS by user_id)
 ```
 
+**Deploy targets.** The diagram holds for both. Hosted: the route handlers on Vercel, the MCP
+server on Fly, Postgres, Auth and Storage on Supabase, delayed jobs on Upstash QStash. Self-hosted
+(docs/SELF-HOSTING.md, ADR-029): one `docker compose` stack where Supabase's own GoTrue and
+storage-api run against Supabase's Postgres image behind Caddy, and a Postgres-backed scheduler
+worker replaces QStash (ADR-028). Which adapter runs is chosen by environment variables
+(`@jim/core/deploy-env`); the app code is the same.
+
 The UI never awaits the network. Every mutation is applied to IndexedDB *and* appended to an
 outbox in one transaction. React reads only from IndexedDB via Dexie live queries, so the screen
 updates the instant the write lands. Sync is a separate, invisible concern.
@@ -331,6 +338,7 @@ jim/
 │   │   ├── lib/sync/        outbox, push/pull, triggers
 │   │   └── public/          manifest, icons, sw.js
 │   └── mcp/                 MCP server (streamable HTTP + OAuth)
+├── deploy/selfhost/         docker compose stack for self-hosting (docs/SELF-HOSTING.md)
 ├── packages/
 │   ├── core/                shared types + pure logic (1RM, volume, PRs, plate math)
 │   └── db/                  Drizzle schema, migrations, RLS policies, seed script

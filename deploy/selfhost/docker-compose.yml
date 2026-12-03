@@ -1,0 +1,329 @@
+# A complete self-hosted Jim on one machine (issues #898, #899;
+# docs/SELF-HOSTING.md). From this directory:
+#
+#   ./init-env.sh          # once: writes .env with fresh secrets
+#   docker compose up -d --build
+#
+# Services: Postgres (Supabase's image: the roles, schemas and auth.uid()
+# hosted Supabase has), GoTrue (auth) and storage-api (progress photos), a
+# one-shot `migrate`, the web app, the MCP server, the scheduler worker
+# (ADR-028), Caddy in front, and a nightly backup (#901).
+
+name: ${COMPOSE_PROJECT_NAME:-jim}
+
+x-web-image: &web-image
+  image: ${JIM_WEB_IMAGE:-jim-web:local}
+
+x-app-env: &app-env
+  # Caddy's internal CA, for reaching the app host through Caddy with
+  # JIM_TLS=internal. Ignored (with a warning) when Caddy has real certs.
+  NODE_EXTRA_CA_CERTS: /caddy-ca/root.crt
+  DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/postgres
+  JIM_DEPLOY_ENV: production
+  JIM_APP_URL: https://${JIM_APP_HOST}
+  JIM_HOST_NAME: ${JIM_HOST_NAME:-Self-hosted}
+  JIM_REGION: ${JIM_REGION:-}
+  JIM_GIT_SHA: ${JIM_GIT_SHA:-}
+  JIM_APP_VERSION: ${JIM_APP_VERSION:-}
+  JIM_SCHEDULER_SECRET: ${JIM_SCHEDULER_SECRET}
+  NEXT_PUBLIC_SUPABASE_URL: https://${JIM_APP_HOST}
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: ${ANON_KEY}
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+  NEXT_PUBLIC_MCP_URL: https://${JIM_MCP_HOST}
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
+  VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+  GYM_CARD_KEY: ${GYM_CARD_KEY}
+  STRAVA_TOKEN_KEY: ${STRAVA_TOKEN_KEY}
+  STRAVA_CLIENT_ID: ${STRAVA_CLIENT_ID:-}
+  STRAVA_CLIENT_SECRET: ${STRAVA_CLIENT_SECRET:-}
+  STRAVA_WEBHOOK_VERIFY_TOKEN: ${STRAVA_WEBHOOK_VERIFY_TOKEN:-}
+  GITHUB_FEEDBACK_REPO: ${GITHUB_FEEDBACK_REPO:-}
+  GITHUB_FEEDBACK_TOKEN: ${GITHUB_FEEDBACK_TOKEN:-}
+
+services:
+  db:
+    image: supabase/postgres:17.6.1.136
+    restart: unless-stopped
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    environment:
+      POSTGRES_HOST: /var/run/postgresql
+      PGPORT: 5432
+      POSTGRES_PORT: 5432
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: postgres
+      POSTGRES_DB: postgres
+      JWT_EXP: 3600
+    volumes:
+      - ./db/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:ro
+      - ./db/jwt.sql:/docker-entrypoint-initdb.d/init-scripts/99-jwt.sql:ro
+      - db-data:/var/lib/postgresql/data
+      - db-config:/etc/postgresql-custom
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  gotrue:
+    image: supabase/gotrue:v2.199.0
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+      caddy: { condition: service_started }
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: https://${JIM_APP_HOST}/auth/v1
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      GOTRUE_DB_MAX_POOL_SIZE: 10
+      GOTRUE_SITE_URL: https://${JIM_APP_HOST}
+      GOTRUE_URI_ALLOW_LIST: https://${JIM_APP_HOST}/**
+      GOTRUE_DISABLE_SIGNUP: ${DISABLE_SIGNUP:-false}
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_EXP: 3600
+      GOTRUE_JWT_SECRET: ${JWT_SECRET}
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "false"
+      # Without SMTP there's no way to deliver a confirmation, so accounts
+      # are confirmed on sign-up (init-env.sh sets this from SMTP_HOST).
+      GOTRUE_MAILER_AUTOCONFIRM: ${MAILER_AUTOCONFIRM:-true}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_ADMIN_EMAIL:-}
+      GOTRUE_SMTP_HOST: ${SMTP_HOST:-}
+      GOTRUE_SMTP_PORT: ${SMTP_PORT:-587}
+      GOTRUE_SMTP_USER: ${SMTP_USER:-}
+      GOTRUE_SMTP_PASS: ${SMTP_PASS:-}
+      GOTRUE_SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-Jim}
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_RECOVERY: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_INVITE: /auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: /auth/v1/verify
+      # Links carry a token_hash for Jim's /auth/confirm (templates/README.md).
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://caddy:8088/confirmation.html
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: http://caddy:8088/recovery.html
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Confirm your Jim account
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: Reset your Jim password
+      # /admin needs TOTP (ADR-023).
+      GOTRUE_MFA_TOTP_ENROLL_ENABLED: "true"
+      GOTRUE_MFA_TOTP_VERIFY_ENABLED: "true"
+      GOTRUE_MFA_MAX_ENROLLED_FACTORS: 10
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: 30
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9999/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  storage:
+    image: supabase/storage-api:v1.98.7
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+      # storage-api's migrations reference auth.uid() and auth.users.
+      gotrue: { condition: service_healthy }
+    environment:
+      ANON_KEY: ${ANON_KEY}
+      SERVICE_KEY: ${SERVICE_ROLE_KEY}
+      AUTH_JWT_SECRET: ${JWT_SECRET}
+      DATABASE_URL: postgres://supabase_storage_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      STORAGE_PUBLIC_URL: https://${JIM_APP_HOST}/storage/v1
+      REQUEST_ALLOW_X_FORWARDED_PATH: "true"
+      FILE_SIZE_LIMIT: 52428800
+      STORAGE_BACKEND: file
+      GLOBAL_S3_BUCKET: stub
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      TENANT_ID: stub
+      REGION: local
+      ENABLE_IMAGE_TRANSFORMATION: "false"
+    volumes:
+      - storage-data:/var/lib/storage
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:5000/status"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  # One-shot: Jim's Drizzle migrations, the exercise catalog seed, then the
+  # "Jim updated" push (only sends for a new release note). Runs on every
+  # `up`; web, mcp and worker wait for it to finish.
+  migrate:
+    <<: *web-image
+    restart: "no"
+    healthcheck:
+      disable: true
+    depends_on:
+      db: { condition: service_healthy }
+      gotrue: { condition: service_healthy }
+      storage: { condition: service_healthy }
+    environment:
+      <<: *app-env
+    volumes:
+      - caddy-ca:/caddy-ca:ro
+    working_dir: /repo
+    command:
+      - sh
+      - -ec
+      - |
+        cd /repo/packages/db
+        node_modules/.bin/tsx src/migrate.ts
+        node_modules/.bin/tsx src/seed/index.ts
+        cd /repo/apps/web
+        node_modules/.bin/tsx scripts/send-release-push.ts
+
+  web:
+    <<: *web-image
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: https://${JIM_APP_HOST}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${ANON_KEY}
+        NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+        NEXT_PUBLIC_MCP_URL: https://${JIM_MCP_HOST}
+        JIM_APP_VERSION: ${JIM_APP_VERSION:-}
+        JIM_GIT_SHA: ${JIM_GIT_SHA:-}
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      caddy: { condition: service_started }
+    environment:
+      <<: *app-env
+    volumes:
+      - caddy-ca:/caddy-ca:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  mcp:
+    image: ${JIM_MCP_IMAGE:-jim-mcp:local}
+    build:
+      context: ../..
+      dockerfile: apps/mcp/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      caddy: { condition: service_started }
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/postgres
+      SUPABASE_URL: https://${JIM_APP_HOST}
+      SUPABASE_ANON_KEY: ${ANON_KEY}
+      MCP_ISSUER_URL: https://${JIM_MCP_HOST}
+      NODE_EXTRA_CA_CERTS: /caddy-ca/root.crt
+      PORT: 3001
+      JIM_WEB_URL: https://${JIM_APP_HOST}
+      JIM_HOST_NAME: ${JIM_HOST_NAME:-Self-hosted}
+      JIM_REGION: ${JIM_REGION:-}
+      JIM_GIT_SHA: ${JIM_GIT_SHA:-}
+      JIM_APP_VERSION: ${JIM_APP_VERSION:-}
+      JIM_SCHEDULER_SECRET: ${JIM_SCHEDULER_SECRET}
+      GITHUB_FEEDBACK_REPO: ${GITHUB_FEEDBACK_REPO:-}
+      GITHUB_FEEDBACK_TOKEN: ${GITHUB_FEEDBACK_TOKEN:-}
+    volumes:
+      - caddy-ca:/caddy-ca:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # The Postgres scheduler's worker (ADR-028): delivers rest timer pushes,
+  # idle alerts and Strava posts to the web app over the compose network.
+  worker:
+    <<: *web-image
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      web: { condition: service_started }
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/postgres
+      JIM_SCHEDULER_SECRET: ${JIM_SCHEDULER_SECRET}
+      JIM_SCHEDULER_TARGET_URL: http://web:3000
+    working_dir: /repo/packages/db
+    command: ["node_modules/.bin/tsx", "src/scheduler-worker.ts"]
+    # The web image's own healthcheck probes port 3000, which this doesn't serve.
+    healthcheck:
+      disable: true
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    # Runs Caddy, then publishes its internal CA's root certificate to the
+    # caddy-ca volume (world-readable) for the app containers to trust.
+    command:
+      - sh
+      - -c
+      - |
+        caddy run --config /etc/caddy/Caddyfile --adapter caddyfile &
+        root=/data/caddy/pki/authorities/local/root.crt
+        for i in $$(seq 60); do [ -f $$root ] && break; sleep 1; done
+        [ -f $$root ] && cp $$root /caddy-ca/root.crt && chmod 644 /caddy-ca/root.crt
+        wait
+    ports:
+      - ${JIM_HTTP_BIND:-80}:80
+      - ${JIM_HTTPS_BIND:-443}:443
+    environment:
+      JIM_APP_HOST: ${JIM_APP_HOST}
+      JIM_MCP_HOST: ${JIM_MCP_HOST}
+      JIM_TLS: ${JIM_TLS:?set JIM_TLS to an ACME email or "internal"}
+    networks:
+      default:
+        # Containers resolve the public hosts to Caddy, not the internet.
+        aliases:
+          - ${JIM_APP_HOST}
+          - ${JIM_MCP_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./templates:/srv/templates:ro
+      - caddy-data:/data
+      - caddy-config:/config
+      - caddy-ca:/caddy-ca
+
+  # Nightly pg_dump plus the photo objects, kept locally and optionally
+  # copied off the box (issue #901, backup/backup.sh).
+  backup:
+    image: jim-backup:local
+    build: ./backup
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PGHOST: db
+      # supabase_admin is the image's superuser: it can read the auth and
+      # storage schemas in full. Same password as postgres (db/roles.sql).
+      PGUSER: supabase_admin
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: postgres
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
+      BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-4}
+      # e.g. "offsite:jim-backups", with the remote defined by the
+      # RCLONE_CONFIG_OFFSITE_* variables below (docs/SELF-HOSTING.md).
+      BACKUP_RCLONE_REMOTE: ${BACKUP_RCLONE_REMOTE:-}
+      RCLONE_CONFIG_OFFSITE_TYPE: ${RCLONE_CONFIG_OFFSITE_TYPE:-s3}
+      RCLONE_CONFIG_OFFSITE_PROVIDER: ${RCLONE_CONFIG_OFFSITE_PROVIDER:-Other}
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${RCLONE_CONFIG_OFFSITE_ENDPOINT:-}
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID:-}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY:-}
+      RCLONE_CONFIG_OFFSITE_REGION: ${RCLONE_CONFIG_OFFSITE_REGION:-auto}
+    volumes:
+      - ./backup:/backup-scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+      - storage-data:/storage:ro
+    entrypoint: ["sh", "/backup-scripts/loop.sh"]
+
+volumes:
+  db-data:
+  db-config:
+  storage-data:
+  caddy-data:
+  caddy-config:
+  caddy-ca:

@@ -1,9 +1,11 @@
 import {
   type DbOrTx,
+  enqueueJob,
   markStravaFailed,
   postedStravaActivities,
   queueStravaPosts,
   requeueFailedStravaPost,
+  schedulerBackend,
   sessions,
   stravaActivities,
   stravaConnections,
@@ -12,12 +14,14 @@ import {
 import { and, eq, sql } from "drizzle-orm";
 import type { UserContext } from "../context.js";
 import { withUserWrite } from "../context.js";
+import { getDb } from "../db.js";
 import { MCP_DEVICE_ID } from "./create-routine.js";
 
 /**
  * Strava sync (issue #836). The connection is made in the app (Settings →
  * Account → Strava), so Claude can read its state and post workouts but not
- * connect it. Posting is a QStash message to the web app's
+ * connect it. Posting is a QStash message (or, self-hosted, a row in the
+ * Postgres scheduler's queue — issue #897) to the web app's
  * `/api/strava/post`, which holds the tokens and does the Strava call; the
  * strava_activities row it claims keeps a workout from posting twice.
  */
@@ -25,12 +29,32 @@ import { MCP_DEVICE_ID } from "./create-routine.js";
 const QSTASH_DEFAULT_URL = "https://qstash.upstash.io";
 const POST_DELAY_SECONDS = 20;
 
-/** What publishing needs: the QStash token and the web app's public URL. */
+/**
+ * What publishing needs: the QStash token and the web app's public URL, or
+ * the self-hosted scheduler's secret (its worker knows where the app is).
+ */
 export function stravaQueueConfigured(): boolean {
-  return Boolean(process.env.QSTASH_TOKEN) && Boolean(process.env.JIM_WEB_URL);
+  const backend = schedulerBackend();
+  if (backend === "qstash") return Boolean(process.env.JIM_WEB_URL);
+  return backend === "postgres";
 }
 
 async function publishPost(userId: string, sessionId: string, update = false): Promise<void> {
+  if (schedulerBackend() === "postgres") {
+    // The server's own connection: scheduled_jobs has no policies for the
+    // impersonated user the tools run as.
+    const slot = update ? stravaUpdateSlot(sessionId) : null;
+    await enqueueJob(getDb(), {
+      path: "/api/strava/post",
+      body: update ? { userId, sessionId, update: true } : { userId, sessionId },
+      runAt: slot
+        ? new Date(slot.notBefore * 1000)
+        : new Date(Date.now() + POST_DELAY_SECONDS * 1000),
+      retries: 4,
+      dedupKey: slot?.deduplicationId,
+    });
+    return;
+  }
   const destination = new URL("/api/strava/post", process.env.JIM_WEB_URL).href;
   const base = (process.env.QSTASH_URL || QSTASH_DEFAULT_URL).replace(/\/$/, "");
   const response = await fetch(`${base}/v2/publish/${destination}`, {

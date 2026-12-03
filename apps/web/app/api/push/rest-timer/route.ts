@@ -6,8 +6,8 @@ import {
   restTimerFireUrl,
 } from "@/lib/pwa/rest-timer-push";
 import { configureWebPush } from "@/lib/pwa/web-push-server";
+import { scheduleJob, schedulerConfigured } from "@/lib/scheduler";
 import { pushSubscriptions, restTimerPushes } from "@jim/db";
-import { Client } from "@upstash/qstash";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
@@ -21,7 +21,9 @@ import { NextResponse } from "next/server";
  * Replaces any rest already pending for the user; the earlier QStash message
  * still arrives but finds its row gone and sends nothing.
  *
- * 503 when QStash or VAPID isn't configured, 404 when `endpoint` isn't one of
+ * Delivered by QStash, or the self-hosted Postgres scheduler (#897).
+ *
+ * 503 when no scheduler or VAPID isn't configured, 404 when `endpoint` isn't one of
  * the user's stored subscriptions: either way the client falls back to its
  * own page-side notification.
  */
@@ -31,7 +33,7 @@ export async function POST(request: Request) {
   const start = parseRestTimerStart(parsed.body, new Date());
   if (!start) return NextResponse.json({ error: "Invalid rest timer" }, { status: 400 });
 
-  if (!process.env.QSTASH_TOKEN || !configureWebPush()) {
+  if (!schedulerConfigured() || !configureWebPush()) {
     return NextResponse.json({ error: "Rest timer push is not configured" }, { status: 503 });
   }
 
@@ -56,7 +58,7 @@ export async function POST(request: Request) {
       // Inside the transaction on purpose: if publishing fails, the row
       // rolls back too and the client falls back to its local notification.
       const body: RestTimerFirePayload = { userId, endsAt: start.endsAt.toISOString() };
-      await new Client().publishJSON({
+      await scheduleJob({
         url: restTimerFireUrl(request.url),
         body,
         notBefore: Math.ceil(start.endsAt.getTime() / 1000),

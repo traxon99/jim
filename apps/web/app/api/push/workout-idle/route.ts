@@ -6,9 +6,9 @@ import {
   parseWorkoutIdleStart,
   workoutIdleFireUrl,
 } from "@/lib/pwa/workout-idle-push";
+import { scheduleJob, schedulerConfigured } from "@/lib/scheduler";
 import { autoEndAt, idleReminderAt } from "@jim/core";
 import { pushSubscriptions, workoutIdlePushes } from "@jim/db";
-import { Client } from "@upstash/qstash";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
   const start = parseWorkoutIdleStart(parsed.body, now);
   if (!start) return NextResponse.json({ error: "Invalid workout activity" }, { status: 400 });
 
-  if (!process.env.QSTASH_TOKEN || !configureWebPush()) {
+  if (!schedulerConfigured() || !configureWebPush()) {
     return NextResponse.json({ error: "Workout idle push is not configured" }, { status: 503 });
   }
 
@@ -97,7 +97,7 @@ export async function POST(request: Request) {
         lastActivityAt: start.lastActivityAt.toISOString(),
         stage,
       };
-      await new Client().publishJSON({
+      await scheduleJob({
         url: workoutIdleFireUrl(request.url),
         body,
         notBefore: Math.ceil(at.getTime() / 1000),

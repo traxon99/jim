@@ -7,9 +7,9 @@ import {
   isWorkoutIdleFirePayload,
   workoutIdleFireUrl,
 } from "@/lib/pwa/workout-idle-push";
+import { scheduleJob, verifyScheduledRequest } from "@/lib/scheduler";
 import { autoEndAt } from "@jim/core";
 import { pushSubscriptions, sessions, users, workoutIdlePushes } from "@jim/db";
-import { Client, Receiver } from "@upstash/qstash";
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
@@ -26,17 +26,11 @@ import { NextResponse } from "next/server";
  * the row. Every no-op answers 2xx so QStash doesn't retry it.
  */
 export async function POST(request: Request) {
-  const signature = request.headers.get("upstash-signature");
   const rawBody = await request.text();
-  if (!process.env.QSTASH_CURRENT_SIGNING_KEY || !process.env.QSTASH_NEXT_SIGNING_KEY) {
-    return NextResponse.json({ error: "QStash signing keys are not configured" }, { status: 503 });
-  }
-  if (!signature) return NextResponse.json({ error: "Missing signature" }, { status: 401 });
   const fireUrl = workoutIdleFireUrl(request.url);
-  const valid = await new Receiver()
-    .verify({ signature, body: rawBody, url: fireUrl })
-    .catch(() => false);
-  if (!valid) return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+  // QStash's signature, or the self-hosted scheduler's (#897).
+  const rejected = await verifyScheduledRequest(request, rawBody, fireUrl);
+  if (rejected) return rejected;
 
   let body: unknown;
   try {
@@ -79,7 +73,7 @@ export async function POST(request: Request) {
       // Inside the transaction so a failed publish fails the callback, and
       // QStash's retry gets another go at scheduling it.
       const next: WorkoutIdleFirePayload = { ...body, stage: "end" };
-      await new Client().publishJSON({
+      await scheduleJob({
         url: fireUrl,
         body: next,
         notBefore: Math.ceil(endAt.getTime() / 1000),

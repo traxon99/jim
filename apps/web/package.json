@@ -8,7 +8,7 @@
     "dev:shot": "tsx scripts/dev-stack/shot.ts",
     "mockup:render": "tsx scripts/mockup/render.mts",
     "admin": "tsx scripts/admin.ts",
-    "prebuild": "node scripts/prebuild.mjs",
+    "prebuild": "tsx scripts/prebuild.ts",
     "build": "next build",
     "start": "next start",
     "test": "vitest run",

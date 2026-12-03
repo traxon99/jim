@@ -1881,3 +1881,34 @@ export const stravaActivities = pgTable(
     ),
   ],
 ).enableRLS();
+
+/**
+ * Delayed jobs for the self-hosted scheduler (issue #897, ADR-028): the
+ * Postgres stand-in for Upstash QStash. Each row is one HTTP callback to the
+ * web app (`path`, e.g. /api/push/rest-timer/fire) with a JSON body, due at
+ * `run_at`. The scheduler worker (src/scheduler-worker.ts) claims due rows
+ * with FOR UPDATE SKIP LOCKED, POSTs them signed with JIM_SCHEDULER_SECRET,
+ * and retries with backoff like QStash. Only used when QSTASH_TOKEN is unset.
+ * RLS is on with no policies: only the server's own connection reaches it.
+ */
+export const scheduledJobs = pgTable(
+  "scheduled_jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    path: text("path").notNull(),
+    body: jsonb("body").notNull(),
+    runAt: timestamp("run_at", { withTimezone: true }).notNull(),
+    retries: integer("retries").notNull().default(3),
+    attempts: integer("attempts").notNull().default(0),
+    /** Same key while a job is pending → enqueued once (QStash's deduplication id). */
+    dedupKey: text("dedup_key"),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("scheduled_jobs_due_idx").on(t.runAt).where(sql`done_at IS NULL`),
+    uniqueIndex("scheduled_jobs_dedup_idx").on(t.dedupKey),
+  ],
+).enableRLS();
