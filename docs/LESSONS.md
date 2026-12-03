@@ -218,6 +218,11 @@ Answer each one that your diff touches. If you can't verify one from here, say s
       `aria-label` (#545; guard test for selects).
 
 **Release**
+- [ ] Adding a server dependency with native binaries, or a large file a server route reads? Check
+      it isn't traced into every function (`.next/server/**/*.nft.json` after `next build`). Each
+      Vercel deployment keeps its own copy, and the free plan's 10 GB of Function Storage filled
+      when `sharp` rode along in all of them. Keep `outputFileTracingExcludes` in `next.config.ts`
+      current (guard test).
 - [ ] `LATEST_RELEASE_NOTE` in `apps/web/lib/pwa/notifications.ts` describes *this* change. Every
       merge re-sends it, so a stale note goes out again (#115).
 - [ ] `pnpm lint`, `pnpm typecheck` and `pnpm test` pass locally. jsdom tests can't catch layout
