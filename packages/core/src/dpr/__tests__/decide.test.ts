@@ -153,6 +153,11 @@ describe("decideNextWeight — misses and deloads", () => {
     expect(decide(sessions).weight).toBe(165);
   });
 
+  it("keeps a drop right after a miss rather than holding at the usual weight", () => {
+    const sessions = [s3(28, 195, 6), s3(25, 200, 5), s3(22, 200, 6)];
+    expect(decide(sessions)).toMatchObject({ call: "hold", weight: 195 });
+  });
+
   it("resets the miss streak once the weight changes", () => {
     const sessions = [s3(28, 195, 5), s3(25, 200, 5), s3(22, 200, 5)];
     const d = decide(sessions);
@@ -531,5 +536,77 @@ describe("decideNextWeight — last session (PRP popover)", () => {
 
   it("is null with no history", () => {
     expect(decide([], "moderate", { fallbackWeight: 100 }).last).toBeNull();
+  });
+});
+
+describe("decideNextWeight — STAY at the usual weight (issue #938)", () => {
+  it("doesn't let one lighter session become the STAY weight", () => {
+    // RDL at 185, then a lighter 135 week PRP didn't ask for.
+    const sessions = [s3(28, 135, 8, 6), s3(25, 185, 7), s3(22, 185, 7), s3(19, 185, 6)];
+    const d = decide(sessions);
+    expect(d).toMatchObject({ call: "hold", weight: 185, previousWeight: 185, streak: 0 });
+    // The reps aimed for are the last ones done at 185.
+    expect(d.targetReps).toBe(7);
+  });
+
+  it("holds at the rounded median of recent weights", () => {
+    // Median of 135, 180, 185, 190, 185 is 185.
+    const sessions = [
+      s3(28, 135, 8, 6),
+      s3(25, 180, 7),
+      s3(22, 185, 7),
+      s3(19, 190, 6, 9),
+      s3(16, 185, 7),
+    ];
+    expect(decide(sessions).weight).toBe(185);
+    // An even window takes the middle two's mean, rounded to the increment: 135, 180, 185, 190 → 182.5.
+    expect(decide(sessions.slice(0, 4)).weight).toBe(182.5);
+  });
+
+  it("keeps a drop after misses, and PRP's own DOWN", () => {
+    const sessions = [s3(28, 135, 8, 6), s3(25, 200, 4, 9), s3(22, 200, 4, 9), s3(19, 200, 4, 9)];
+    // The session before 135 was a miss, so the drop is kept.
+    expect(decide(sessions).weight).toBe(135);
+    // A deload PRP called, then followed, stands.
+    const followed = [s3(28, 180, 7), s3(25, 200, 4, 9), s3(22, 200, 4, 9), s3(19, 200, 4, 9)];
+    expect(decide(followed).weight).toBe(180);
+  });
+
+  it("caps the STAY weight at PRP's own call before the lighter session", () => {
+    // Misses at 200 → PRP's DOWN to 180, followed once, then a lighter 135.
+    // The median is 200, but PRP was asking for 180.
+    const sessions = [
+      s3(28, 135, 8, 6),
+      s3(25, 180, 7),
+      s3(22, 200, 4, 9),
+      s3(19, 200, 4, 9),
+      s3(16, 200, 4, 9),
+    ];
+    expect(decide(sessions)).toMatchObject({ call: "hold", weight: 180 });
+  });
+
+  it("keeps a heavier session as the weight to beat", () => {
+    const sessions = [s3(28, 195, 7, 8.5), s3(25, 185, 7), s3(22, 185, 7)];
+    expect(decide(sessions)).toMatchObject({ call: "hold", weight: 195 });
+  });
+
+  it("ignores sessions before a layoff and keeps an injury-lightened session", () => {
+    const afterLayoff = [s3(28, 135, 8, 6), s3(10, 185, 7), s3(7, 185, 7)];
+    expect(decide(afterLayoff).weight).not.toBe(185);
+    const sessions = [s3(28, 135, 8, 6), s3(25, 185, 7), s3(22, 185, 7)];
+    const injured = decideNextWeight({
+      sessions,
+      repRange: range,
+      preset: DPR_PRESETS.moderate,
+      increment: 2.5,
+      now: day(30),
+      injured: true,
+    });
+    expect(injured.weight).not.toBe(185);
+  });
+
+  it("leaves light days out of the window", () => {
+    const light = { ...s3(28, 135, 8, 6), intensity: "light" as const };
+    expect(decide([light, s3(25, 185, 7), s3(22, 185, 7)]).weight).toBe(185);
   });
 });

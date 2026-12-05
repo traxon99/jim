@@ -38,6 +38,7 @@ import {
   buildProfileContext,
   calibrationSetOrdinal,
   callForLift,
+  capPrpSets,
   dayKey,
   deloadSets,
   goalProgramOf,
@@ -259,7 +260,7 @@ export function dprVolumeSets(
   }
   // A volume rung (issue #914) adds a set or two on top of the plan.
   const extra = plateauExtraSets(ctx.plateau, exerciseId, ctx.today);
-  if (extra > 0) return (planned ?? routineSets) + extra;
+  if (extra > 0) return capPrpSets((planned ?? routineSets) + extra);
   return planned;
 }
 

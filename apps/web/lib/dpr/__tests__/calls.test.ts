@@ -913,5 +913,9 @@ describe("plateau rungs (issue #914)", () => {
     const volume = await plateauContext(step("volume", { extraSets: 1 }));
     expect(dprVolumeSets(volume, BENCH, { targetSets: 3 })).toBe(4);
     expect(dprVolumeSets(volume, ROW, { targetSets: 3 })).toBeNull();
+    // Never past 4 working sets (issue #938).
+    const two = await plateauContext(step("volume", { extraSets: 2 }));
+    expect(dprVolumeSets(two, BENCH, { targetSets: 3 })).toBe(4);
+    expect(dprVolumeSets(volume, BENCH, { targetSets: 4 })).toBe(4);
   });
 });

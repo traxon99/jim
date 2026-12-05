@@ -18,8 +18,9 @@ import { countsForDpr, dprSetRpe } from "./set-kinds";
  * the new engine's. 2: tier × goal progression profiles (issue #908).
  * 3: the e1RM estimate judges RPE and sizes jumps (issue #909).
  * 4: calibration sets weigh most in the estimate and the RPE bias (issue #912).
+ * 5: STAY holds at the median recent weight after a lighter session (issue #938).
  */
-export const DPR_ENGINE_VERSION = 4;
+export const DPR_ENGINE_VERSION = 5;
 
 export interface DprSuggestion {
   call: DprCall;

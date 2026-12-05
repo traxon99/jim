@@ -34,6 +34,17 @@ describe("applyHeld", () => {
     expect(applyHeld(none, range).targetReps).toBe(6);
   });
 
+  it("doesn't take reps from a lighter last session (issue #938)", () => {
+    const lighter = decision({
+      call: "hold",
+      weight: 185,
+      previousWeight: 185,
+      targetReps: 7,
+      last: { date: new Date(), weight: 135, sets: 3, reps: 8, rpe: 6 },
+    });
+    expect(applyHeld(lighter, range)).toMatchObject({ weight: 185, targetReps: 7 });
+  });
+
   it("gives a plain hold a rep target and says it's held", () => {
     const held = applyHeld(decision({ call: "hold", weight: 200, targetReps: null }), range);
     expect(held).toMatchObject({ call: "hold", weight: 200, targetReps: 7 });

@@ -1,4 +1,5 @@
 import type { ExperienceLevel } from "../dpr/goal";
+import { PRP_MAX_WORKING_SETS } from "../dpr/presets";
 import type { Muscle } from "../exercises/muscles";
 import { type ExercisePreferenceMap, isPickable, orderByPreference } from "../exercises/preference";
 import type { ExerciseUsage } from "../exercises/usage";
@@ -599,7 +600,7 @@ type Role = "main" | "compound" | "isolation";
 
 const PRESCRIPTIONS: Readonly<Record<ProgramGoal, Record<Role, Prescription>>> = {
   strength: {
-    main: { sets: 5, reps: 3, repsHigh: 5 },
+    main: { sets: 4, reps: 3, repsHigh: 5 },
     compound: { sets: 3, reps: 6, repsHigh: 8 },
     isolation: { sets: 3, reps: 8, repsHigh: 12 },
   },
@@ -619,7 +620,10 @@ function prescribe(goal: ProgramGoal, role: Role, experience: ExperienceLevel): 
   const base = PRESCRIPTIONS[goal][role];
   // Novices recover from less volume; advanced lifters need a bit more on the big lifts.
   if (experience === "novice") return { ...base, sets: Math.min(base.sets, 3) };
-  if (experience === "advanced" && role !== "isolation") return { ...base, sets: base.sets + 1 };
+  // Never past PRP's per-exercise cap (issue #938): a fifth working set is too much for one lift.
+  if (experience === "advanced" && role !== "isolation") {
+    return { ...base, sets: Math.min(PRP_MAX_WORKING_SETS, base.sets + 1) };
+  }
   return base;
 }
 

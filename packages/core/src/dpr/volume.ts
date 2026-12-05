@@ -7,7 +7,7 @@ import { type ExerciseCategory, isStrengthExercise } from "../warmups/category";
 import type { DprHistoryEntry } from "./decide";
 import { DPR_DELOAD_WEEK_DAYS, type DprBlockInfo } from "./lift-status";
 import { withBlockWeeks } from "./phase-block";
-import { DELOAD_SETS_KEPT, MISS_RPE } from "./presets";
+import { DELOAD_SETS_KEPT, MISS_RPE, capPrpSets } from "./presets";
 import { isFailureSet } from "./set-kinds";
 
 /**
@@ -266,7 +266,8 @@ export function mesocycleVolumePlan(input: {
  * How many working sets an exercise gets this week: the routine's sets
  * scaled by how far its primary muscles' plans have moved from where they
  * started, so every exercise for a muscle shares the added (or dropped)
- * sets. Null when no primary muscle has a plan.
+ * sets, never more than `PRP_MAX_WORKING_SETS`. Null when no primary
+ * muscle has a plan.
  */
 export function volumeAdjustedSets(
   baseSets: number,
@@ -281,5 +282,5 @@ export function volumeAdjustedSets(
   }
   if (ratios.length === 0) return null;
   const ratio = ratios.reduce((sum, r) => sum + r, 0) / ratios.length;
-  return Math.max(1, Math.round(baseSets * ratio));
+  return capPrpSets(baseSets * ratio);
 }
