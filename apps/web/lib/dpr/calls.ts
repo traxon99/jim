@@ -25,6 +25,7 @@ import {
   type LiftStallSignal,
   type MuscleVolumePlan,
   type OnTrackStatus,
+  PRP_MAX_WORKING_SETS,
   type SessionIntensity,
   applyDprProfiles,
   applyPlateauRanges,
@@ -38,6 +39,7 @@ import {
   buildProfileContext,
   calibrationSetOrdinal,
   callForLift,
+  capPrpSets,
   dayKey,
   deloadSets,
   goalProgramOf,
@@ -233,10 +235,12 @@ export function buildDprContext(input: {
 /**
  * This week's working sets for an exercise when PRP changes them: in
  * mesocycle mode (issue #250) the routine's sets scaled by its muscles'
- * plans, and in a deload week (issue #915) about 40% fewer. Null when
- * neither applies, the routine sets no count, or the routine item has its
- * own progression rule (issue #255), which then owns its sets: one automatic
- * system per lift (ADR-016).
+ * plans, in a deload week (issue #915) about 40% fewer, and a volume rung's
+ * extra sets (issue #914), never past `PRP_MAX_WORKING_SETS` (issue #938); a
+ * routine asking for more than that gets the cap. Null when none applies,
+ * the routine sets no count, or the routine item has its own progression
+ * rule (issue #255), which then owns its sets: one automatic system per lift
+ * (ADR-016).
  */
 export function dprVolumeSets(
   ctx: DprContext | null,
@@ -252,15 +256,17 @@ export function dprVolumeSets(
   if (ruleOf(target)) return null;
   const exercise = ctx.exercises.get(exerciseId);
   if (!exercise) return null;
+  const strength = isStrengthExercise(exercise);
   // The volume plan cuts a deload week's sets itself.
   const planned = ctx.volume ? volumeAdjustedSets(routineSets, exercise, ctx.volume) : null;
   if (ctx.deload.current) {
-    return planned ?? (isStrengthExercise(exercise) ? deloadSets(routineSets) : null);
+    return planned ?? (strength ? deloadSets(routineSets) : null);
   }
   // A volume rung (issue #914) adds a set or two on top of the plan.
   const extra = plateauExtraSets(ctx.plateau, exerciseId, ctx.today);
-  if (extra > 0) return (planned ?? routineSets) + extra;
-  return planned;
+  if (extra > 0) return capPrpSets((planned ?? routineSets) + extra);
+  if (planned !== null) return planned;
+  return strength && routineSets > PRP_MAX_WORKING_SETS ? PRP_MAX_WORKING_SETS : null;
 }
 
 export type DprCallInfo = DprLiftCall;

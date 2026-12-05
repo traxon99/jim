@@ -185,10 +185,13 @@ describe("mesocycleVolumePlan", () => {
 describe("volumeAdjustedSets", () => {
   const plans = planFor(growing, day(22));
 
-  it("scales a routine's sets by its muscle's growth", () => {
-    // chest is at 16 of a 10-set start.
+  it("scales a routine's sets by its muscle's growth, never past 4 (issue #938)", () => {
+    // chest is at 16 of a 10-set start: 3 × 1.6 = 4.8 rounds to 5, capped at 4.
     expect(volumeAdjustedSets(3, { primaryMuscles: ["chest"], secondaryMuscles: [] }, plans)).toBe(
-      5,
+      4,
+    );
+    expect(volumeAdjustedSets(5, { primaryMuscles: ["chest"], secondaryMuscles: [] }, plans)).toBe(
+      4,
     );
     expect(volumeAdjustedSets(2, { primaryMuscles: ["chest"], secondaryMuscles: [] }, plans)).toBe(
       3,

@@ -19,6 +19,7 @@ import {
   OUTPERFORM_MAX_JUMP_PCT,
   OUTPERFORM_RPE_MARGIN,
   SHORT_REST_RPE_CREDIT,
+  STAY_TUNING,
 } from "./presets";
 import { type DprProfile, loadTargetReps, profilePreset } from "./profile";
 import { countsForDpr, dprSetRpe, isFailureSet } from "./set-kinds";
@@ -188,8 +189,13 @@ interface Summary {
 
 function summarize(session: DprSession, topSetOnly = false): Summary | null {
   const sets: WorkingSet[] = [];
+  // A calibration set (issue #912) is a heavier probe for the estimate, not
+  // the working weight: the call reads the session's other sets.
+  const probe = (set: DprSet) => set.calibration === true;
+  const onlyProbes = session.sets.every((set) => !countsForDpr(set.kind) || probe(set));
   for (const set of session.sets) {
     if (!countsForDpr(set.kind) || set.weight === null || set.reps === null) continue;
+    if (probe(set) && !onlyProbes) continue;
     if (set.weight <= 0 || set.reps <= 0) continue;
     sets.push({
       weight: set.weight,
@@ -387,11 +393,74 @@ function outperformance(
   return { suggested, weight };
 }
 
+function median(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? (sorted[mid] as number)
+    : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2;
+}
+
+/**
+ * The weight PRP holds a lift at (issue #938) after a session lifted lighter
+ * than PRP asked: the higher of the rounded median top weight of its recent
+ * non-light sessions (`STAY_TUNING`, stopping at a layoff) and the weight
+ * before the drop, so a lift that was climbing keeps its latest weight. It
+ * never goes under what was last lifted (going heavier is progress) or over
+ * what PRP asked for going into that session, so PRP's own DOWN or EASE
+ * stands. A drop right after a miss, or a miss at the lighter weight, keeps
+ * the lighter weight. `depth` bounds the replays of earlier calls.
+ */
+function stayWeight(
+  input: DecideInput,
+  decisive: readonly Summary[],
+  eligible: readonly Summary[],
+  increment: number,
+  depth: number,
+): number {
+  const judged = eligible[0] as Summary;
+  const lifted = judged.topWeight;
+  const before = eligible[1];
+  if (!before || depth >= STAY_TUNING.windowSessions) return lifted;
+  if (isMiss(judged, input.repRange)) return lifted;
+  if (before.topWeight > lifted && isMiss(before, input.repRange)) return lifted;
+  const newest = decisive[0] as Summary;
+  const layoff = LAYOFF_REENTRY[LAYOFF_REENTRY.length - 1]?.minDays ?? Number.POSITIVE_INFINITY;
+  const window: Summary[] = [];
+  for (const s of decisive) {
+    if (window.length >= STAY_TUNING.windowSessions) break;
+    if (daysBetween(s.date, newest.date) > STAY_TUNING.windowDays) break;
+    const after = window[window.length - 1];
+    if (after && daysBetween(s.date, after.date) >= layoff) break;
+    window.push(s);
+  }
+  const prior = daysBetween(before.date, judged.date) < layoff ? before.topWeight : 0;
+  const usual = Math.max(
+    roundToIncrement(median(window.map((s) => s.topWeight)), increment),
+    prior,
+  );
+  if (usual <= lifted) return lifted;
+  // What PRP asked for going into the lighter session.
+  const asked = decideCore(
+    {
+      ...input,
+      sessions: input.sessions.filter((s) => s.date < judged.date),
+      estimateSessions: input.estimateSessions?.filter((s) => s.date < judged.date),
+      now: judged.date,
+      fallbackWeight: null,
+    },
+    false,
+    depth + 1,
+  );
+  if (asked.weight === null) return lifted;
+  return Math.max(lifted, Math.min(usual, asked.weight));
+}
+
 export function decideNextWeight(input: DecideInput): DprDecision {
   return decideCore(input, true);
 }
 
-function decideCore(input: DecideInput, detectOutperformance: boolean): DprDecision {
+function decideCore(input: DecideInput, detectOutperformance: boolean, depth = 0): DprDecision {
   const { topSetOnly } = rulesFor(input);
   const filter = runE1rmFilter(input.estimateSessions ?? input.sessions, {
     now: input.now,
@@ -403,7 +472,7 @@ function decideCore(input: DecideInput, detectOutperformance: boolean): DprDecis
     topSetOnly,
   });
   return {
-    ...decideCall(input, detectOutperformance, filter.estimate, filter.steps),
+    ...decideCall(input, detectOutperformance, filter.estimate, filter.steps, depth),
     last: lastSession(input.sessions, topSetOnly),
     estimate: filter.estimate,
   };
@@ -431,6 +500,7 @@ function decideCall(
   detectOutperformance: boolean,
   estimate: E1rmEstimate | null,
   steps: readonly EstimateStep[],
+  depth: number,
 ): DprDecision {
   const { repRange, increment, now } = input;
   const rules = rulesFor(input);
@@ -466,8 +536,10 @@ function decideCall(
     steps,
   );
   const latestEligible = eligible[0];
-  // Learn from what was actually lifted, including user overrides.
-  const current = latestEligible?.topWeight ?? latestDecisive.topWeight;
+  // Learn from what was actually lifted, including user overrides, except a
+  // lighter session than PRP asked for: that holds at the usual weight.
+  const lifted = latestEligible?.topWeight ?? latestDecisive.topWeight;
+  const current = latestEligible ? stayWeight(input, decisive, eligible, increment, depth) : lifted;
 
   const gapDays = daysBetween(latest.date, now);
   const reentry = LAYOFF_REENTRY.find((r) => gapDays >= r.minDays);
@@ -489,6 +561,21 @@ function decideCall(
       previousWeight: latestDecisive.topWeight,
       targetReps: null,
       reason: "Add RPE for PRP",
+      streak: 0,
+    };
+  }
+
+  if (current !== lifted) {
+    // Lifted lighter than PRP asked: STAY at the usual weight, aiming for the
+    // reps last done there.
+    const atUsual = eligible.find((s) => s.topWeight === current);
+    const usualReps = atUsual ? Math.min(...atUsual.topSets.map((set) => set.reps)) : startReps;
+    return {
+      call: "hold",
+      weight: current,
+      previousWeight: current,
+      targetReps: Math.min(repRange.high, Math.max(repRange.low, usualReps)),
+      reason: `Went lighter last time (${formatNumber(lifted)}) — staying at ${formatNumber(current)}`,
       streak: 0,
     };
   }

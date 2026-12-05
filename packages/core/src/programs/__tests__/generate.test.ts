@@ -175,9 +175,22 @@ describe("generateProgram", () => {
       input({ goal: "strength", daysPerWeek: 3, sessionMinutes: 30, focusLifts: ["deadlift"] }),
     );
     const dayB = result.template.days[1]?.routine;
-    expect(dayB?.items[0]).toMatchObject({ slug: "barbell-deadlift", sets: 5, reps: 3 });
+    expect(dayB?.items[0]).toMatchObject({ slug: "barbell-deadlift", sets: 4, reps: 3 });
     expect(result.focusSlugs).toEqual(["barbell-deadlift"]);
     expect(result.template.notes).toContain("Deadlift");
+  });
+
+  it("never prescribes more than 4 working sets for one exercise (issue #938)", () => {
+    for (const goal of ["strength", "hypertrophy", "general"] as const) {
+      for (const experience of ["novice", "intermediate", "advanced"] as const) {
+        const result = generateProgram(
+          input({ goal, experience, daysPerWeek: 4, sessionMinutes: 60 }),
+        );
+        for (const day of result.template.days) {
+          for (const item of day.routine.items) expect(item.sets).toBeLessThanOrEqual(4);
+        }
+      }
+    }
   });
 
   it("keeps focus lifts even when the session is too short for the whole day", () => {

@@ -10,8 +10,9 @@ export const HELD_RPE_CAP = 8;
 
 /**
  * A held lift's call: the engine's UP or STAY becomes STAY at the weight it
- * was judged from, never UP. Its rep target is last time's reps (else the
- * bottom of the range), kept inside the range. DOWN, EASE, a light day and a
+ * was judged from, never UP. Its rep target is last time's reps when last
+ * time was at that weight (else the call's own target, else the bottom of
+ * the range), kept inside the range. DOWN, EASE, a light day and a
  * call still waiting on RPE stand as they are: holding never hides a safety
  * call.
  */
@@ -19,7 +20,9 @@ export function applyHeld(decision: DprDecision, repRange: RepRange): DprDecisio
   if (decision.call !== "increase" && decision.call !== "hold") return decision;
   const weight = decision.call === "increase" ? decision.previousWeight : decision.weight;
   if (weight === null) return decision;
-  const reps = decision.last?.reps ?? repRange.low;
+  // A lighter last session (issue #938) says nothing about reps at the STAY weight.
+  const last = decision.last?.weight === weight ? decision.last.reps : null;
+  const reps = last ?? decision.targetReps ?? repRange.low;
   return {
     ...decision,
     call: "hold",
