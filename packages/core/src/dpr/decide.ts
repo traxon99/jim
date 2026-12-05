@@ -19,8 +19,7 @@ import {
   OUTPERFORM_MAX_JUMP_PCT,
   OUTPERFORM_RPE_MARGIN,
   SHORT_REST_RPE_CREDIT,
-  STAY_WINDOW_DAYS,
-  STAY_WINDOW_SESSIONS,
+  STAY_TUNING,
 } from "./presets";
 import { type DprProfile, loadTargetReps, profilePreset } from "./profile";
 import { countsForDpr, dprSetRpe, isFailureSet } from "./set-kinds";
@@ -190,8 +189,13 @@ interface Summary {
 
 function summarize(session: DprSession, topSetOnly = false): Summary | null {
   const sets: WorkingSet[] = [];
+  // A calibration set (issue #912) is a heavier probe for the estimate, not
+  // the working weight: the call reads the session's other sets.
+  const probe = (set: DprSet) => set.calibration === true;
+  const onlyProbes = session.sets.every((set) => !countsForDpr(set.kind) || probe(set));
   for (const set of session.sets) {
     if (!countsForDpr(set.kind) || set.weight === null || set.reps === null) continue;
+    if (probe(set) && !onlyProbes) continue;
     if (set.weight <= 0 || set.reps <= 0) continue;
     sets.push({
       weight: set.weight,
@@ -398,36 +402,43 @@ function median(values: readonly number[]): number {
 }
 
 /**
- * The weight PRP holds a lift at (issue #938): the rounded median top weight
- * of its recent non-light sessions (`STAY_WINDOW_SESSIONS` within
- * `STAY_WINDOW_DAYS`, stopping at a layoff), so one session lifted lighter
- * than PRP asked doesn't become the STAY weight. It never goes under what
- * was last lifted (going heavier is progress) or over what PRP asked for
- * going into that session, so PRP's own DOWN or EASE stands. A drop right
- * after a missed session, or with an open injury, keeps the lighter weight.
+ * The weight PRP holds a lift at (issue #938) after a session lifted lighter
+ * than PRP asked: the higher of the rounded median top weight of its recent
+ * non-light sessions (`STAY_TUNING`, stopping at a layoff) and the weight
+ * before the drop, so a lift that was climbing keeps its latest weight. It
+ * never goes under what was last lifted (going heavier is progress) or over
+ * what PRP asked for going into that session, so PRP's own DOWN or EASE
+ * stands. A drop right after a miss, or a miss at the lighter weight, keeps
+ * the lighter weight. `depth` bounds the replays of earlier calls.
  */
 function stayWeight(
   input: DecideInput,
   decisive: readonly Summary[],
   eligible: readonly Summary[],
   increment: number,
+  depth: number,
 ): number {
   const judged = eligible[0] as Summary;
   const lifted = judged.topWeight;
-  if (input.injured) return lifted;
   const before = eligible[1];
-  if (before && before.topWeight > lifted && isMiss(before, input.repRange)) return lifted;
+  if (!before || depth >= STAY_TUNING.windowSessions) return lifted;
+  if (isMiss(judged, input.repRange)) return lifted;
+  if (before.topWeight > lifted && isMiss(before, input.repRange)) return lifted;
   const newest = decisive[0] as Summary;
+  const layoff = LAYOFF_REENTRY[LAYOFF_REENTRY.length - 1]?.minDays ?? Number.POSITIVE_INFINITY;
   const window: Summary[] = [];
   for (const s of decisive) {
-    if (window.length >= STAY_WINDOW_SESSIONS) break;
-    if (daysBetween(s.date, newest.date) > STAY_WINDOW_DAYS) break;
+    if (window.length >= STAY_TUNING.windowSessions) break;
+    if (daysBetween(s.date, newest.date) > STAY_TUNING.windowDays) break;
     const after = window[window.length - 1];
-    const layoff = LAYOFF_REENTRY[LAYOFF_REENTRY.length - 1]?.minDays ?? Number.POSITIVE_INFINITY;
     if (after && daysBetween(s.date, after.date) >= layoff) break;
     window.push(s);
   }
-  const usual = roundToIncrement(median(window.map((s) => s.topWeight)), increment);
+  const prior = daysBetween(before.date, judged.date) < layoff ? before.topWeight : 0;
+  const usual = Math.max(
+    roundToIncrement(median(window.map((s) => s.topWeight)), increment),
+    prior,
+  );
   if (usual <= lifted) return lifted;
   // What PRP asked for going into the lighter session.
   const asked = decideCore(
@@ -439,6 +450,7 @@ function stayWeight(
       fallbackWeight: null,
     },
     false,
+    depth + 1,
   );
   if (asked.weight === null) return lifted;
   return Math.max(lifted, Math.min(usual, asked.weight));
@@ -448,7 +460,7 @@ export function decideNextWeight(input: DecideInput): DprDecision {
   return decideCore(input, true);
 }
 
-function decideCore(input: DecideInput, detectOutperformance: boolean): DprDecision {
+function decideCore(input: DecideInput, detectOutperformance: boolean, depth = 0): DprDecision {
   const { topSetOnly } = rulesFor(input);
   const filter = runE1rmFilter(input.estimateSessions ?? input.sessions, {
     now: input.now,
@@ -460,7 +472,7 @@ function decideCore(input: DecideInput, detectOutperformance: boolean): DprDecis
     topSetOnly,
   });
   return {
-    ...decideCall(input, detectOutperformance, filter.estimate, filter.steps),
+    ...decideCall(input, detectOutperformance, filter.estimate, filter.steps, depth),
     last: lastSession(input.sessions, topSetOnly),
     estimate: filter.estimate,
   };
@@ -488,6 +500,7 @@ function decideCall(
   detectOutperformance: boolean,
   estimate: E1rmEstimate | null,
   steps: readonly EstimateStep[],
+  depth: number,
 ): DprDecision {
   const { repRange, increment, now } = input;
   const rules = rulesFor(input);
@@ -526,7 +539,7 @@ function decideCall(
   // Learn from what was actually lifted, including user overrides, except a
   // lighter session than PRP asked for: that holds at the usual weight.
   const lifted = latestEligible?.topWeight ?? latestDecisive.topWeight;
-  const current = latestEligible ? stayWeight(input, decisive, eligible, increment) : lifted;
+  const current = latestEligible ? stayWeight(input, decisive, eligible, increment, depth) : lifted;
 
   const gapDays = daysBetween(latest.date, now);
   const reentry = LAYOFF_REENTRY.find((r) => gapDays >= r.minDays);

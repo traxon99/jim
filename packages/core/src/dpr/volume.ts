@@ -282,5 +282,5 @@ export function volumeAdjustedSets(
   }
   if (ratios.length === 0) return null;
   const ratio = ratios.reduce((sum, r) => sum + r, 0) / ratios.length;
-  return capPrpSets(baseSets * ratio);
+  return capPrpSets(capPrpSets(baseSets) * ratio);
 }

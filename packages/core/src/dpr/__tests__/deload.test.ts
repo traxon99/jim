@@ -41,9 +41,8 @@ function schedule(
 describe("deloadSets", () => {
   it("keeps about 60% of the sets, at least one", () => {
     expect(DELOAD_SETS_KEPT).toBe(0.6);
-    expect([1, 2, 3, 4, 5, 6].map(deloadSets)).toEqual([1, 1, 2, 2, 3, 4]);
-    // Never past PRP's 4-set cap (issue #938).
-    expect(deloadSets(10)).toBe(4);
+    // From the 4-set cap (issue #938): 5 and 6 sets are already 4.
+    expect([1, 2, 3, 4, 5, 6].map(deloadSets)).toEqual([1, 1, 2, 2, 2, 2]);
   });
 });
 

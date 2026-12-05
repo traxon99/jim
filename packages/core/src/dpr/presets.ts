@@ -109,8 +109,20 @@ export const DELOAD_SETS_KEPT = 0.6;
 /** A deload week's sets stay at or under this RPE. */
 export const DELOAD_RPE_CAP = 7;
 
-/** The most working sets PRP ever gives one exercise in a session (issue #938). */
-export const PRP_MAX_WORKING_SETS = 4;
+/**
+ * Jackson's volume and STAY rules (issue #938). `maxWorkingSets`: the most
+ * working sets PRP ever gives one exercise in a session. The STAY weight is
+ * the rounded median top weight of the last `windowSessions` non-light
+ * sessions from `windowDays` back, so one lighter session doesn't become the
+ * new normal.
+ */
+export const STAY_TUNING = {
+  maxWorkingSets: 4,
+  windowSessions: 5,
+  windowDays: 42,
+} as const;
+
+export const PRP_MAX_WORKING_SETS = STAY_TUNING.maxWorkingSets;
 
 /** A working-set count PRP gives an exercise, kept to 1–`PRP_MAX_WORKING_SETS`. */
 export function capPrpSets(sets: number): number {
@@ -119,7 +131,7 @@ export function capPrpSets(sets: number): number {
 
 /** A deload week's working sets: about 40% fewer, at least one. */
 export function deloadSets(sets: number): number {
-  return capPrpSets(sets * DELOAD_SETS_KEPT);
+  return capPrpSets(capPrpSets(sets) * DELOAD_SETS_KEPT);
 }
 
 /**
@@ -130,14 +142,6 @@ export const LAYOFF_REENTRY: readonly { minDays: number; pct: number }[] = [
   { minDays: 28, pct: 0.1 },
   { minDays: 14, pct: 0.05 },
 ];
-
-/**
- * The STAY weight (issue #938) is the rounded median top weight of the last
- * few non-light sessions, so one lighter session doesn't become the new
- * normal: at most this many sessions, from this many days back.
- */
-export const STAY_WINDOW_SESSIONS = 5;
-export const STAY_WINDOW_DAYS = 42;
 
 /** Rep range used when neither the routine nor any past routine sets one. */
 export const DPR_DEFAULT_REP_RANGE = { low: 6, high: 10 } as const;

@@ -882,12 +882,14 @@ issue.
   everywhere. Blocks past their planned end also migrated to running phases.
 
 **Amended by Jackson (#938).** PRP never gives one exercise more than 4 working sets
-(`PRP_MAX_WORKING_SETS`): the volume plan, a volume rung, a deload week and the program generator
-all stop there. A routine's own count is the lifter's and is left alone. The STAY weight is the
-rounded median top weight of the last 5 non-light sessions within 6 weeks (stopping at a layoff),
-so one session lifted lighter than PRP asked doesn't become the new normal. It never drops under the
-last weight lifted, never rises over what PRP asked for going into that session, and a drop right
-after a miss or with an open injury stands.
+(`STAY_TUNING.maxWorkingSets`): the volume plan, a volume rung, a deload week (cut from the capped
+count), the program generator, and a routine asking for more on a PRP lift all stop there. After a
+session lifted lighter than PRP asked, the STAY weight is the higher of the rounded median top weight
+of the last 5 non-light sessions within 6 weeks (stopping at a layoff) and the weight just before the
+drop, so a lighter week doesn't become the new normal. It never drops under the last weight lifted,
+never rises over what PRP asked for going into that session, and a drop after a miss (or a miss at
+the lighter weight) stands. Injury-shaped sessions are already light days. A calibration set no
+longer counts as the session's working weight; it feeds the estimate only.
 
 **Rejected: storing the rotation or the estimate.** A stored rotation would go stale the moment a
 set is edited or a sick day is marked, and would need its own sync and conflict rules for a value

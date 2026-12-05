@@ -540,6 +540,17 @@ describe("decideNextWeight — last session (PRP popover)", () => {
 });
 
 describe("decideNextWeight — STAY at the usual weight (issue #938)", () => {
+  it("doesn't take a calibration set as the working weight", () => {
+    const calibrated = session(28, [
+      { kind: "working", weight: 205, reps: 5, rpe: 9, calibration: true },
+      working(185, 8),
+      working(185, 8),
+    ]);
+    const d = decide([calibrated, s3(25, 185, 8), s3(22, 185, 8)]);
+    expect(d.previousWeight).toBe(185);
+    expect(d.call).not.toBe("hold");
+  });
+
   it("doesn't let one lighter session become the STAY weight", () => {
     // RDL at 185, then a lighter 135 week PRP didn't ask for.
     const sessions = [s3(28, 135, 8, 6), s3(25, 185, 7), s3(22, 185, 7), s3(19, 185, 6)];
@@ -590,19 +601,29 @@ describe("decideNextWeight — STAY at the usual weight (issue #938)", () => {
     expect(decide(sessions)).toMatchObject({ call: "hold", weight: 195 });
   });
 
-  it("ignores sessions before a layoff and keeps an injury-lightened session", () => {
+  it("ignores sessions before a layoff", () => {
     const afterLayoff = [s3(28, 135, 8, 6), s3(10, 185, 7), s3(7, 185, 7)];
     expect(decide(afterLayoff).weight).not.toBe(185);
-    const sessions = [s3(28, 135, 8, 6), s3(25, 185, 7), s3(22, 185, 7)];
-    const injured = decideNextWeight({
-      sessions,
-      repRange: range,
-      preset: DPR_PRESETS.moderate,
-      increment: 2.5,
-      now: day(30),
-      injured: true,
-    });
-    expect(injured.weight).not.toBe(185);
+  });
+
+  it("keeps a climbing lift at its latest weight before the drop", () => {
+    // Median of 135, 185, 180, 175, 170 is 175, but the lift was at 185.
+    const sessions = [
+      s3(28, 135, 8, 6),
+      s3(25, 185, 7),
+      s3(22, 180, 7),
+      s3(19, 175, 7),
+      s3(16, 170, 7),
+    ];
+    expect(decide(sessions)).toMatchObject({ call: "hold", weight: 185 });
+  });
+
+  it("keeps the lighter weight after a miss at it", () => {
+    const sessions = [s3(28, 180, 5, 9), s3(25, 185, 6, 9), s3(22, 185, 6, 9), s3(19, 185, 6, 9)];
+    expect(decide(sessions).weight).toBe(180);
+    // A wildly off session (135 × 4 after 185 × 7) reads as a one-off, not a miss.
+    const offDay = [s3(28, 135, 4, 9.5), s3(25, 185, 7), s3(22, 185, 7), s3(19, 185, 7)];
+    expect(decide(offDay).weight).toBe(185);
   });
 
   it("leaves light days out of the window", () => {

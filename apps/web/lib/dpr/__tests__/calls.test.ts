@@ -574,6 +574,13 @@ describe("mesocycle mode (issue #250)", () => {
     expect(dprVolumeSets(null, BENCH, { targetSets: 3 })).toBeNull();
   });
 
+  it("never gives a lift more than 4 working sets (issue #938)", () => {
+    const off = build({ ...volumeBlock, volumeMode: false });
+    expect(dprVolumeSets(off, BENCH, { targetSets: 5 })).toBe(4);
+    expect(dprVolumeSets(off, BENCH, { targetSets: 4 })).toBeNull();
+    expect(dprVolumeSets(build(volumeBlock), BENCH, { targetSets: 6 })).toBeLessThanOrEqual(4);
+  });
+
   it("leaves an exercise with its own progression rule (issue #255) alone", () => {
     expect(
       dprVolumeSets(build(volumeBlock), BENCH, {
@@ -614,7 +621,8 @@ describe("deload weeks (issue #915)", () => {
     const ctx = build(deloadBlock);
     expect(ctx?.deload.current?.reason).toBe("block_end");
     expect(dprVolumeSets(ctx, BENCH, { targetSets: 3 })).toBe(2);
-    expect(dprVolumeSets(ctx, ROW, { targetSets: 5 })).toBe(3);
+    // From the 4-set cap (issue #938): 5 sets deload from 4.
+    expect(dprVolumeSets(ctx, ROW, { targetSets: 5 })).toBe(2);
     expect(dprVolumeSets(ctx, BENCH, { targetSets: 1 })).toBe(1);
   });
 
