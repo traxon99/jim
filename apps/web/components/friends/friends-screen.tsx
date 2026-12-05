@@ -315,7 +315,11 @@ function PersonRow({
   return (
     <div className="flex items-center gap-3 rounded-full border border-zinc-200 py-1 pl-2 pr-1 dark:border-zinc-800">
       {href ? (
-        <Link href={href} data-ripple className="flex min-w-0 flex-1 items-center gap-3 rounded-full">
+        <Link
+          href={href}
+          data-ripple
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-full"
+        >
           {main}
         </Link>
       ) : (
