@@ -363,7 +363,7 @@ export function HistoryHome({ userId }: { userId: string }) {
                 <Link
                   href="/workout"
                   data-ripple
-                  className="flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-accent-foreground"
+                  className="flex min-h-11 items-center rounded-full bg-accent px-5 text-sm font-medium text-accent-foreground"
                 >
                   Start a workout
                 </Link>

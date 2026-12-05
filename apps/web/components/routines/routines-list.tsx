@@ -128,7 +128,7 @@ function FolderCard({
           type="button"
           onClick={() => setOpen((current) => !current)}
           aria-expanded={open}
-          className="-mx-3 flex min-h-12 w-[calc(100%+1.5rem)] items-center gap-3 px-3 text-left"
+          className={`-mx-3 flex min-h-12 w-[calc(100%+1.5rem)] items-center gap-3 px-3 text-left ${open ? "rounded-t-card" : "rounded-card"}`}
         >
           <Folder
             className="h-5 w-5 shrink-0 text-zinc-500"

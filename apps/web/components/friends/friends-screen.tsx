@@ -77,7 +77,7 @@ export function FriendsScreen() {
             <button
               type="button"
               onClick={() => void refresh()}
-              className="min-h-11 rounded-lg border border-zinc-300 px-4 text-sm font-medium dark:border-zinc-700"
+              className="min-h-11 rounded-full border border-zinc-300 px-5 text-sm font-medium dark:border-zinc-700"
             >
               Try again
             </button>
@@ -315,7 +315,7 @@ function PersonRow({
   return (
     <div className="flex items-center gap-3 rounded-full border border-zinc-200 py-1 pl-2 pr-1 dark:border-zinc-800">
       {href ? (
-        <Link href={href} data-ripple className="flex min-w-0 flex-1 items-center gap-3">
+        <Link href={href} data-ripple className="flex min-w-0 flex-1 items-center gap-3 rounded-full">
           {main}
         </Link>
       ) : (
