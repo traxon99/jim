@@ -158,7 +158,7 @@ export function HistoryHome({ userId }: { userId: string }) {
               // A one-off workout (issue #798): a dashed tile, like its Lift card.
               <span
                 aria-hidden="true"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border-[1.5px] border-dashed border-zinc-900/35 text-zinc-500 dark:border-white/35 dark:text-zinc-400"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control border-[1.5px] border-dashed border-zinc-900/35 text-zinc-500 dark:border-white/35 dark:text-zinc-400"
               >
                 <Dumbbell className="h-4 w-4" strokeWidth={2} />
               </span>
@@ -167,7 +167,7 @@ export function HistoryHome({ userId }: { userId: string }) {
             ) : (
               <span
                 aria-hidden="true"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-zinc-900/[0.06] text-zinc-500 dark:bg-white/10"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-zinc-900/[0.06] text-zinc-500 dark:bg-white/10"
               >
                 <Dumbbell className="h-4 w-4" strokeWidth={2} />
               </span>
@@ -363,7 +363,7 @@ export function HistoryHome({ userId }: { userId: string }) {
                 <Link
                   href="/workout"
                   data-ripple
-                  className="flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-accent-foreground"
+                  className="flex min-h-11 items-center rounded-full bg-accent px-5 text-sm font-medium text-accent-foreground"
                 >
                   Start a workout
                 </Link>

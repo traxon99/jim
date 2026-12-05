@@ -95,7 +95,7 @@ export function RoutineIconTile({
 
 const TILE_SIZE = {
   sm: "h-[26px] w-[26px] rounded-lg",
-  md: "h-8 w-8 rounded-[10px]",
-  lg: "h-11 w-11 rounded-xl",
+  md: "h-8 w-8 rounded-control",
+  lg: "h-11 w-11 rounded-control",
 } as const;
 const ICON_SIZE = { sm: "h-3.5 w-3.5", md: "h-4 w-4", lg: "h-5 w-5" } as const;

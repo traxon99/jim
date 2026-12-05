@@ -36,7 +36,7 @@ import { UpNextCard } from "./up-next-card";
  * icon over the label and a one-line hint (#787).
  */
 const TILE =
-  "surface press flex min-h-[92px] w-full min-w-0 flex-col items-start gap-2 p-3 text-left disabled:opacity-50";
+  "surface press flex min-h-[92px] [--surface-radius:var(--radius-tile)] w-full min-w-0 flex-col items-start gap-2 p-3 text-left disabled:opacity-50";
 
 const EYEBROW_FORMAT = new Intl.DateTimeFormat(undefined, {
   weekday: "long",
@@ -60,7 +60,7 @@ function QuickTile({
     <>
       <span
         aria-hidden="true"
-        className={`flex h-[30px] w-[30px] items-center justify-center rounded-[9px] text-white ${tint}`}
+        className={`flex h-[30px] w-[30px] items-center justify-center rounded-control text-white ${tint}`}
       >
         {icon}
       </span>

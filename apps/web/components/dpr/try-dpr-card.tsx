@@ -30,7 +30,7 @@ export function TryDprCard({ completedSessionCount }: { completedSessionCount: n
   // A single row below the user's routines, not a half-screen card above
   // them (issue #329); the Progression page explains the rest.
   return (
-    <section className="flex items-center gap-2 rounded-lg border border-accent py-1 pr-1 pl-3">
+    <section className="flex items-center gap-2 rounded-full border border-accent py-1 pr-1 pl-4">
       <TrendingUp className="h-5 w-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
       <Link href="/progression" className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
         <span className="text-sm font-semibold">Try PRP</span>
@@ -41,7 +41,7 @@ export function TryDprCard({ completedSessionCount }: { completedSessionCount: n
       <button
         type="button"
         onClick={() => void dismiss()}
-        className="min-h-11 shrink-0 px-3 text-sm font-medium text-zinc-500 dark:text-zinc-400"
+        className="min-h-11 shrink-0 rounded-full px-3 text-sm font-medium text-zinc-500 dark:text-zinc-400"
       >
         Not now
       </button>
