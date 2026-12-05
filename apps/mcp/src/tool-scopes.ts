@@ -48,6 +48,7 @@ export const READ_TOOLS = new Set([
   "admin_health",
   "admin_list_users",
   "admin_get_user",
+  "admin_lifting_report",
   "admin_audit_log",
 ]);
 

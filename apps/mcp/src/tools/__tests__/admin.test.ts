@@ -12,6 +12,7 @@ import {
   adminFeedback,
   adminGetUser,
   adminHealth,
+  adminLiftingReport,
   adminListUsers,
   adminOverview,
   adminRequestUpdate,
@@ -21,6 +22,7 @@ import {
   adminUpdateUserSettings,
   isAdmin,
 } from "../admin.js";
+import { logPastWorkout } from "../log-past-workout.js";
 
 // USER_A is the admin; USER_B is the account being looked after.
 describe.skipIf(!process.env.TEST_DATABASE_URL)("MCP admin tools (#811)", () => {
@@ -176,5 +178,59 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("MCP admin tools (#811)", () => 
       "not_configured",
     ]);
     expect(health.databaseBytes).toBeGreaterThan(0);
+  });
+  it("pulls a user's lifting report, audited, refused for non-admins (#934)", async () => {
+    await owner`UPDATE users SET time_zone = 'America/Los_Angeles', units = 'lb' WHERE id = ${USER_B}`;
+    await owner`
+      INSERT INTO exercises (slug, name, tracking_type, primary_muscles)
+      VALUES ('bench-press', 'Bench Press', 'weight_reps', '{chest}')
+      ON CONFLICT DO NOTHING`;
+    await logPastWorkout(user, {
+      startedAt: "2026-11-02T17:00:00-08:00",
+      durationMinutes: 60,
+      exercises: [
+        {
+          exercise: "bench press",
+          sets: [
+            { weight: 185, reps: 5, rpe: 8 },
+            { weight: 185, reps: 5, rpe: 9 },
+          ],
+        },
+      ],
+    });
+    await logPastWorkout(user, {
+      startedAt: "2026-11-09T17:00:00-08:00",
+      durationMinutes: 45,
+      exercises: [{ exercise: "bench press", sets: [{ weight: 195, reps: 5 }] }],
+    });
+
+    await expect(
+      adminLiftingReport(user, { user: USER_A, from: "2026-11-01", to: "2026-11-14" }),
+    ).rejects.toThrow(ADMIN_ONLY_MESSAGE);
+    await expect(
+      adminLiftingReport(admin, { user: "@bee", from: "2026-11-14", to: "2026-11-01" }),
+    ).rejects.toThrow("after");
+
+    const result = await adminLiftingReport(admin, {
+      user: "@bee",
+      from: "2026-11-01",
+      to: "2026-11-14",
+    });
+    expect(result.account.id).toBe(USER_B);
+    expect(result.report.summary).toMatchObject({
+      workouts: 2,
+      workingSets: 3,
+      trainingMinutes: 105,
+    });
+    expect(result.report.topLifts[0]).toMatchObject({ name: "Bench Press", workouts: 2 });
+    // USER_A's workouts never leak into USER_B's report.
+    expect(result.report.recentWorkouts).toHaveLength(2);
+
+    const [entry] = await adminAuditLog(admin, { limit: 1 });
+    expect(entry).toMatchObject({
+      action: "report.lifting",
+      via: "mcp",
+      newValue: { from: "2026-11-01", to: "2026-11-14" },
+    });
   });
 });

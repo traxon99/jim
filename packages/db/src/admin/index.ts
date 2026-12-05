@@ -11,6 +11,7 @@ export * from "./failures-data";
 export * from "./feedback-data";
 export * from "./force-refresh";
 export * from "./health-data";
+export * from "./lifting-report";
 export * from "./overview-data";
 export * from "./performance-data";
 export * from "./profile-patch";
