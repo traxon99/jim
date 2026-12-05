@@ -32,7 +32,7 @@ export function SettingsMenu() {
       {SETTINGS_GROUPS.map((group) => (
         <ul
           key={group[0].key}
-          className="flex w-full flex-col divide-y divide-zinc-200 overflow-hidden rounded-lg border border-zinc-300 dark:divide-zinc-800 dark:border-zinc-700"
+          className="flex w-full flex-col divide-y divide-zinc-200 overflow-hidden rounded-card border border-zinc-300 dark:divide-zinc-800 dark:border-zinc-700"
         >
           {group.map((screen) => {
             const Icon = ICONS[screen.key];

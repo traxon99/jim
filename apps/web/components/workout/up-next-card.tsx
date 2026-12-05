@@ -73,7 +73,7 @@ export function UpNextCard({ starting, onStart, compact = false }: Props) {
       <Link
         href={`/routines/programs/${program.id}`}
         data-ripple
-        className="rounded-lg border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400"
+        className="rounded-card border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400"
       >
         {program.mode === "weekly"
           ? `Pick days for the routines in ${program.name} to see what's scheduled.`
@@ -124,7 +124,7 @@ export function UpNextCard({ starting, onStart, compact = false }: Props) {
         <button
           type="button"
           onClick={() => setSkipped(true)}
-          className="press min-h-[52px] rounded-full bg-zinc-900/[0.06] px-4 py-3 text-[17px] font-semibold dark:bg-white/10"
+          className="press min-h-[52px] rounded-control bg-zinc-900/[0.06] px-4 py-3 text-[17px] font-semibold dark:bg-white/10"
         >
           Skip rest day
         </button>
@@ -226,7 +226,7 @@ export function UpNextCard({ starting, onStart, compact = false }: Props) {
         type="button"
         onClick={() => onStart(routine.id, routine.name)}
         disabled={starting}
-        className="tinted-action press min-h-[52px] rounded-full bg-accent px-4 py-3 text-[17px] font-semibold tracking-[-0.015em] text-accent-foreground disabled:opacity-50"
+        className="tinted-action press min-h-[52px] rounded-control bg-accent px-4 py-3 text-[17px] font-semibold tracking-[-0.015em] text-accent-foreground disabled:opacity-50"
       >
         {next.reason === "next-scheduled" && next.doneToday
           ? "Start it now"

@@ -23,6 +23,21 @@
   --done-foreground: #ffffff;
 }
 
+/* Concentric corner radii (#935). A shape nested in a container's corner gets
+   the container's radius minus the gap between them, so the two curves share a
+   centre. One control radius is fixed and each container follows from its
+   padding: card = control + 16, tile = control + 12, a highlighted row 6 inside
+   a card = card - 6, a segmented track = control + 4. Shapes that are not
+   tucked into a corner (badges, day circles, avatars) and buttons sitting on
+   the page itself keep their capsule or circle. */
+@theme {
+  --radius-control: 0.75rem; /* 12px */
+  --radius-seg: 1rem; /* 16px = control + 4 */
+  --radius-row: 1.375rem; /* 22px = card - 6 */
+  --radius-tile: 1.5rem; /* 24px = control + 12 */
+  --radius-card: 1.75rem; /* 28px = control + 16 */
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -1114,7 +1129,9 @@ body.pwa .allow-pwa-select {
    card on the grouped page: white in light mode, zinc-900 in dark, no border,
    so hierarchy comes from the card itself rather than outlines. */
 .surface {
-  border-radius: 1.25rem;
+  /* Concentric radii (#935): a card is the control radius plus its 16px
+     padding. A smaller surface with less padding sets --surface-radius. */
+  border-radius: var(--surface-radius, var(--radius-card));
   background: #ffffff;
 }
 

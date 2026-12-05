@@ -28,7 +28,7 @@ export const NOTIFICATION_BADGE_URL = "/icons/badge";
  * `shouldSendReleasePush`).
  */
 export const LATEST_RELEASE_NOTE =
-  "PRP now runs in rolling phases: no fixed end date, a deload week every few weeks, and each lift's goal is a forecast from your recent lifts.";
+  "Cards and buttons have new rounded corners that follow each other, so everything nests neatly.";
 
 /** At most one "What's new" push per this long (issue #668). */
 export const RELEASE_PUSH_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;

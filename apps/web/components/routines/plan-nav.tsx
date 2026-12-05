@@ -5,10 +5,10 @@ import Link from "next/link";
  * by Plan's segments and the routine library's views.
  */
 export const SEGMENTED_TRACK =
-  "grid grid-cols-3 gap-0.5 rounded-[10px] bg-zinc-900/[0.07] p-0.5 dark:bg-white/[0.12]";
+  "grid grid-cols-3 gap-0.5 rounded-seg bg-zinc-900/[0.07] p-1 dark:bg-white/[0.12]";
 
 export function segmentClass(active: boolean): string {
-  return `flex min-h-11 items-center justify-center rounded-lg text-sm tracking-[-0.01em] ${
+  return `flex min-h-11 items-center justify-center rounded-control text-sm tracking-[-0.01em] ${
     active
       ? "bg-white font-semibold shadow-[0_2px_6px_rgb(0_0_0/0.1),0_0_0_0.5px_rgb(0_0_0/0.04)] dark:bg-zinc-600"
       : "font-medium text-zinc-700 dark:text-zinc-300"

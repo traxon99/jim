@@ -21,7 +21,7 @@ interface Props {
 }
 
 const SECONDARY_BUTTON =
-  "press flex min-h-11 items-center rounded-full bg-zinc-900/[0.06] px-3.5 text-sm font-semibold dark:bg-white/10";
+  "press flex min-h-11 items-center rounded-control bg-zinc-900/[0.06] px-3.5 text-sm font-semibold dark:bg-white/10";
 
 /**
  * The active program, first thing on the Routines page (issue #655): where
@@ -50,7 +50,7 @@ export function ProgramHero({ programs, routinesById, weekStart }: Props) {
     return (
       <section
         aria-label="Program"
-        className="flex flex-col gap-3 rounded-xl border border-dashed border-zinc-300 p-4 dark:border-zinc-700"
+        className="flex flex-col gap-3 rounded-card border border-dashed border-zinc-300 p-4 dark:border-zinc-700"
       >
         <div className="flex flex-col gap-0.5">
           <span className="flex items-center gap-2 text-base font-semibold">
@@ -216,7 +216,7 @@ export function ProgramHero({ programs, routinesById, weekStart }: Props) {
               </>
             );
             const rowClass = `program-day-row flex items-center gap-3 ${
-              isToday ? "-mx-2.5 rounded-xl bg-zinc-900/[0.05] px-2.5 dark:bg-white/[0.07]" : ""
+              isToday ? "-mx-2.5 rounded-row bg-zinc-900/[0.05] px-2.5 dark:bg-white/[0.07]" : ""
             }`;
             const ariaLabel = `${label}: ${name}${isToday ? ", today" : done ? ", done" : ""}`;
             return (

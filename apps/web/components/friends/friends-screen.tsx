@@ -130,7 +130,7 @@ function FriendLists({
                 aria-label={`Accept @${friend.username}`}
                 disabled={busyUserId === friend.userId}
                 onClick={() => onAccept(friend.userId)}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-accent text-accent-foreground disabled:opacity-50"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-accent text-accent-foreground disabled:opacity-50"
               >
                 <Check className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
@@ -139,7 +139,7 @@ function FriendLists({
                 aria-label={`Decline @${friend.username}`}
                 disabled={busyUserId === friend.userId}
                 onClick={() => onDecline(friend.userId)}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-zinc-300 disabled:opacity-50 dark:border-zinc-700"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-zinc-300 disabled:opacity-50 dark:border-zinc-700"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
@@ -179,7 +179,7 @@ function FriendLists({
                   onRemove(friend.userId);
                 }}
                 aria-label={`Remove @${friend.username}`}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-500 disabled:opacity-50 dark:text-zinc-500"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-zinc-500 disabled:opacity-50 dark:text-zinc-500"
               >
                 <UserMinus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
@@ -203,7 +203,7 @@ function FriendLists({
                 disabled={busyUserId === friend.userId}
                 onClick={() => onRemove(friend.userId)}
                 aria-label={`Cancel request to @${friend.username}`}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-zinc-500 disabled:opacity-50 dark:text-zinc-500"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-zinc-500 disabled:opacity-50 dark:text-zinc-500"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
@@ -313,7 +313,7 @@ function PersonRow({
     </>
   );
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-zinc-200 py-1 pl-2 pr-1 dark:border-zinc-800">
+    <div className="flex items-center gap-3 rounded-full border border-zinc-200 py-1 pl-2 pr-1 dark:border-zinc-800">
       {href ? (
         <Link href={href} data-ripple className="flex min-w-0 flex-1 items-center gap-3">
           {main}

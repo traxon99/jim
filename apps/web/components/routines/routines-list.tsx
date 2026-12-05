@@ -70,7 +70,7 @@ function RoutineListRow({
         {isWarmupRoutine(routine) ? (
           <span
             aria-hidden="true"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-orange-500/12 dark:bg-orange-400/15"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-orange-500/12 dark:bg-orange-400/15"
           >
             <Flame className="h-4 w-4 text-orange-500 dark:text-orange-400" strokeWidth={2} />
           </span>
@@ -122,7 +122,7 @@ function FolderCard({
   const [open, setOpen] = useState(defaultOpen);
   const count = group.routines.length;
   return (
-    <section className="flex flex-col rounded-xl border border-zinc-200 bg-white px-3 dark:border-zinc-800 dark:bg-zinc-950">
+    <section className="flex flex-col rounded-card border border-zinc-200 bg-white px-3 dark:border-zinc-800 dark:bg-zinc-950">
       <h3>
         <button
           type="button"
