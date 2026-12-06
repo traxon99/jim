@@ -14,8 +14,10 @@ export interface SessionDisplayNameSet {
 export function deriveUntitledSessionName(
   startedAt: Date,
   sets: readonly SessionDisplayNameSet[],
+  /** The user's zone, for the server (issue #934); the phone leaves it out. */
+  timeZone?: string,
 ): string {
-  const weekday = startedAt.toLocaleDateString("en-US", { weekday: "long" });
+  const weekday = startedAt.toLocaleDateString("en-US", { weekday: "long", timeZone });
 
   const setCountByMuscle = new Map<string, number>();
   for (const set of sets) {

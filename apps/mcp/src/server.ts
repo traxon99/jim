@@ -49,6 +49,7 @@ import {
   adminFeedback,
   adminGetUser,
   adminHealth,
+  adminLiftingReport,
   adminListUsers,
   adminOverview,
   adminPerformance,
@@ -2023,6 +2024,28 @@ function registerAdminTools(server: McpServer, context: UserContext) {
       inputSchema: { user: USER_PARAM },
     },
     handle((input) => adminGetUser(context, input)),
+  );
+
+  server.registerTool(
+    "admin_lifting_report",
+    {
+      title: "Admin: lifting report",
+      description: `One account's lifting report over a range of their local days (default the last 90): workouts, per week, working sets, volume and training time; workouts per week against their weekly goal; sets per week by muscle group; top lifts with e1RM at the start and end of the range; PRs; recent workouts. Weights in the account's units; RPE only when their settings show it. pdfUrl downloads the same report as a PDF from /admin. Each call is written to the audit log.${ADMIN_HINT}`,
+      inputSchema: {
+        user: USER_PARAM,
+        from: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe("YYYY-MM-DD, inclusive"),
+        to: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional()
+          .describe("YYYY-MM-DD, inclusive; at most 366 days after from"),
+      },
+    },
+    handle((input) => adminLiftingReport(context, input)),
   );
 
   server.registerTool(

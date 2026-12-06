@@ -1,4 +1,4 @@
-import { isAdminRole } from "@jim/core";
+import { defaultLiftingReportRange, isAdminRole } from "@jim/core";
 import { deployCommitSha, deployHost, deployRegion } from "@jim/core/deploy-env";
 import { type DbOrTx, users } from "@jim/db";
 import {
@@ -24,6 +24,7 @@ import {
   loadFailures,
   loadFeedback,
   loadHealth,
+  loadLiftingReport,
   loadOverview,
   loadPerformance,
   pickRange,
@@ -183,6 +184,32 @@ export async function adminGetUser(context: UserContext, input: { user: string }
   await requireAdmin(context);
   const account = await resolveAccount(context.db, input.user);
   return loadAdminUser(account.id, context.db);
+}
+
+/**
+ * One user's lifting report (issue #934), the same numbers as the web PDF,
+ * plus a link to download that PDF from /admin. Reads workout content, so
+ * each call is written to the audit log with its range.
+ */
+export async function adminLiftingReport(
+  context: UserContext,
+  input: { user: string; from?: string; to?: string },
+) {
+  await requireAdmin(context);
+  const account = await resolveAccount(context.db, input.user);
+  const [row] = await context.db
+    .select({ timeZone: users.timeZone })
+    .from(users)
+    .where(eq(users.id, account.id));
+  const fallback = defaultLiftingReportRange(new Date(), row?.timeZone ?? undefined);
+  const range = { from: input.from ?? fallback.from, to: input.to ?? fallback.to };
+  const result = await loadLiftingReport(context.db, actor(context), account.id, range);
+  if (!result.ok) throw new Error(result.error);
+  const web = process.env.JIM_WEB_URL;
+  const pdfUrl = web
+    ? `${new URL(`/admin/users/${account.id}/report`, web)}?from=${range.from}&to=${range.to}`
+    : null;
+  return { account: result.account, report: result.report, pdfUrl };
 }
 
 export async function adminAuditLog(context: UserContext, input: { limit?: number }) {

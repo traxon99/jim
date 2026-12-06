@@ -2,6 +2,7 @@ import { ChevronLeft } from "@/components/icons/solar";
 import { ACCOUNT_ROLE_LABELS } from "@jim/core";
 import type { AdminUserDetail } from "@jim/db/admin";
 import Link from "next/link";
+import { AdminLiftingReport } from "./admin-lifting-report";
 import { AdminProfileEditor, AdminSettingsEditor, AdminUserActions } from "./admin-user-editor";
 import { LocalDateTime } from "./local-date-time";
 
@@ -51,6 +52,7 @@ export function AdminUserDetailView({ user, isSelf }: { user: AdminUserDetail; i
           {user.resetRequestedAt ? <LocalDateTime iso={user.resetRequestedAt} /> : "Never"}
         </Fact>
       </dl>
+      <AdminLiftingReport userId={user.id} timeZone={user.settings.timeZone} />
       <AdminProfileEditor user={user} isSelf={isSelf} />
       <AdminSettingsEditor userId={user.id} settings={user.settings} />
     </>
