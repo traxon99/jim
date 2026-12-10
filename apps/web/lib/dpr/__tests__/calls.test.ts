@@ -26,12 +26,14 @@ import {
   dprCallsForRoutine,
   dprGoalLine,
   dprLiftGoal,
+  dprRepsFallback,
   dprRepsPlaceholder,
   dprTargetLine,
   dprVolumeLine,
   dprVolumeSets,
   dprWeightPlaceholder,
   dprWhyLine,
+  formatRepRange,
   needsRpeNudge,
 } from "../calls";
 import { loadDprSnapshot } from "../data";
@@ -231,7 +233,12 @@ describe("in-session PRP (issue #212)", () => {
     const info = dprCallFor(ctx, BENCH, target(BENCH, 0));
     expect(info?.decision.call).toBe("increase");
     expect(dprWeightPlaceholder(info, "working")).toBe("190");
-    expect(dprRepsPlaceholder(info, "working")).toBe("6");
+    // The box shows the lift's rep range; left blank it logs the top (issue #941).
+    expect(dprRepsPlaceholder(info, "working")).toBe(
+      `${info?.repRange.low}–${info?.repRange.high}`,
+    );
+    expect(dprRepsFallback(info, "working")).toBe(info?.repRange.high);
+    expect(dprRepsFallback(info, "warmup")).toBeNull();
     // Warm-up sets keep the usual suggestion.
     expect(dprWeightPlaceholder(info, "warmup")).toBeNull();
   });
@@ -372,6 +379,7 @@ describe("in-session PRP (issue #212)", () => {
     expect(info).toBeNull();
     expect(dprWeightPlaceholder(info, "working")).toBeNull();
     expect(dprRepsPlaceholder(info, "working")).toBeNull();
+    expect(dprRepsFallback(info, "working")).toBeNull();
   });
 
   it("uses the equipment step: cable rows move in 5 lb steps", async () => {
@@ -835,7 +843,9 @@ describe("weekly rotation (issue #911)", () => {
     expect(info).toMatchObject({ held: true, decision: { call: "hold", weight: 185 } });
     expect(info?.rpeCap).toBeLessThanOrEqual(8);
     expect(dprWeightPlaceholder(info, "working")).toBe("185");
-    expect(dprRepsPlaceholder(info, "working")).toBe("8");
+    expect(dprRepsPlaceholder(info, "working")).toBe(
+      `${info?.repRange.low}–${info?.repRange.high}`,
+    );
     expect(dprBadge(info?.decision.call ?? "hold").word).toBe("STAY");
   });
 });
@@ -925,5 +935,12 @@ describe("plateau rungs (issue #914)", () => {
     const two = await plateauContext(step("volume", { extraSets: 2 }));
     expect(dprVolumeSets(two, BENCH, { targetSets: 3 })).toBe(4);
     expect(dprVolumeSets(volume, BENCH, { targetSets: 4 })).toBe(4);
+  });
+});
+
+describe("formatRepRange (issue #941)", () => {
+  it("shows a range with an en dash, and one number when both ends meet", () => {
+    expect(formatRepRange(8, 12)).toBe("8–12");
+    expect(formatRepRange(5, 5)).toBe("5");
   });
 });

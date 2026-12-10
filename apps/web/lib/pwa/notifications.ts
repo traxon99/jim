@@ -28,7 +28,7 @@ export const NOTIFICATION_BADGE_URL = "/icons/badge";
  * `shouldSendReleasePush`).
  */
 export const LATEST_RELEASE_NOTE =
-  "PRP now caps each lift at 4 working sets, and one lighter session no longer becomes your STAY weight.";
+  "PRP lifts show their rep range in the reps box, and a set logged with it blank counts the top of the range.";
 
 /** At most one "What's new" push per this long (issue #668). */
 export const RELEASE_PUSH_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;

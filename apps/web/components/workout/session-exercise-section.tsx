@@ -32,11 +32,13 @@ import {
   dprBadge,
   dprCalibrationLine,
   dprCalibrationOrdinal,
+  dprRepsFallback,
   dprRepsPlaceholder,
   dprTargetLine,
   dprVolumeLine,
   dprWeightPlaceholder,
   dprWhyLine,
+  formatRepRange,
 } from "@/lib/dpr/calls";
 import {
   type RuleCallInfo,
@@ -466,7 +468,7 @@ export function SessionExerciseSection({
       return String(ramp[ordinals[index] ?? 0]?.reps ?? previousFor(index)?.reps ?? "");
     }
     const calibration = calibrationTargetFor(index);
-    if (calibration) return String(calibration.repsLow);
+    if (calibration) return formatRepRange(calibration.repsLow, calibration.repsHigh);
     const dprReps =
       ruleRepsPlaceholder(rule, draftFor(index).kind) ??
       dprRepsPlaceholder(dpr, draftFor(index).kind);
@@ -475,6 +477,18 @@ export function SessionExerciseSection({
     return priorAtIndex?.reps != null
       ? String(priorAtIndex.reps)
       : (target?.targetRepsLow?.toString() ?? "");
+  }
+
+  // The reps a row logs with its box left blank: what the box suggests, or
+  // for a PRP range ("8–12") the top of it (issue #941).
+  function fallbackRepsFor(index: number): number | null {
+    if (kindAt(index) !== "warmup" && ruleRepsPlaceholder(rule, draftFor(index).kind) === null) {
+      const calibration = calibrationTargetFor(index);
+      if (calibration) return calibration.repsHigh;
+      const dprReps = dprRepsFallback(dpr, draftFor(index).kind);
+      if (dprReps !== null) return dprReps;
+    }
+    return parseSetDraftNumber(suggestedRepsFor(index));
   }
 
   function updateDraft(index: number, patch: Partial<SessionSetDraftValues>) {
@@ -487,10 +501,9 @@ export function SessionExerciseSection({
 
   const nextDraft = draftFor(nextIndex);
 
-  // What the next set's reps box shows, typed or suggested: tempo cues run
+  // What the next set would log, typed or suggested: tempo cues run
   // for that many reps (issue #867).
-  const nextSetRepsValue =
-    parseSetDraftNumber(nextDraft.reps) ?? parseSetDraftNumber(suggestedRepsFor(nextIndex));
+  const nextSetRepsValue = parseSetDraftNumber(nextDraft.reps) ?? fallbackRepsFor(nextIndex);
   const nextSetReps =
     tempo && nextSetRepsValue !== null && nextSetRepsValue >= 1
       ? Math.floor(nextSetRepsValue)
@@ -543,7 +556,7 @@ export function SessionExerciseSection({
     const draft = draftFor(index);
     const weight =
       parseSetDraftNumber(draft.weight) ?? parseSetDraftNumber(suggestedWeightFor(index));
-    const reps = parseSetDraftNumber(draft.reps) ?? parseSetDraftNumber(suggestedRepsFor(index));
+    const reps = parseSetDraftNumber(draft.reps) ?? fallbackRepsFor(index);
     const { set, prs } = await completeSet({
       userId,
       sessionExerciseId: item.id,
@@ -802,7 +815,13 @@ export function SessionExerciseSection({
         aria-describedby={dprSuggestsReps(index, draft) ? `${fieldId}-prp-target` : undefined}
         value={draft.reps}
         onChange={(event) => updateDraft(index, { reps: event.target.value })}
-        className={inputClassFor(dprSuggestsReps(index, draft))}
+        // A range ("10–14") is wider than one number: a smaller placeholder
+        // keeps it inside the box (issue #941). Typed reps stay full size.
+        className={`${inputClassFor(dprSuggestsReps(index, draft))}${
+          suggestedRepsFor(index).includes("–")
+            ? " placeholder:text-sm placeholder:tracking-tighter"
+            : ""
+        }`}
       />
     );
   }
