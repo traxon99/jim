@@ -1,0 +1,107 @@
+# Design rules
+
+Jim's look and the product rules Jackson has set for its UI. `docs/PWA.md` covers how a screen
+behaves on the phone (layout, scrolling, overlays, iOS); `docs/ANIMATION.md` covers motion. This
+file covers what a screen looks like and says. Read it before building or redesigning a screen,
+and before writing a mockup (`.claude/skills/mockup`).
+
+Each rule names the issue or PR it came from.
+
+---
+
+## 1. Direction: Apple-style, grouped, quiet
+
+Jim follows the `apple-design` skill (`.claude/skills/apple-design`) and iOS's own apps (#787).
+
+- **Grouped background.** Light mode's page is iOS's grouped grey `--background: #f2f2f7`; dark is
+  `#0a0a0a`. Cards sit on it as solid surfaces.
+- **`.surface` for cards** (`globals.css`): white in light, zinc-900 in dark, no border. Hierarchy
+  comes from the card, not from outlines. A routine-tinted card adds `.tinted-card`.
+- **`.press` on anything tappable that isn't a plain button row**: scales to 0.97 while held
+  (`docs/ANIMATION.md` rule 4). The ripple still covers every button.
+- **Shared tokens, not one-offs.** Section labels use `SECTION_LABEL` and pushed pages use
+  `PageHeader` + `PAGE_BODY` (`components/page-header.tsx`); header buttons `FLOATING_BUTTON`;
+  segmented controls `SEGMENTED_TRACK` + `segmentClass` (`components/routines/plan-nav.tsx`);
+  settings lists `SETTINGS_GROUP` / `IconTile` (`components/profile/settings-rows.tsx`); routines
+  show their colored icon with `RoutineIconTile` (`components/routines/routine-icon.tsx`).
+- **Glass is for chrome only**: the floating tab pill (`.tab-bar-glass`), the reaction picker and
+  the PRP popover. Content cards stay solid. See `docs/LESSONS.md` "Blur, filters and glass" for
+  what breaks on iOS.
+- **Colors are themed.** `bg-accent` / `text-accent-foreground`, never a fixed palette color
+  (#445). The one exception is a logged set's fixed green (`--done`, #862), so "done" never looks
+  like the accent "log this next" button.
+
+## 2. Concentric corner radii
+
+A shape tucked into a container's corner gets the container's radius minus the gap between them,
+so both curves share a centre (#935). One control radius is fixed and every container follows
+from its padding. Use the Tailwind tokens from `globals.css` `@theme`, never a raw `rounded-xl` or
+pixel value on a card or control:
+
+| Token | Size | Use |
+|---|---|---|
+| `rounded-control` | 12px | buttons, inputs, segment thumbs inside a container |
+| `rounded-seg` | 16px | segmented track (control + 4px padding) |
+| `rounded-row` | 22px | highlighted row 6px inside a card (card − 6) |
+| `rounded-tile` | 24px | tile with 12px padding (control + 12) |
+| `rounded-card` | 28px | `.surface` card with 16px padding (control + 16) |
+
+A smaller surface with less padding sets `--surface-radius` to control + its padding. Buttons that
+sit on the page itself (not inside a card) stay capsules (`rounded-full`), and badges, day circles
+and avatars keep their circle or capsule.
+
+## 3. Copy
+
+- **No explainer copy** (2026-11-15). No captions, helper lines, footnotes or subtitles that say
+  what a control does or why. Text on screen is data, a label, or something the user must act on
+  (an error, a confirmation of something that can't be undone). If a control needs a sentence, change
+  the control. Full rule in `docs/PWA.md` §7; this also holds for mockups.
+- **Say each fact once**, most of all on the workout screen (#660, `docs/PWA.md` §7).
+- **PRP is the user-facing name** of the progression system ("PR Progression", #434). Copy says
+  PRP; code, DB columns and the `dpr_status` MCP tool keep `dpr`, so don't rename identifiers.
+  A call on screen always renders through `CallMark` (`components/dpr/call-mark.tsx`): green UP ↑,
+  STAY →, orange DOWN ↓, EASE, LIGHT, RPE ?. A call leads with today's target (`dprTargetLine`),
+  and boxes PRP filled keep the call's dashed outline (#712).
+
+## 4. Screens
+
+- **Four tabs: Lift, Plan, History, Friends** (#784). The far-left tab stays the workout tab, so
+  Jim reads as a workout app first. Exercises live under Plan as a segment.
+- **Plan's active program fits fully in the first view** (#787). With the segmented control and
+  the active program card right under the title, all its weekday rows show without scrolling at
+  393×852 and on an iPhone SE (375×667). `.program-day-row` tightens the row pitch and
+  `.program-meta` drops on short screens. Anything added above the program card has to keep this
+  true; re-measure with the dev stack.
+- **Every listed exercise opens its detail card** (#796). A list of the user's exercises renders
+  the name with `ExerciseNameButton` (`components/exercises/exercise-name-button.tsx`), which
+  opens `ExerciseDetail` in place; the portal passes `portal` to link instead. Add a new list to
+  `apps/web/app/__tests__/exercise-card-reach.test.ts`. Pickers, injury rule rows (tap edits the
+  rule), friends' data and rows inside a session link are left out on purpose.
+- **Show every exercise, not "2 + N more".** History cards list each exercise as a compact row,
+  capped around eight before "N more" (#787). The start-workout sheet collapses past six to five +
+  "N more" (#856).
+- **Number fields stay typeable.** A `NumberStepper`'s +/− is a shortcut beside a field you can
+  type in, never the only way to enter a value (#854). Decimal fields follow `docs/LESSONS.md`
+  (`inputMode="decimal"`).
+- **The active workout stays a set table** (Set | lb | Reps | RPE | ✓), so RPE can take half
+  steps (#854). A logged row drops its input boxes and shows its values on the green `bg-done`
+  wash with a solid ✓; the next set's Log is an outlined accent ring (#862).
+- **Primary buttons are full-width `bg-accent`** (Start, Save), not the routine tint (#856).
+- **Advanced features hide in Simple mode.** A new setting or power-user feature gets a
+  Simple-mode decision, Advanced (off) by default, with its switch on Settings → Advanced
+  (#465, #641). Optional modes such as partner mode default off (#891).
+
+## 5. Icons
+
+Every icon is Solar (CC BY 4.0, credit line in Settings), inlined in
+`apps/web/components/icons/solar.tsx` so icons work offline (#788, #800). Exports keep the Lucide
+names they replaced; `lucide-react` is gone, so don't add it back or fetch icons at runtime
+(`@iconify/react` breaks offline). The tab bar uses `TabIcon` (`components/tab-icon.tsx`): linear
+when idle, bold duotone when active. A new icon is a new `solar(...)` export generated from
+`@iconify-json/solar` in the same shape as the others, not a hand-drawn path.
+
+## 6. Adding to this document
+
+When Jackson sets a design rule (in a chat, a mockup review or an issue), add it here in the same
+PR that ships it: the rule, why, and the issue or PR number. A rule that is a fixed source pattern
+also gets a guard test in `apps/web/app/__tests__/`.

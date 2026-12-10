@@ -187,6 +187,8 @@ Answer each one that your diff touches. If you can't verify one from here, say s
       #515).
 - [ ] Database errors reach the caller as a generic message (#514).
 - [ ] A new migration's `meta/_journal.json` `when` is newer than the previous entry's, or Drizzle skips it in production (#775).
+- [ ] Did main gain a migration while this branch was open? Regenerate yours on top of main's
+      journal rather than hand-renumbering (`docs/WORKFLOW.md` §3).
 
 **Routing, links and security**
 - [ ] Moved a feature to a new screen? Grep for links to its old home and repoint them (#543,
@@ -206,6 +208,19 @@ Answer each one that your diff touches. If you can't verify one from here, say s
       (#534). A URL the server will fetch is checked against a hostname allowlist (#508).
 - [ ] A page that grants access names the host receiving it and sends `frame-ancestors 'none'`
       (#509). Third-party data is pinned to a commit SHA and its enums validated (#505).
+
+**Design** (`docs/DESIGN.md`)
+- [ ] Corner radii come from the concentric tokens (`rounded-control`/`seg`/`row`/`tile`/`card`),
+      not a raw `rounded-xl` or pixel value on a card or a control inside one (#935).
+- [ ] Cards are `.surface` on the grouped background; labels, headers and segmented controls use
+      the shared tokens (`SECTION_LABEL`, `PageHeader`, `SEGMENTED_TRACK`), not one-off classes
+      (#787).
+- [ ] A new list of the user's exercises names them with `ExerciseNameButton` and is added to
+      `exercise-card-reach.test.ts` (#796; guard test).
+- [ ] Added something above Plan's active program card? It still fits whole in the first view at
+      393×852 and 375×667 (#787).
+- [ ] New icons are Solar exports in `components/icons/solar.tsx`; no `lucide-react` or runtime
+      icon fetch (#800).
 
 **Copy**
 - [ ] No explainer text: no captions, helper lines or footnotes describing what a feature does or
