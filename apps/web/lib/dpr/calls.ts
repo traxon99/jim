@@ -565,10 +565,28 @@ export function dprWeightPlaceholder(
   return formatWeight(ramp[set?.ordinal ?? -1] ?? info.decision.weight);
 }
 
-/** The call's rep target for working sets (issue #448); null falls back to "last time" reps. */
+/** A rep range as the reps box shows it: "8–12", or "8" when both ends meet. */
+export function formatRepRange(low: number, high: number): string {
+  return low === high ? String(low) : `${low}–${high}`;
+}
+
+/**
+ * The lift's PRP rep range for working sets (issue #941), shown in the reps
+ * box as its placeholder; null (no PRP call, or no rep target) falls back to
+ * "last time" reps.
+ */
 export function dprRepsPlaceholder(info: DprCallInfo | null, kind: string): string | null {
   if (!info || kind !== "working" || info.decision.targetReps === null) return null;
-  return String(info.decision.targetReps);
+  return formatRepRange(info.repRange.low, info.repRange.high);
+}
+
+/**
+ * The reps a working set logs when its box is left blank (issue #941): the
+ * top of the PRP rep range the box shows. Null where `dprRepsPlaceholder` is.
+ */
+export function dprRepsFallback(info: DprCallInfo | null, kind: string): number | null {
+  if (dprRepsPlaceholder(info, kind) === null) return null;
+  return info?.repRange.high ?? null;
 }
 
 /** A logged working set of a focused lift with no RPE doesn't count toward DPR. */
