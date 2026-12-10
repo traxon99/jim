@@ -815,7 +815,13 @@ export function SessionExerciseSection({
         aria-describedby={dprSuggestsReps(index, draft) ? `${fieldId}-prp-target` : undefined}
         value={draft.reps}
         onChange={(event) => updateDraft(index, { reps: event.target.value })}
-        className={inputClassFor(dprSuggestsReps(index, draft))}
+        // A range ("10–14") is wider than one number: a smaller placeholder
+        // keeps it inside the box (issue #941). Typed reps stay full size.
+        className={`${inputClassFor(dprSuggestsReps(index, draft))}${
+          suggestedRepsFor(index).includes("–")
+            ? " placeholder:text-sm placeholder:tracking-tighter"
+            : ""
+        }`}
       />
     );
   }
