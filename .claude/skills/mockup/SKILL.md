@@ -32,8 +32,8 @@ scripts/                                               any flow script, to repro
    `scripts/`. Done when every screen has a light and dark PNG you have looked at.
 
 3. **After.** Write `mockup-source.html` as a 393×852 phone screen that copies the real app's
-   look: tokens from `apps/web/app/globals.css`, the same fonts, icons (Solar) and spacing, and
-   the "before" shot's content and data, so the only difference is the proposal. Follow the
+   look: tokens from `apps/web/app/globals.css` and the rules in `docs/DESIGN.md`, the same
+   fonts, icons (Solar) and spacing, and the "before" shot's content and data, so the only difference is the proposal. Follow the
    `apple-design` skill and `docs/ANIMATION.md` for anything that moves. No explainer captions or
    helper text on the screens (docs/PWA.md §7). Theme off `?dark`, pick screens with
    `?screen=<name>`. Render each:
@@ -60,6 +60,10 @@ scripts/                                               any flow script, to repro
 5. **Deliver.** Attach `overview-light.png` and `overview-dark.png`, and name the folder. Say
    which data the "before" shots used and anything the mockup could not show (real-device
    behavior, motion).
+
+6. **After the pick.** Jackson picks an option or asks for changes on the board. Once Jackson says
+   to ship it, hand over to the `auto-ship` skill; screenshots of the built version go in
+   `<topic>/shipped/`. A design rule set during the review goes into `docs/DESIGN.md` in that PR.
 
 ## Notes
 
