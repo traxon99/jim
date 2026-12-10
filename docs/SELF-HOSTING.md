@@ -185,3 +185,18 @@ scripts.
 ## Moving hosted production here
 
 Not yet: issue #903 covers it, gated on the parallel stack passing its parity checklist.
+
+**Rehearsal: copy production's data into this stack.** `./clone-prod.sh` asks for production's
+Postgres connection string (Supabase → Connect → Session pooler, with the password; input hidden),
+backs this stack up, dumps production read-only into `backups/prod-clone/<timestamp>/`, and
+replaces this stack's rows in `public`, `auth` and `drizzle` with production's in one transaction.
+`./clone-prod.sh --from backups/prod-clone/<timestamp>` loads an earlier dump again.
+
+- It loads rows, not schema, so both sides must be on the same migrations. `restore.sh` can't be
+  used for a hosted dump: the self-hosted storage-api has tables hosted Supabase doesn't
+  (`iceberg_*`), and the storage policies depend on `auth.uid()`, so dropping either schema fails.
+- Storage is left as it is. Production's photo objects (none on 2026-12-07) aren't copied.
+- This stack keeps its own `GYM_CARD_KEY`, `STRAVA_TOKEN_KEY` and VAPID keys, so its worker can't
+  push to production's subscribers or refresh their Strava tokens. Gym cards and Strava links
+  don't open here as a result. The real cutover carries production's keys over.
+- Accounts sign in with their production passwords.
