@@ -28,7 +28,7 @@ export const NOTIFICATION_BADGE_URL = "/icons/badge";
  * `shouldSendReleasePush`).
  */
 export const LATEST_RELEASE_NOTE =
-  "Friends and the other tabs fill in smoothly instead of popping in, and the tab bar highlight slides to the tab you tap.";
+  "Take a photo after your workout and share it with your stats on top, or as a clear sticker for your story.";
 
 /** At most one "What's new" push per this long (issue #668). */
 export const RELEASE_PUSH_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;

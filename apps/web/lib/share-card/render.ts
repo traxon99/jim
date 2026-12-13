@@ -1,4 +1,10 @@
+import {
+  type PhotoOverlay,
+  PhotoOverlaySvg,
+  liftsPanelRect,
+} from "@/components/share-card/photo-overlay-svg";
 import { ShareCardSvg } from "@/components/share-card/share-card-svg";
+import { type SizedImage, composeShareImage } from "@/lib/share-card/compose";
 import { SHARE_CARD_DIMENSIONS, type ShareCardModel, type ShareCardSize } from "@jim/core";
 import { createElement } from "react";
 
@@ -51,5 +57,45 @@ export async function renderShareCardPng(
       (blob) => (blob ? resolve(blob) : reject(new Error("Couldn't make the image."))),
       "image/png",
     );
+  });
+}
+
+/** What sits behind a workout image (issue #946). */
+export type WorkoutImageBackground = "photo" | "card" | "clear";
+
+/**
+ * The workout image the photo editor shares: the share card, the user's photo
+ * with an overlay on it, or the overlay alone on a transparent sticker.
+ */
+export async function renderWorkoutImage({
+  model,
+  size,
+  background,
+  overlay,
+  photo,
+  fontCss = "",
+}: {
+  model: ShareCardModel;
+  size: ShareCardSize;
+  background: WorkoutImageBackground;
+  overlay: Exclude<PhotoOverlay, "sticker">;
+  photo: (CanvasImageSource & SizedImage) | null;
+  fontCss?: string;
+}): Promise<Blob> {
+  if (background === "card" || (background === "photo" && !photo)) {
+    return renderShareCardPng(model, size, fontCss);
+  }
+  const onPhoto = background === "photo" ? photo : null;
+  const drawn: PhotoOverlay = onPhoto ? overlay : "sticker";
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const markup = renderToStaticMarkup(
+    createElement(PhotoOverlaySvg, { model, size, overlay: drawn, fontCss }),
+  );
+  return composeShareImage({
+    size,
+    photo: onPhoto,
+    overlay: markup,
+    frost: drawn === "lifts" ? liftsPanelRect(model, size) : null,
+    fontCss,
   });
 }
