@@ -1,5 +1,6 @@
 "use client";
 
+import { WeekRingsSkeleton, useSkeletonReveal } from "@/components/skeleton";
 import { db } from "@/lib/db/schema";
 import { fetchWeekRings } from "@/lib/friends/client";
 import { useFriends } from "@/lib/friends/use-friends";
@@ -67,6 +68,9 @@ export function WeekRingsStrip() {
   const achievements = useAchievements();
   const settings = useLiveQuery(() => db.settings.get("me"), []) ?? DEFAULT_SETTINGS;
   const [remote, setRemote] = useState<WeekRingPerson[] | null>(null);
+  // Hold the skeleton until the rings request answers, so friends' rings
+  // don't pop in beside yours a beat later (#944).
+  const [ringsSettled, setRingsSettled] = useState(false);
 
   const acceptedFriendKey =
     load.status === "ready"
@@ -91,6 +95,7 @@ export function WeekRingsStrip() {
     void fetchWeekRings().then((result) => {
       if (cancelled) return;
       if (result.ok) setRemote(result.value);
+      setRingsSettled(true);
     });
     return () => {
       cancelled = true;
@@ -106,13 +111,16 @@ export function WeekRingsStrip() {
     return sortWeekRingPeople(merged).map(toWeekRingDisplay);
   }, [remote, localDone, localGoal, selfFallback]);
 
+  const loading = load.status === "loading" || (load.status === "ready" && !ringsSettled);
+  const reveal = useSkeletonReveal(loading, "one");
+  if (loading) return <WeekRingsSkeleton />;
   if (load.status !== "ready") return null;
   if (!hasFriends && people.length === 0) return null;
 
   return (
     <nav
       aria-label="This week's workouts"
-      className="-mx-4 flex w-full min-w-0 max-w-full gap-4 overflow-x-auto overscroll-x-contain px-4 pb-3 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className={`${reveal} -mx-4 flex w-full min-w-0 max-w-full gap-4 overflow-x-auto overscroll-x-contain px-4 pb-3 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
     >
       {people.map((person) => (
         <Link

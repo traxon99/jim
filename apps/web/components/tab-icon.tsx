@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 /**
  * The bottom tab bar's icons (#788): Solar by 480 Design, CC BY 4.0
@@ -154,24 +154,45 @@ const GLYPHS: Record<TabIconName, { line: ReactNode; duotone: ReactNode }> = {
   },
 };
 
+/**
+ * Both drawings stay mounted and crossfade when `active` flips (#944,
+ * `.tab-icon-layer` in globals.css). `boldDelayMs` holds the bold one back so
+ * it fills as the tab bar's sliding lens lands on it.
+ */
 export function TabIcon({
   name,
   active,
-  className,
+  className = "",
+  boldDelayMs = 0,
 }: {
   name: TabIconName;
   active: boolean;
   className?: string;
+  boldDelayMs?: number;
 }) {
   return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 24 24"
-      className={className}
-      aria-hidden="true"
-      focusable="false"
-    >
-      {active ? GLYPHS[name].duotone : GLYPHS[name].line}
-    </svg>
+    <span className={`relative block ${className}`}>
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        className="tab-icon-layer absolute inset-0 h-full w-full"
+        data-shown={!active}
+        aria-hidden="true"
+        focusable="false"
+      >
+        {GLYPHS[name].line}
+      </svg>
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        className="tab-icon-layer tab-icon-bold absolute inset-0 h-full w-full"
+        data-shown={active}
+        style={{ "--icon-delay": `${boldDelayMs}ms` } as CSSProperties}
+        aria-hidden="true"
+        focusable="false"
+      >
+        {GLYPHS[name].duotone}
+      </svg>
+    </span>
   );
 }

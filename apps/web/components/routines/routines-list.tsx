@@ -12,9 +12,9 @@ import {
   Sparkles,
   TriangleAlert,
 } from "@/components/icons/solar";
-import { LoadingText } from "@/components/loading-text";
 import { FLOATING_BUTTON, PAGE_BODY, PageHeader, SECTION_LABEL } from "@/components/page-header";
 import { OpenShareLinkCard } from "@/components/sharing/open-share-link-card";
+import { PlanSkeleton, useSkeletonReveal } from "@/components/skeleton";
 import { type RoutineRow, db } from "@/lib/db/schema";
 import { useDprContext } from "@/lib/dpr/use-dpr-calls";
 import { type LibraryFolder, libraryFolders, splitWarmups } from "@/lib/routines/library";
@@ -252,13 +252,8 @@ function PlanScreen({ userId }: { userId: string }) {
     return searchRoutines(pool, query, exerciseNamesByRoutineId);
   }, [searching, view, allRoutines, query, exerciseNamesByRoutineId]);
 
-  if (allRoutines === undefined) {
-    return (
-      <main className="flex flex-1 items-center justify-center">
-        <LoadingText />
-      </main>
-    );
-  }
+  const reveal = useSkeletonReveal(allRoutines === undefined);
+  if (allRoutines === undefined) return <PlanSkeleton />;
 
   const warmupName = (routine: RoutineRow): string | null => {
     const warmup = routine.warmupRoutineId ? routinesById.get(routine.warmupRoutineId) : null;
@@ -328,7 +323,7 @@ function PlanScreen({ userId }: { userId: string }) {
         }
       />
       {linkCardOpen && <OpenShareLinkCard onClose={() => setLinkCardOpen(false)} />}
-      <div className={PAGE_BODY}>
+      <div className={`${PAGE_BODY} ${reveal}`}>
         <PlanNav active={segment} />
         {segment === "program" ? (
           <>

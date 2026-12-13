@@ -2,6 +2,7 @@
 
 import { Bell, CircleUserRound, Trophy } from "@/components/icons/solar";
 import { FLOATING_BUTTON, PageHeader } from "@/components/page-header";
+import { FriendsFeedSkeleton } from "@/components/skeleton";
 import { fetchActivity } from "@/lib/friends/client";
 import { useFriends } from "@/lib/friends/use-friends";
 import Link from "next/link";
@@ -84,7 +85,7 @@ export function HomeScreen() {
       {activityOpen && <ActivitySheet onClose={closeActivity} />}
       <WeekRingsStrip />
       <div className="flex flex-1 flex-col border-t border-zinc-200 pb-6 dark:border-zinc-800">
-        <Suspense fallback={null}>
+        <Suspense fallback={<FriendsFeedSkeleton />}>
           <FriendsFeed hasFriends={hasFriends} />
         </Suspense>
       </div>

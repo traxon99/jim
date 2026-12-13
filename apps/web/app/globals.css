@@ -447,6 +447,135 @@ body {
   background: rgb(255 255 255 / 0.1);
 }
 
+/* One lens slides between tabs instead of each tab lighting its own (#944,
+   docs/ANIMATION.md rules 5, 9 and 20). The outer span carries the move
+   (ease-in-out, longer for a longer trip); the inner shape stretches along its
+   travel and settles, keyed by bottom-tab-bar.tsx so it replays per change. */
+.tab-lens {
+  transition: transform var(--lens-ms, 300ms) cubic-bezier(0.65, 0, 0.35, 1), opacity 150ms ease-out;
+}
+
+@keyframes tab-lens-stretch {
+  50% {
+    transform: scaleX(1.12) scaleY(0.94);
+  }
+}
+
+.tab-lens-shape[data-moving="true"] {
+  animation: tab-lens-stretch var(--lens-ms, 300ms) cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* The two icon drawings crossfade with a slight blur and scale (rule 18).
+   The one the lens lands on fills as it arrives (rule 6); the one it leaves
+   goes outline straight away. */
+.tab-icon-layer {
+  transition: opacity 200ms ease-out, filter 200ms ease-out, transform 200ms ease-out;
+}
+
+.tab-icon-layer[data-shown="false"] {
+  opacity: 0;
+  filter: blur(2px);
+  transform: scale(0.85);
+  transition-duration: 160ms;
+}
+
+.tab-icon-layer.tab-icon-bold[data-shown="true"] {
+  transition-delay: var(--icon-delay, 0ms);
+}
+
+.tab-label {
+  transition: color 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-lens,
+  .tab-icon-layer,
+  .tab-label {
+    transition: none;
+  }
+
+  .tab-lens-shape[data-moving="true"] {
+    animation: none;
+  }
+}
+
+/* Loading skeletons (#944, components/skeleton.tsx): grey blocks in the
+   shape of the screen, pulsing as one. A local tab only shows them if it
+   isn't ready after 150ms (.skeleton-delayed), so they never flash. Content
+   that replaces them rises into place (rules 1 and 3); `backwards` leaves no
+   transform behind once it ends, so `fixed` children stay pinned. */
+.skeleton-block {
+  background: rgb(120 120 128 / 0.16);
+}
+
+:root.dark .skeleton-block {
+  background: rgb(118 118 128 / 0.26);
+}
+
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.skeleton {
+  animation: skeleton-pulse 1600ms ease-in-out infinite;
+}
+
+.skeleton-delayed {
+  animation: page-fade-in 160ms ease-out 150ms backwards, skeleton-pulse 1600ms ease-in-out 310ms
+    infinite;
+}
+
+@keyframes skeleton-reveal-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.skeleton-reveal {
+  animation: skeleton-reveal-in 240ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
+.skeleton-reveal-stagger > * {
+  animation: skeleton-reveal-in 240ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
+.skeleton-reveal-stagger > :nth-child(2) {
+  animation-delay: 30ms;
+}
+.skeleton-reveal-stagger > :nth-child(3) {
+  animation-delay: 60ms;
+}
+.skeleton-reveal-stagger > :nth-child(4) {
+  animation-delay: 90ms;
+}
+.skeleton-reveal-stagger > :nth-child(5) {
+  animation-delay: 120ms;
+}
+.skeleton-reveal-stagger > :nth-child(6) {
+  animation-delay: 150ms;
+}
+.skeleton-reveal-stagger > :nth-child(7) {
+  animation-delay: 180ms;
+}
+.skeleton-reveal-stagger > :nth-child(n + 8) {
+  animation-delay: 210ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .skeleton-reveal,
+  .skeleton-reveal-stagger > * {
+    animation: none;
+  }
+
+  .skeleton-delayed {
+    animation: page-fade-in 1ms linear 150ms backwards;
+  }
+}
+
 /* Frosted glass cards (Settings > Card style, components/profile/card-style-section.tsx,
    issue #374). Applied via `data-cards="glass"` on <html> (components/color-scheme-effect.tsx);
    with the default "plain" style none of this matches and `.tinted-card`s stay flat.
