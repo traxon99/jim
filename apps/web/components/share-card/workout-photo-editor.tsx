@@ -18,6 +18,7 @@ import {
   SHARE_CARD_DIMENSIONS,
   SHARE_CARD_SIZES,
   type ShareCardInput,
+  type ShareCardModel,
   type ShareCardSize,
   shareCardModel,
 } from "@jim/core";
@@ -74,6 +75,13 @@ interface Rendered {
   key: string;
   blob: Blob;
   url: string;
+  /** What it was drawn from: an image of an old photo or model is never shared. */
+  model: ShareCardModel;
+  photo: Photo | null;
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function Swatch({
@@ -176,35 +184,44 @@ export function WorkoutPhotoEditor({
     if (!model || fontCss === null) return;
     let cancelled = false;
     setError(null);
-    const made: Rendered[] = [];
-    Promise.all(
-      wanted.map(async (each) => {
-        const blob = await renderWorkoutImage({
+    // Every image settles before any URL is kept or let go, so a failure in
+    // one can't strand the other's URL.
+    void Promise.allSettled(
+      wanted.map((each) =>
+        renderWorkoutImage({
           model,
           size,
           background,
           overlay: each,
           photo: photo?.bitmap ?? null,
           fontCss,
-        });
-        made.push({ key: keyFor(each), blob, url: URL.createObjectURL(blob) });
-      }),
-    ).then(
-      () => {
-        if (cancelled) {
-          for (const item of made) URL.revokeObjectURL(item.url);
-          return;
-        }
-        setRendered((previous) => {
-          for (const item of previous) URL.revokeObjectURL(item.url);
-          return made;
-        });
-      },
-      () => {
-        for (const item of made) URL.revokeObjectURL(item.url);
-        if (!cancelled) setError("Couldn't make the image. Try again.");
-      },
-    );
+        }).then((blob) => ({ each, blob })),
+      ),
+    ).then((results) => {
+      const failed = results.some((result) => result.status === "rejected");
+      if (cancelled) return;
+      if (failed) {
+        setError("Couldn't make the image. Try again.");
+        return;
+      }
+      const made = results.flatMap((result) =>
+        result.status === "fulfilled"
+          ? [
+              {
+                key: keyFor(result.value.each),
+                blob: result.value.blob,
+                url: URL.createObjectURL(result.value.blob),
+                model,
+                photo,
+              },
+            ]
+          : [],
+      );
+      setRendered((previous) => {
+        for (const item of previous) URL.revokeObjectURL(item.url);
+        return made;
+      });
+    });
     return () => {
       cancelled = true;
     };
@@ -220,14 +237,24 @@ export function WorkoutPhotoEditor({
     [],
   );
 
-  const current = rendered.find((item) => item.key === keyFor(overlay)) ?? null;
+  const current =
+    rendered.find(
+      (item) => item.key === keyFor(overlay) && item.model === model && item.photo === photo,
+    ) ?? null;
   // While the next image draws, the last one stays up rather than a blank frame.
   const shown = current ?? rendered[0] ?? null;
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
     try {
-      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      // Older WebKit rejects "from-image" (it only knew "none" and "flipY");
+      // its default already turns the photo upright.
+      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(
+        (error: unknown) => {
+          if (error instanceof TypeError) return createImageBitmap(file);
+          throw error;
+        },
+      );
       setPhoto({ bitmap, url: URL.createObjectURL(file) });
       setBackground("photo");
     } catch {
@@ -255,15 +282,28 @@ export function WorkoutPhotoEditor({
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (drag.current?.id !== event.pointerId) return;
-    setOffset(event.clientX - drag.current.x);
+    const moved = event.clientX - drag.current.x;
+    // Past the first or last overlay there's nothing to land on: the image
+    // gives a little and resists (docs/ANIMATION.md rule 19).
+    const index = PHOTO_OVERLAYS.indexOf(overlay);
+    const atEnd = !PHOTO_OVERLAYS[index + (moved < 0 ? 1 : -1)];
+    setOffset(atEnd ? moved * 0.3 : moved);
   };
-  const onPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
+  const settle = () => {
+    setSettling(!prefersReducedMotion());
+    setOffset(0);
+  };
+  const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
     if (drag.current?.id !== event.pointerId) return;
     const moved = event.clientX - drag.current.x;
     drag.current = null;
     if (Math.abs(moved) >= SWIPE_PX) step(moved < 0 ? 1 : -1);
-    setSettling(true);
-    setOffset(0);
+    settle();
+  };
+  const onPointerCancel = (event: PointerEvent<HTMLDivElement>) => {
+    if (drag.current?.id !== event.pointerId) return;
+    drag.current = null;
+    settle();
   };
 
   const fileName = (extension: "png" | "jpg") => shareImageFileName(title, key.on, size, extension);
@@ -272,7 +312,7 @@ export function WorkoutPhotoEditor({
   // Exit: the backdrop fade, with a timeout backstop since iOS can drop animationend.
   const [closing, setClosing] = useState(false);
   const requestClose = useCallback(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) onClose();
+    if (prefersReducedMotion()) onClose();
     else setClosing(true);
   }, [onClose]);
   const handleAnimationEnd = (event: AnimationEvent<HTMLElement>) => {
@@ -372,7 +412,7 @@ export function WorkoutPhotoEditor({
               type="button"
               aria-pressed={size === option}
               onClick={() => setSize(option)}
-              className={`min-h-9 rounded-full px-4 ${
+              className={`min-h-11 rounded-full px-4 ${
                 size === option ? "bg-white text-black" : "text-white/70"
               }`}
             >
@@ -392,14 +432,14 @@ export function WorkoutPhotoEditor({
       </div>
 
       <div
-        className={`flex min-h-0 flex-1 items-center justify-center px-6 py-2 ${canSwipe ? "touch-pan-y" : "touch-none"}`}
+        className="flex min-h-0 flex-1 touch-none items-center justify-center px-6 py-2"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={onPointerEnd}
-        onPointerCancel={onPointerEnd}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
       >
         <div
-          className="relative max-h-full max-w-full overflow-hidden rounded-[20px]"
+          className="relative max-h-full max-w-full overflow-hidden rounded-tile"
           style={{
             aspectRatio: `${width} / ${height}`,
             height: size === "story" ? "100%" : undefined,
@@ -421,7 +461,7 @@ export function WorkoutPhotoEditor({
       </div>
 
       <div className="flex shrink-0 touch-none flex-col gap-3 px-4 pt-1">
-        <div className="flex h-1.5 items-center justify-center gap-1.5">
+        <div className="-my-2 flex h-11 items-center justify-center">
           {canSwipe &&
             PHOTO_OVERLAYS.map((each) => (
               <button
@@ -430,10 +470,14 @@ export function WorkoutPhotoEditor({
                 aria-label={`${PHOTO_OVERLAY_LABELS[each]} overlay`}
                 aria-pressed={overlay === each}
                 onClick={() => setOverlay(each)}
-                className={`h-1.5 rounded-full transition-[width,background-color] duration-200 ${
-                  overlay === each ? "w-4 bg-white" : "w-1.5 bg-white/30"
-                }`}
-              />
+                className="flex h-11 w-7 items-center justify-center"
+              >
+                <span
+                  className={`h-1.5 rounded-full transition-[width,background-color] duration-200 motion-reduce:transition-none ${
+                    overlay === each ? "w-4 bg-white" : "w-1.5 bg-white/30"
+                  }`}
+                />
+              </button>
             ))}
         </div>
 
