@@ -1,7 +1,7 @@
 "use client";
 
 import { UserPlus, UsersRound } from "@/components/icons/solar";
-import { LoadingText } from "@/components/loading-text";
+import { FriendsFeedSkeleton } from "@/components/skeleton";
 import { fetchFriendPosts, fetchFriendWorkouts, toggleReaction } from "@/lib/friends/client";
 import { type FeedItem, buildFeed } from "@/lib/friends/feed";
 import { pickReaction, settleReaction, summarizeComments } from "@/lib/friends/format";
@@ -133,9 +133,7 @@ export function FriendsFeed({ hasFriends }: { hasFriends: boolean }) {
     }
   }
 
-  if (load.status === "loading") {
-    return <LoadingText className="py-6 text-center text-sm text-zinc-500 dark:text-zinc-500" />;
-  }
+  if (load.status === "loading") return <FriendsFeedSkeleton />;
   if (load.status === "error") {
     return (
       <section className="flex w-full flex-col items-center gap-3 py-6">
@@ -157,7 +155,7 @@ export function FriendsFeed({ hasFriends }: { hasFriends: boolean }) {
   const feed = buildFeed(load.workouts, load.posts);
 
   return (
-    <div className="route-fade flex flex-col">
+    <div className="skeleton-reveal flex flex-col">
       {actionError && (
         <p className="allow-pwa-select px-4 py-2 text-xs text-red-600 dark:text-red-500">
           {actionError}

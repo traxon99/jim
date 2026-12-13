@@ -9,10 +9,10 @@ import {
   Search,
   Trophy,
 } from "@/components/icons/solar";
-import { LoadingText } from "@/components/loading-text";
 import { FLOATING_BUTTON, PAGE_BODY, PageHeader, SECTION_LABEL } from "@/components/page-header";
 import { RoutineIconTile } from "@/components/routines/routine-icon";
 import { SickDayToggle } from "@/components/sick-days/sick-day-controls";
+import { HistorySkeleton, useSkeletonReveal } from "@/components/skeleton";
 import { db } from "@/lib/db/schema";
 import { buildSessionHighlights, formatHighlightSet } from "@/lib/history/session-highlights";
 import { useSessionList } from "@/lib/history/use-session-list";
@@ -139,6 +139,7 @@ export function HistoryHome({ userId }: { userId: string }) {
   }, [listedSessions, visibleSessions, settings.weekStart, today]);
 
   const loading = list === undefined;
+  const reveal = useSkeletonReveal(loading);
 
   const renderCard = (session: (typeof visibleSessions)[number]) => {
     const routine = routineBySessionId.get(session.id);
@@ -234,13 +235,7 @@ export function HistoryHome({ userId }: { userId: string }) {
     );
   };
 
-  if (loading) {
-    return (
-      <main className="flex flex-1 items-center justify-center">
-        <LoadingText />
-      </main>
-    );
-  }
+  if (loading) return <HistorySkeleton />;
 
   return (
     <main className="flex flex-1 flex-col">
@@ -285,7 +280,7 @@ export function HistoryHome({ userId }: { userId: string }) {
           </>
         }
       />
-      <div className={PAGE_BODY}>
+      <div className={`${PAGE_BODY} ${reveal}`}>
         {searchOpen && (
           <label className="flex min-w-0 items-center gap-2 rounded-xl bg-zinc-900/[0.07] px-3 dark:bg-white/[0.12]">
             <Search

@@ -87,6 +87,14 @@ and avatars keep their circle or capsule.
   steps (#854). A logged row drops its input boxes and shows its values on the green `bg-done`
   wash with a solid ✓; the next set's Log is an outlined accent ring (#862).
 - **Primary buttons are full-width `bg-accent`** (Start, Save), not the routine tint (#856).
+- **Loading shows the screen's shape, not "Loading…"** (#944). A screen still reading its data
+  shows a skeleton (`components/skeleton.tsx`): grey `SkeletonBlock`s laid out like the content,
+  pulsing as one, under the real header. Content replaces it in the same space with
+  `useSkeletonReveal` (rises in, 30ms stagger), so nothing jumps. Local-first tabs use
+  `SkeletonScreen`, which stays invisible for 150ms so a fast load never flashes it.
+- **The tab bar has one sliding lens** (#944). The highlight is a single element that moves to the
+  tapped tab and stretches mid-travel; the icon it lands on fills as it arrives. Don't go back to
+  each tab painting its own highlight.
 - **Advanced features hide in Simple mode.** A new setting or power-user feature gets a
   Simple-mode decision, Advanced (off) by default, with its switch on Settings → Advanced
   (#465, #641). Optional modes such as partner mode default off (#891).

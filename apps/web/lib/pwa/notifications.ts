@@ -28,7 +28,7 @@ export const NOTIFICATION_BADGE_URL = "/icons/badge";
  * `shouldSendReleasePush`).
  */
 export const LATEST_RELEASE_NOTE =
-  "PRP lifts show their rep range in the reps box, and a set logged with it blank counts the top of the range.";
+  "Friends and the other tabs fill in smoothly instead of popping in, and the tab bar highlight slides to the tab you tap.";
 
 /** At most one "What's new" push per this long (issue #668). */
 export const RELEASE_PUSH_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;

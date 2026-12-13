@@ -5,11 +5,11 @@ import { DprWorkoutBadge } from "@/components/dpr/dpr-workout-badge";
 import { TryDprCard } from "@/components/dpr/try-dpr-card";
 import { useGymCardOverlays } from "@/components/gym-cards/gym-card-overlays";
 import { Barcode, Pencil, Play, Plus, TrendingUp, Zap } from "@/components/icons/solar";
-import { LoadingText } from "@/components/loading-text";
 import { FLOATING_BUTTON, PAGE_BODY, PageHeader, SECTION_LABEL } from "@/components/page-header";
 import { ProgramWeekStrip, useProgramCycle } from "@/components/routines/program-week-strip";
 import { RoutineIconTile } from "@/components/routines/routine-icon";
 import { SickTodayCard, useSickToday } from "@/components/sick-days/sick-day-controls";
+import { LiftSkeleton, useSkeletonReveal } from "@/components/skeleton";
 import { type RoutineExerciseRow, db } from "@/lib/db/schema";
 import { dprCallsForRoutine } from "@/lib/dpr/calls";
 import { useDprContext } from "@/lib/dpr/use-dpr-calls";
@@ -208,12 +208,9 @@ export function WorkoutHome({ userId }: { userId: string }) {
     return start(() => startSessionFromRoutineId(userId, routineId, intensity, db, gymId));
   }
 
+  const reveal = useSkeletonReveal(rawSessions === undefined);
   if (rawSessions === undefined || activeSession) {
-    return (
-      <main className="flex flex-1 items-center justify-center">
-        <LoadingText />
-      </main>
-    );
+    return <LiftSkeleton eyebrow={EYEBROW_FORMAT.format(today)} />;
   }
 
   return (
@@ -241,7 +238,7 @@ export function WorkoutHome({ userId }: { userId: string }) {
         }
       />
       {gymCards.overlays}
-      <div className={PAGE_BODY}>
+      <div className={`${PAGE_BODY} ${reveal}`}>
         {suggestion && cycle && cycle.days.length > 0 && (
           <div className="surface px-2 pt-3 pb-2">
             <ProgramWeekStrip

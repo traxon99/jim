@@ -7,7 +7,7 @@ import { useHideTabBarForKeyboard } from "@/lib/pwa/use-keyboard-open";
 import { useHasActiveSession } from "@/lib/sessions/use-active-session";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 
 // Four tabs (#783): Exercises moved into Plan, Home became Friends.
 // Solar icons, outline when idle and filled duotone when current (#788).
@@ -24,6 +24,18 @@ export function BottomTabBar({ syncStatus }: { syncStatus?: ReactNode }) {
   const barRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
   const hiddenForKeyboard = useHideTabBarForKeyboard();
+
+  // One lens slides to the current tab (#944). Track where it last sat so a
+  // longer trip runs a little longer, and count moves so the stretch replays
+  // on each change but not on first paint.
+  const activeIndex = TABS.findIndex(({ href }) => isTabActive(href, pathname));
+  const [lens, setLens] = useState({ at: Math.max(activeIndex, 0), from: -1, moves: 0 });
+  if (activeIndex >= 0 && activeIndex !== lens.at) {
+    setLens({ at: activeIndex, from: lens.at, moves: lens.moves + 1 });
+  }
+  const distance = lens.from >= 0 ? Math.abs(lens.at - lens.from) : 0;
+  const lensMs = 300 + 40 * Math.max(0, distance - 1);
+  const boldDelayMs = distance > 0 ? Math.round(lensMs * 0.55) : 0;
 
   // The bar floats over the shell's scroller rather than sitting below it, so
   // publish its height for the scroller to clear. The floating workout timers
@@ -78,9 +90,27 @@ export function BottomTabBar({ syncStatus }: { syncStatus?: ReactNode }) {
         ref={pillRef}
         className="tab-bar-glass pointer-events-auto mx-auto max-w-md rounded-[2rem] p-1.5"
       >
-        <nav className="flex gap-1">
-          {TABS.map(({ href, label, icon }) => {
-            const active = isTabActive(href, pathname);
+        <nav className="relative flex gap-1">
+          <span
+            aria-hidden="true"
+            className="tab-lens pointer-events-none absolute inset-y-0 left-0"
+            style={
+              {
+                width: "calc((100% - 12px) / 4)",
+                transform: `translateX(calc(${lens.at} * (100% + 4px)))`,
+                opacity: activeIndex >= 0 ? 1 : 0,
+                "--lens-ms": `${lensMs}ms`,
+              } as CSSProperties
+            }
+          >
+            <span
+              key={lens.moves}
+              data-moving={distance > 0}
+              className="tab-lens-shape tab-bar-glass-active block h-full w-full rounded-full"
+            />
+          </span>
+          {TABS.map(({ href, label, icon }, index) => {
+            const active = index === activeIndex;
             const showActiveSessionDot = href === "/workout" && hasActiveSession;
             return (
               <Link
@@ -96,12 +126,17 @@ export function BottomTabBar({ syncStatus }: { syncStatus?: ReactNode }) {
                     ?.scrollTo({ top: 0, behavior: "smooth" });
                 }}
                 data-ripple
-                className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-full py-1.5 text-[10px] font-medium leading-none ${
-                  active ? "tab-bar-glass-active text-accent" : "text-zinc-600 dark:text-zinc-300"
+                className={`tab-label relative flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-full py-1.5 text-[10px] font-medium leading-none ${
+                  active ? "text-accent" : "text-zinc-600 dark:text-zinc-300"
                 }`}
               >
                 <span className="relative">
-                  <TabIcon name={icon} active={active} className="h-6 w-6" />
+                  <TabIcon
+                    name={icon}
+                    active={active}
+                    boldDelayMs={boldDelayMs}
+                    className="h-6 w-6"
+                  />
                   {showActiveSessionDot && (
                     <span
                       className="workout-indicator-dot absolute -right-1 -top-1 h-2 w-2 rounded-full bg-emerald-500 dark:bg-emerald-400"
