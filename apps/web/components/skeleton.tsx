@@ -2,7 +2,7 @@
 
 import { PAGE_BODY, PageHeader } from "@/components/page-header";
 import { useBootTask } from "@/lib/boot/use-boot-task";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 /**
  * Loading skeletons (#944): grey blocks in the shape of the screen that's on
@@ -41,14 +41,24 @@ export function SkeletonScreen({
   );
 }
 
+/** The longest reveal: 240ms plus the 210ms stagger cap, with margin. */
+const REVEAL_MS = 500;
+
 /**
  * The class for content that replaced a skeleton: it rises into place, each
- * child 30ms after the one above (or as one piece with `"one"`). Empty when the content was ready on the
- * first render, so a screen that never showed a skeleton doesn't animate.
+ * child 30ms after the one above (or as one piece with `"one"`). It plays
+ * once: the class drops after the reveal, because hidden tabs stay mounted
+ * and a CSS animation replays whenever its tab comes back from
+ * `display: none`, and children mounted later would rise in too.
  */
 export function useSkeletonReveal(loading: boolean, kind: "stagger" | "one" = "stagger"): string {
-  const [startedLoading] = useState(loading);
-  if (!startedLoading) return "";
+  const [revealing, setRevealing] = useState(loading);
+  useEffect(() => {
+    if (loading || !revealing) return;
+    const timer = setTimeout(() => setRevealing(false), REVEAL_MS);
+    return () => clearTimeout(timer);
+  }, [loading, revealing]);
+  if (!revealing) return "";
   return kind === "stagger" ? "skeleton-reveal-stagger" : "skeleton-reveal";
 }
 

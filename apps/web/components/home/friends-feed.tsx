@@ -1,7 +1,7 @@
 "use client";
 
 import { UserPlus, UsersRound } from "@/components/icons/solar";
-import { FriendsFeedSkeleton } from "@/components/skeleton";
+import { FriendsFeedSkeleton, useSkeletonReveal } from "@/components/skeleton";
 import { fetchFriendPosts, fetchFriendWorkouts, toggleReaction } from "@/lib/friends/client";
 import { type FeedItem, buildFeed } from "@/lib/friends/feed";
 import { pickReaction, settleReaction, summarizeComments } from "@/lib/friends/format";
@@ -43,6 +43,7 @@ export function FriendsFeed({ hasFriends }: { hasFriends: boolean }) {
   const focusSessionId = searchParams.get("focus");
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [actionError, setActionError] = useState<string | null>(null);
+  const reveal = useSkeletonReveal(load.status === "loading", "one");
 
   const refresh = useCallback(async () => {
     const [workouts, posts] = await Promise.all([fetchFriendWorkouts(), fetchFriendPosts()]);
@@ -155,7 +156,7 @@ export function FriendsFeed({ hasFriends }: { hasFriends: boolean }) {
   const feed = buildFeed(load.workouts, load.posts);
 
   return (
-    <div className="skeleton-reveal flex flex-col">
+    <div className={`${reveal} flex flex-col`}>
       {actionError && (
         <p className="allow-pwa-select px-4 py-2 text-xs text-red-600 dark:text-red-500">
           {actionError}
