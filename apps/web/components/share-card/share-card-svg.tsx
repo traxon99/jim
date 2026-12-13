@@ -29,9 +29,9 @@ import type { ReactNode } from "react";
  * would make the PNG unreadable.
  */
 
-const WIDTH = 1080;
-const PAD = 84;
-const INNER = WIDTH - PAD * 2;
+export const WIDTH = 1080;
+export const PAD = 84;
+export const INNER = WIDTH - PAD * 2;
 /** Space kept clear at the bottom of every card for the Jim mark and username. */
 const FOOTER_RESERVE = 148;
 
@@ -56,7 +56,7 @@ interface Props {
   fluid?: boolean;
 }
 
-function Text({
+export function Text({
   x,
   y,
   size,

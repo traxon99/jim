@@ -2,8 +2,13 @@ import { downloadFile } from "@/lib/data-transfer/export-build";
 
 export type ShareImageOutcome = "shared" | "downloaded" | "cancelled";
 
-/** "jim-bench-press-2026-09-28.png" from a card title and date. */
-export function shareImageFileName(title: string, date: Date, size: string): string {
+/** "jim-bench-press-2026-09-28-story.png" from a card title and date. */
+export function shareImageFileName(
+  title: string,
+  date: Date,
+  size: string,
+  extension: "png" | "jpg" = "png",
+): string {
   const slug =
     title
       .toLowerCase()
@@ -15,7 +20,7 @@ export function shareImageFileName(title: string, date: Date, size: string): str
     String(date.getMonth() + 1).padStart(2, "0"),
     String(date.getDate()).padStart(2, "0"),
   ].join("-");
-  return `jim-${slug}-${day}-${size}.png`;
+  return `jim-${slug}-${day}-${size}.${extension}`;
 }
 
 /**
@@ -32,7 +37,7 @@ export async function shareImage(
     ? undefined
     : navigator,
 ): Promise<ShareImageOutcome> {
-  const file = new File([blob], fileName, { type: "image/png" });
+  const file = new File([blob], fileName, { type: blob.type || "image/png" });
   if (typeof nav?.canShare === "function" && nav.canShare({ files: [file] })) {
     try {
       await nav.share({ files: [file], text });

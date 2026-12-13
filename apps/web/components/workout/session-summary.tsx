@@ -5,12 +5,12 @@ import { CARDIO_SPORT_ICON } from "@/components/cardio/cardio-sport";
 import { CallMark } from "@/components/dpr/call-mark";
 import { ExerciseNameButton } from "@/components/exercises/exercise-name-button";
 import { PostToFriendsButton } from "@/components/friends/post-to-friends-button";
-import { Send, Share, Star, Trophy, Upload } from "@/components/icons/solar";
+import { Camera, Send, Star, Trophy, Upload } from "@/components/icons/solar";
 import { SECTION_LABEL } from "@/components/page-header";
 import { SEGMENTED_TRACK, segmentClass } from "@/components/routines/plan-nav";
 import { RoutineIconTileById } from "@/components/routines/routine-icon-by-id";
 import { AchievementShareButton } from "@/components/share-card/achievement-share-button";
-import { ShareImageButton } from "@/components/share-card/share-image-button";
+import { WorkoutPhotoButton } from "@/components/share-card/workout-photo-editor";
 import { PostWorkoutInsights } from "@/components/workout/post-workout-insights";
 import { SaveRoutineChangesCard } from "@/components/workout/save-routine-changes-card";
 import { ShareWorkoutButton } from "@/components/workout/share-workout-button";
@@ -509,18 +509,17 @@ export function SessionSummary({ session, sessionExercises }: Props) {
               <Send className="h-[22px] w-[22px]" strokeWidth={1.75} aria-hidden="true" />
               Post
             </PostToFriendsButton>
-            <ShareImageButton
+            <WorkoutPhotoButton
               build={buildWorkoutCard}
               title={session.name ?? "Workout"}
               text={shareText}
               routineId={session.routineId}
               on={session.startedAt}
-              label="Share image"
               className={TILE}
             >
-              <Share className="h-[22px] w-[22px]" strokeWidth={1.75} aria-hidden="true" />
-              Image
-            </ShareImageButton>
+              <Camera className="h-[22px] w-[22px]" strokeWidth={1.75} aria-hidden="true" />
+              Photo
+            </WorkoutPhotoButton>
             <ShareWorkoutButton
               title={session.name ?? "Workout"}
               text={shareText}

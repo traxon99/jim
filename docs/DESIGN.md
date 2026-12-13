@@ -98,6 +98,9 @@ and avatars keep their circle or capsule.
 - **Advanced features hide in Simple mode.** A new setting or power-user feature gets a
   Simple-mode decision, Advanced (off) by default, with its switch on Settings → Advanced
   (#465, #641). Optional modes such as partner mode default off (#891).
+- **The workout photo editor is black in both themes** (#946), like the iOS camera and photo
+  editor, so the picture is judged against neutral black. It's the one full-screen view that
+  doesn't follow the theme; anything shared is drawn in fixed white ink, never themed colors.
 
 ## 5. Icons
 
