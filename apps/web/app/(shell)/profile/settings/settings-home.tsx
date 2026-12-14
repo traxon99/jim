@@ -1,12 +1,13 @@
-import { PAGE_BODY, PageHeader } from "@/components/page-header";
+import { PAGE_BODY } from "@/components/page-header";
 import { SettingsMenu } from "@/components/profile/settings-menu";
 import { APP_VERSION } from "@/lib/version";
+import { SettingsHeader } from "./settings-header";
 import { SignOutButton } from "./sign-out-button";
 
-export function SettingsHome({ email }: { email?: string }) {
+export function SettingsHome({ email, from }: { email?: string; from?: string }) {
   return (
     <main className="flex flex-1 flex-col">
-      <PageHeader title="Settings" back={{ href: "/profile", label: "Profile" }} />
+      <SettingsHeader from={from} />
       <div className={`items-center text-center ${PAGE_BODY}`}>
         {email && <p className="text-sm text-zinc-600 dark:text-zinc-400">{email}</p>}
         {/* Each group of settings has its own screen (issue #650). */}
