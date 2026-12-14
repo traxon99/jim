@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, CircleUserRound, Trophy } from "@/components/icons/solar";
+import { Bell, Settings, Trophy } from "@/components/icons/solar";
 import { FLOATING_BUTTON, PageHeader } from "@/components/page-header";
 import { FriendsFeedSkeleton } from "@/components/skeleton";
 import { fetchActivity } from "@/lib/friends/client";
@@ -16,8 +16,9 @@ import { WeekRingsStrip } from "./week-rings-strip";
  * The Friends tab (Home until #783), friends first like the social mockups (#746): everyone's
  * week rings, then your friends' workouts and posts. Your own stats live in
  * History.
- * New post, the activity bell and Profile are one tap away in the header
- * (issues #311, #404, #747, #753).
+ * New post, the activity bell and Settings are one tap away in the header
+ * (issues #311, #404, #747, #753). Your profile is your own ring in the week strip, so
+ * the header has no Profile button (#948).
  */
 export function HomeScreen() {
   const { load } = useFriends();
@@ -76,8 +77,13 @@ export function HomeScreen() {
                 />
               )}
             </span>
-            <Link href="/profile" aria-label="Profile" data-ripple className={FLOATING_BUTTON}>
-              <CircleUserRound className="h-7 w-7" strokeWidth={1.75} aria-hidden="true" />
+            <Link
+              href="/profile/settings?from=friends"
+              aria-label="Settings"
+              data-ripple
+              className={FLOATING_BUTTON}
+            >
+              <Settings className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
             </Link>
           </>
         }

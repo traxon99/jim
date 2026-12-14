@@ -83,7 +83,7 @@ export function ProfileHome() {
               </span>
             )}
             <Link
-              href="/profile/settings"
+              href="/profile/settings?from=profile"
               aria-label="Settings"
               data-ripple
               className={FLOATING_BUTTON}

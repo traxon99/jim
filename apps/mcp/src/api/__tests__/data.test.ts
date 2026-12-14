@@ -92,7 +92,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("/v1 data endpoints (#738–#742
     await log(at(3, 2), legs.id, "squat", 185);
     await log(at(2, 0), push.id, "bench press", 140);
     await log(at(2, 2), legs.id, "squat", 195);
-    if (at(0, 0) < now) await log(at(0, 0), push.id, "bench press", 145);
+    // The workout must be over, not just started: log_past_workout refuses one that
+    // ends in the future, which broke CI Mondays 23:10–00:00 UTC.
+    if (at(0, 0).getTime() + 50 * 60_000 <= now.getTime()) {
+      await log(at(0, 0), push.id, "bench press", 145);
+    }
 
     await createProgram(context, {
       name: "PPL",
