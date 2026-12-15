@@ -3,7 +3,7 @@
 import { Hourglass } from "@/components/icons/solar";
 import { db } from "@/lib/db/schema";
 import { useLiveQuery } from "dexie-react-hooks";
-import { RoutineIcon, RoutineIconTile } from "./routine-icon";
+import { ROUTINE_COLOR_CLASS, RoutineIcon, RoutineIconTile } from "./routine-icon";
 
 /**
  * The icon for a routine known only by id — e.g. a session started from a
@@ -35,7 +35,7 @@ export function RoutineIconTileById({
   size = "lg",
 }: {
   routineId: string | null | undefined;
-  size?: "md" | "lg";
+  size?: "sm" | "md" | "lg";
 }) {
   const routine = useLiveQuery(
     () => (routineId ? db.routines.get(routineId) : undefined),
@@ -47,12 +47,38 @@ export function RoutineIconTileById({
       <span
         aria-hidden="true"
         className={`flex shrink-0 items-center justify-center bg-zinc-200/70 dark:bg-zinc-800 ${
-          size === "lg" ? "h-11 w-11 rounded-xl" : "h-8 w-8 rounded-[10px]"
+          size === "lg"
+            ? "h-11 w-11 rounded-xl"
+            : size === "md"
+              ? "h-8 w-8 rounded-[10px]"
+              : "h-[26px] w-[26px] rounded-lg"
         }`}
       >
-        <Hourglass className={size === "lg" ? "h-5 w-5" : "h-4 w-4"} strokeWidth={2} />
+        <Hourglass
+          className={size === "lg" ? "h-5 w-5" : size === "md" ? "h-4 w-4" : "h-3.5 w-3.5"}
+          strokeWidth={2}
+        />
       </span>
     );
   }
   return <RoutineIconTile shape={routine.iconShape} color={routine.iconColor} size={size} />;
+}
+
+/**
+ * A soft glow of the routine's hue for the corner of a hero card (#956).
+ * Place it inside a `relative overflow-hidden` card; nothing for a freestyle
+ * workout or a one-off.
+ */
+export function RoutineGlowById({ routineId }: { routineId: string | null | undefined }) {
+  const routine = useLiveQuery(
+    () => (routineId ? db.routines.get(routineId) : undefined),
+    [routineId],
+  );
+  if (!routine || routine.oneOff) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className={`pointer-events-none absolute -top-12 -right-12 h-44 w-44 rounded-full bg-[radial-gradient(circle,currentColor,transparent_70%)] opacity-20 ${ROUTINE_COLOR_CLASS[routine.iconColor]}`}
+    />
+  );
 }
