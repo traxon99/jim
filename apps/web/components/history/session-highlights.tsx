@@ -11,8 +11,8 @@ import type { ReactNode } from "react";
 
 /**
  * The finished-workout screen's "Highlights" pieces (#956): a hero card with
- * the workout's volume, a strip of the records it set, and each lift's sets
- * as chips.
+ * the workout's volume, a strip of the records it set, and a set table per
+ * lift (#958).
  */
 
 /** "225 × 5", "12 reps" or a cardio set's time and distance. */
