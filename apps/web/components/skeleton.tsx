@@ -137,6 +137,15 @@ export function PlanSkeleton() {
 export function HistorySkeleton() {
   return (
     <SkeletonScreen title="History">
+      {/* The always-on calendar card (#950): header, five week rows, footer. */}
+      <div className="surface flex flex-col gap-3 px-4 py-3.5">
+        <div className="flex items-center justify-between">
+          <SkeletonBlock className="h-5 w-36 rounded-full" />
+          <SkeletonBlock className="h-9 w-20 rounded-full" />
+        </div>
+        <SkeletonBlock className="h-[236px] w-full rounded-row" />
+        <SkeletonBlock className="h-7 w-16 rounded-full" />
+      </div>
       <div className="flex flex-col gap-2">
         <div className="flex justify-between px-1">
           <SkeletonBlock className="h-2.5 w-20 rounded-full" />

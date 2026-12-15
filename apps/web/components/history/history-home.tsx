@@ -2,7 +2,6 @@
 
 import {
   BarChart3,
-  CalendarDays,
   ChevronRight,
   Dumbbell,
   Hourglass,
@@ -16,6 +15,7 @@ import { HistorySkeleton, useSkeletonReveal } from "@/components/skeleton";
 import { db } from "@/lib/db/schema";
 import { buildSessionHighlights, formatHighlightSet } from "@/lib/history/session-highlights";
 import { useSessionList } from "@/lib/history/use-session-list";
+import { useWeekSeals } from "@/lib/history/use-week-seals";
 import { groupSessionsByWeek, summarizeWeek } from "@/lib/history/week-sections";
 import { formatCompact, formatMinutes } from "@/lib/home/stats";
 import { useToday } from "@/lib/pwa/use-today";
@@ -69,9 +69,8 @@ export function HistoryHome({ userId }: { userId: string }) {
   // list to that day rather than being the only way in.
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [shown, setShown] = useState(PAGE_SIZE);
-  // History is just your workouts by week (#783); the calendar and search
-  // open from the header, and the stats live on Insights.
-  const [calendarOpen, setCalendarOpen] = useState(false);
+  // The calendar is always on top (#950); search opens from the header and
+  // the stats live on Insights (#783).
   // "This week" moves on when iOS resumes the app in a new week (#523).
   const today = useToday();
   const [searchOpen, setSearchOpen] = useState(false);
@@ -99,6 +98,15 @@ export function HistoryHome({ userId }: { userId: string }) {
   }, [rawSessions, rawRoutines]);
 
   const calendarDays = useMemo(() => buildTrainingCalendar(entries), [entries]);
+  const prDays = useMemo(
+    () => new Set(entries.filter((entry) => entry.prCount > 0).map((e) => dateKey(e.startedAt))),
+    [entries],
+  );
+  const workoutDates = useMemo(
+    () => (list ? entries.map((entry) => entry.startedAt) : undefined),
+    [list, entries],
+  );
+  const weekSeals = useWeekSeals(workoutDates, sickDays, settings.weekStart, today);
 
   const highlightsBySession = useMemo(
     () => buildSessionHighlights(rawSessionExercises ?? [], rawExercises ?? [], rawSets ?? []),
@@ -243,19 +251,6 @@ export function HistoryHome({ userId }: { userId: string }) {
         title="History"
         actions={
           <>
-            <button
-              type="button"
-              aria-label="Calendar"
-              aria-pressed={calendarOpen}
-              data-ripple
-              onClick={() => {
-                setCalendarOpen((open) => !open);
-                setSelectedDate(null);
-              }}
-              className={FLOATING_BUTTON}
-            >
-              <CalendarDays className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
-            </button>
             <Link
               href="/history/insights"
               aria-label="Insights"
@@ -299,29 +294,31 @@ export function HistoryHome({ userId }: { userId: string }) {
             />
           </label>
         )}
-        {calendarOpen && (
-          <section aria-label="Calendar">
-            <TrainingCalendarMonth
-              month={visibleMonth}
-              weekStart={settings.weekStart}
-              days={calendarDays}
-              sickDays={sickDays}
-              selectedDate={selectedDate}
-              onSelectDate={(date) => {
-                // Tapping the selected day again goes back to all workouts.
-                const same = selectedDate !== null && dateKey(selectedDate) === dateKey(date);
-                setSelectedDate(same ? null : date);
-                setVisibleMonth(startOfMonth(date));
-              }}
-              onPrevMonth={() =>
-                setVisibleMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))
-              }
-              onNextMonth={() =>
-                setVisibleMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))
-              }
-            />
-          </section>
-        )}
+        <section aria-label="Calendar">
+          <TrainingCalendarMonth
+            month={visibleMonth}
+            weekStart={settings.weekStart}
+            days={calendarDays}
+            sickDays={sickDays}
+            prDays={prDays}
+            seals={weekSeals?.seals}
+            streak={weekSeals?.streak}
+            today={today}
+            selectedDate={selectedDate}
+            onSelectDate={(date) => {
+              // Tapping the selected day again goes back to all workouts.
+              const same = selectedDate !== null && dateKey(selectedDate) === dateKey(date);
+              setSelectedDate(same ? null : date);
+              setVisibleMonth(startOfMonth(date));
+            }}
+            onPrevMonth={() =>
+              setVisibleMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))
+            }
+            onNextMonth={() =>
+              setVisibleMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))
+            }
+          />
+        </section>
 
         <section className="flex flex-col gap-2">
           {(selectedDate || needle) && (

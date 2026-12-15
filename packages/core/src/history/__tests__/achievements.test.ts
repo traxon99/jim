@@ -7,8 +7,10 @@ import {
   plateLoad,
   platesPerSide,
   trainingStreak,
+  weekSeals,
   weeklyStreakTarget,
 } from "../achievements";
+import { startOfWeek } from "../week-grouping";
 
 // Local-time dates, since week boundaries are local (startOfWeek).
 const day = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12);
@@ -294,5 +296,31 @@ describe("deriveAchievements", () => {
       "plates-1",
     ]);
     expect(achievementsEarnedInSession(list, "other")).toEqual([]);
+  });
+});
+
+describe("weekSeals (issue #950)", () => {
+  // Weeks start Sunday; "now" is Monday Dec 14 2026.
+  const now = new Date(2026, 11, 14, 12);
+  const at = (d: number) => new Date(2026, 11, d, 9);
+  const week = (d: number) => startOfWeek(new Date(2026, 11, d), 0).getTime();
+
+  it("seals a week that meets the target and leaves the current week open", () => {
+    const seals = weekSeals([at(6), at(7), at(9), at(13)], 3, 0, now);
+    expect(seals.get(week(6))).toEqual({ seal: "sealed", count: 3, needed: 3 });
+    expect(seals.get(week(13))).toEqual({ seal: "open", count: 1, needed: 3 });
+  });
+
+  it("marks a short past week missed", () => {
+    expect(weekSeals([at(1)], 3, 0, now).get(week(1))?.seal).toBe("missed");
+  });
+
+  it("lowers the target by one per sick day, like the streak", () => {
+    const seals = weekSeals([at(1), at(2)], 3, 0, now, [at(3)]);
+    expect(seals.get(week(1))).toEqual({ seal: "sealed", count: 2, needed: 2 });
+  });
+
+  it("excuses a week too sick to need a workout", () => {
+    expect(weekSeals([], 1, 0, now, [at(2)]).get(week(2))?.seal).toBe("excused");
   });
 });

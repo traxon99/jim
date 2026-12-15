@@ -95,6 +95,11 @@ and avatars keep their circle or capsule.
 - **The tab bar has one sliding lens** (#944). The highlight is a single element that moves to the
   tapped tab and stretches mid-travel; the icon it lands on fills as it arrives. Don't go back to
   each tab painting its own highlight.
+- **History's calendar is always on** (#950), in a card at the top with no header toggle. Days
+  are round discs shaded by volume; a week that meets the streak target (target minus sick
+  days, the Profile streak rule) fills in as one accent band with its rest days inside, so rest
+  never reads as a gap, and met weeks in a row fuse into one shape. The current week is a
+  dashed band until it's met. Streak and this week's progress sit in the card's footer.
 - **Advanced features hide in Simple mode.** A new setting or power-user feature gets a
   Simple-mode decision, Advanced (off) by default, with its switch on Settings → Advanced
   (#465, #641). Optional modes such as partner mode default off (#891).

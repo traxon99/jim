@@ -1374,3 +1374,40 @@ body.pwa .allow-pwa-select {
   border-radius: 9999px;
   border: 1.5px solid rgba(255, 255, 255, 0.45);
 }
+
+/* History calendar entrance (issue #950, docs/ANIMATION.md rules 1, 3, 13):
+   each week row's day discs scale up and its sealed band sweeps in from the
+   leading edge, ease-out, rows 30ms apart, no overshoot. Runs when the month
+   mounts (opening History, paging months). Reduced motion keeps a fade. */
+.calendar-week .calendar-day {
+  animation: calendar-day-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--row, 0) * 30ms);
+}
+.calendar-week .calendar-band {
+  transform-origin: left center;
+  animation: calendar-band-in 380ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--row, 0) * 30ms + 60ms);
+}
+@keyframes calendar-day-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+@keyframes calendar-band-in {
+  from {
+    opacity: 0;
+    transform: scaleX(0.15);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .calendar-week .calendar-day,
+  .calendar-week .calendar-band {
+    animation-name: calendar-fade-in;
+  }
+}
+@keyframes calendar-fade-in {
+  from {
+    opacity: 0;
+  }
+}

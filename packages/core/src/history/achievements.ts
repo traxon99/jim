@@ -135,6 +135,53 @@ export function trainingStreak(
   return { weeklyTarget: target, current, longest, thisWeek: countFor(thisWeekStart) };
 }
 
+export type WeekSeal = "sealed" | "open" | "missed" | "excused";
+
+/**
+ * Each week's standing against the streak target, keyed by the week's start
+ * (ms, per `weekStart`): the same rule as `trainingStreak`, for History's
+ * calendar (issue #950), which fills a met week in as one sealed band.
+ * `open` is the current week before it's met; a week with no workouts and
+ * no sick days is absent (read it as missed).
+ */
+export function weekSeals(
+  workoutDates: readonly Date[],
+  weeklyTarget: number,
+  weekStart: number,
+  now: Date,
+  sickDates: readonly Date[] = [],
+): Map<number, { seal: WeekSeal; count: number; needed: number }> {
+  const target = Math.max(1, weeklyTarget);
+  const counts = new Map<number, number>();
+  const sick = new Map<number, number>();
+  for (const date of workoutDates) {
+    const key = startOfWeek(date, weekStart).getTime();
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  for (const date of sickDates) {
+    const key = startOfWeek(date, weekStart).getTime();
+    sick.set(key, (sick.get(key) ?? 0) + 1);
+  }
+  const thisWeek = startOfWeek(now, weekStart).getTime();
+  const out = new Map<number, { seal: WeekSeal; count: number; needed: number }>();
+  for (const key of new Set([...counts.keys(), ...sick.keys(), thisWeek])) {
+    const count = counts.get(key) ?? 0;
+    const needed = Math.max(0, target - (sick.get(key) ?? 0));
+    const met = count >= Math.max(1, needed);
+    const seal: WeekSeal = met
+      ? "sealed"
+      : key === thisWeek
+        ? "open"
+        : key > thisWeek
+          ? "open"
+          : needed === 0
+            ? "excused"
+            : "missed";
+    out.set(key, { seal, count, needed: Math.max(1, needed) });
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Milestones
 // ---------------------------------------------------------------------------
