@@ -21,7 +21,10 @@ import { ShareWorkoutButton } from "@/components/workout/share-workout-button";
 import { StravaPostRow } from "@/components/workout/strava-post-row";
 import { db } from "@/lib/db/schema";
 import { buildMuscleVolumeSets } from "@/lib/history/muscle-volume-data";
-import { buildSessionDetailExercises } from "@/lib/history/session-detail-entries";
+import {
+  buildSessionDetailExercises,
+  summaryInputSets,
+} from "@/lib/history/session-detail-entries";
 import {
   type SaveWorkoutEditResult,
   WorkoutEditError,
@@ -96,7 +99,6 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
 
   const summary = useMemo(() => {
     if (!session) return null;
-    const sets = resolveCurrentRows(rawSets ?? []).filter((set) => !set.deletedAt);
     // A count of achieved PR rows, not distinct sets — mirrors
     // SessionSummary's prCount (S6): one set can beat several PR kinds at once.
     const prCount = groups.reduce(
@@ -105,16 +107,12 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
       0,
     );
     return summarizeSession(
-      sets.map((set) => ({
-        weight: set.weight == null ? null : Number(set.weight),
-        reps: set.reps,
-        kind: set.kind,
-      })),
+      summaryInputSets(groups),
       session.startedAt,
       session.endedAt ?? new Date(),
       prCount,
     );
-  }, [session, rawSets, groups]);
+  }, [session, groups]);
 
   const displayName = useMemo(() => {
     if (!session) return null;

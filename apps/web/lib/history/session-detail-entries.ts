@@ -127,3 +127,25 @@ export function buildSessionDetailExercises(
         })),
     }));
 }
+
+/**
+ * Sets that feed a session's volume and set count: every set of every group
+ * except warm-up exercises (jumping jacks, arm circles). Warm-up *sets* are
+ * kept here and dropped by `summarizeSession` (LESSONS: working sets only).
+ */
+export function summaryInputSets(
+  groups: readonly {
+    isWarmup: boolean;
+    sets: readonly Pick<SessionDetailSet, "weight" | "reps" | "kind">[];
+  }[],
+): { weight: number | null; reps: number | null; kind: string }[] {
+  return groups
+    .filter((group) => !group.isWarmup)
+    .flatMap((group) =>
+      group.sets.map((set) => ({
+        weight: set.weight == null ? null : Number(set.weight),
+        reps: set.reps,
+        kind: set.kind,
+      })),
+    );
+}
