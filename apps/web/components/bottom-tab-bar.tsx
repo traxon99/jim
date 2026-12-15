@@ -2,12 +2,20 @@
 
 import { SHELL_SCROLLER_ATTRIBUTE } from "@/components/shell-scroller";
 import { TabIcon, type TabIconName } from "@/components/tab-icon";
-import { type BarTab, isTabActive } from "@/lib/navigation/tabs";
+import { refreshFriendsHomeIfStale, usePrefetchFriendsHome } from "@/lib/friends/use-friends-home";
+import { BASE_TABS, type BarTab, isTabActive } from "@/lib/navigation/tabs";
 import { useHideTabBarForKeyboard } from "@/lib/pwa/use-keyboard-open";
 import { useHasActiveSession } from "@/lib/sessions/use-active-session";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 // Four tabs (#783): Exercises moved into Plan, Home became Friends.
 // Solar icons, outline when idle and filled duotone when current (#788).
@@ -24,6 +32,8 @@ export function BottomTabBar({ syncStatus }: { syncStatus?: ReactNode }) {
   const barRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
   const hiddenForKeyboard = useHideTabBarForKeyboard();
+  // Friends is server data; have it ready before the tab is first opened (#954).
+  usePrefetchFriendsHome();
 
   // One lens slides to the current tab (#944). Track where it last sat so a
   // longer trip runs a little longer, and count moves so the stretch replays
@@ -117,10 +127,25 @@ export function BottomTabBar({ syncStatus }: { syncStatus?: ReactNode }) {
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                onClick={() => {
+                // A finger on Friends starts its request before the tap lands.
+                onPointerDown={
+                  href === "/home" ? () => void refreshFriendsHomeIfStale() : undefined
+                }
+                onClick={(event) => {
+                  if (pathname !== href) {
+                    // Every tab is already mounted (TabbedShell) and its
+                    // page renders nothing, so a router navigation only
+                    // waited a server round trip to flip which one shows.
+                    // Changing the URL in place switches at once; Next keeps
+                    // usePathname and Back in step with it (#954).
+                    if (isPlainClick(event) && isBaseTabPath(pathname)) {
+                      event.preventDefault();
+                      window.history.pushState(null, "", href);
+                    }
+                    return;
+                  }
                   // Tapping the tab you're already on scrolls it to the top,
                   // as in every iOS app (#666).
-                  if (pathname !== href) return;
                   document
                     .querySelector(`[${SHELL_SCROLLER_ATTRIBUTE}]`)
                     ?.scrollTo({ top: 0, behavior: "smooth" });
@@ -153,4 +178,13 @@ export function BottomTabBar({ syncStatus }: { syncStatus?: ReactNode }) {
       </div>
     </div>
   );
+}
+
+function isBaseTabPath(pathname: string): boolean {
+  return (BASE_TABS as readonly string[]).includes(pathname);
+}
+
+/** A tap or left click with no modifier, which would open a new tab or window. */
+function isPlainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
+  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }

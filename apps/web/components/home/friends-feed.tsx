@@ -2,31 +2,21 @@
 
 import { UserPlus, UsersRound } from "@/components/icons/solar";
 import { FriendsFeedSkeleton, useSkeletonReveal } from "@/components/skeleton";
-import { fetchFriendPosts, fetchFriendWorkouts, toggleReaction } from "@/lib/friends/client";
+import { toggleReaction } from "@/lib/friends/client";
 import { type FeedItem, buildFeed } from "@/lib/friends/feed";
 import { pickReaction, settleReaction, summarizeComments } from "@/lib/friends/format";
-import type {
-  CommentTarget,
-  FeedComment,
-  FriendPost,
-  FriendWorkout,
-  WorkoutReaction,
-} from "@/lib/friends/types";
+import type { CommentTarget, FeedComment, WorkoutReaction } from "@/lib/friends/types";
+import {
+  refreshFriendsHome,
+  updateFriendsHome,
+  useFriendsHome,
+} from "@/lib/friends/use-friends-home";
 import type { ReactionKind } from "@jim/core";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { FeedPost } from "./feed-post";
 import { PeopleYouMayKnowRow } from "./people-you-may-know";
-
-type Load =
-  | { status: "loading" }
-  | { status: "error"; error: string }
-  | {
-      status: "ready";
-      workouts: FriendWorkout[];
-      posts: FriendPost[];
-    };
 
 /** Insert People you may know after this many feed posts (#754). */
 const SUGGESTIONS_AFTER_POSTS = 2;
@@ -36,38 +26,14 @@ const SUGGESTIONS_AFTER_POSTS = 2;
  * finished workouts to react to (issue #303) and the posts they've shared
  * (issue #316) as one feed. Finding friends lives on the Friends page.
  * Server data, not IndexedDB — it refreshes whenever the app comes back to
- * the foreground.
+ * the foreground. It arrives with the rest of the tab in one request (#954).
  */
 export function FriendsFeed({ hasFriends }: { hasFriends: boolean }) {
   const searchParams = useSearchParams();
   const focusSessionId = searchParams.get("focus");
-  const [load, setLoad] = useState<Load>({ status: "loading" });
+  const load = useFriendsHome();
   const [actionError, setActionError] = useState<string | null>(null);
   const reveal = useSkeletonReveal(load.status === "loading", "one");
-
-  const refresh = useCallback(async () => {
-    const [workouts, posts] = await Promise.all([fetchFriendWorkouts(), fetchFriendPosts()]);
-    if (!workouts.ok) {
-      setLoad((current) =>
-        current.status === "ready" ? current : { status: "error", error: workouts.error },
-      );
-      return;
-    }
-    setLoad({
-      status: "ready",
-      workouts: workouts.value,
-      posts: posts.ok ? posts.value : [],
-    });
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-    function onVisible() {
-      if (document.visibilityState === "visible") void refresh();
-    }
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [refresh]);
 
   useEffect(() => {
     if (!focusSessionId || load.status !== "ready") return;
@@ -79,46 +45,36 @@ export function FriendsFeed({ hasFriends }: { hasFriends: boolean }) {
     target: CommentTarget,
     update: (reactions: WorkoutReaction[]) => WorkoutReaction[],
   ) {
-    setLoad((current) =>
-      current.status === "ready"
-        ? {
-            ...current,
-            workouts: current.workouts.map((w) =>
-              "sessionId" in target && w.sessionId === target.sessionId
-                ? { ...w, reactions: update(w.reactions) }
-                : w,
-            ),
-            posts: current.posts.map((p) =>
-              ("sessionId" in target && p.sessionId === target.sessionId) ||
-              ("postId" in target && p.postId === target.postId)
-                ? { ...p, reactions: update(p.reactions) }
-                : p,
-            ),
-          }
-        : current,
-    );
+    updateFriendsHome((current) => ({
+      ...current,
+      workouts: current.workouts.map((w) =>
+        "sessionId" in target && w.sessionId === target.sessionId
+          ? { ...w, reactions: update(w.reactions) }
+          : w,
+      ),
+      posts: current.posts.map((p) =>
+        ("sessionId" in target && p.sessionId === target.sessionId) ||
+        ("postId" in target && p.postId === target.postId)
+          ? { ...p, reactions: update(p.reactions) }
+          : p,
+      ),
+    }));
   }
 
   function setComments(target: CommentTarget, comments: FeedComment[]) {
     const summary = summarizeComments(comments);
-    setLoad((current) =>
-      current.status === "ready"
-        ? {
-            ...current,
-            workouts: current.workouts.map((w) =>
-              "sessionId" in target && w.sessionId === target.sessionId
-                ? { ...w, comments: summary }
-                : w,
-            ),
-            posts: current.posts.map((p) =>
-              ("sessionId" in target && p.sessionId === target.sessionId) ||
-              ("postId" in target && p.postId === target.postId)
-                ? { ...p, comments: summary }
-                : p,
-            ),
-          }
-        : current,
-    );
+    updateFriendsHome((current) => ({
+      ...current,
+      workouts: current.workouts.map((w) =>
+        "sessionId" in target && w.sessionId === target.sessionId ? { ...w, comments: summary } : w,
+      ),
+      posts: current.posts.map((p) =>
+        ("sessionId" in target && p.sessionId === target.sessionId) ||
+        ("postId" in target && p.postId === target.postId)
+          ? { ...p, comments: summary }
+          : p,
+      ),
+    }));
   }
 
   async function react(target: CommentTarget, current: WorkoutReaction[], kind: ReactionKind) {
@@ -141,10 +97,7 @@ export function FriendsFeed({ hasFriends }: { hasFriends: boolean }) {
         <p className="allow-pwa-select text-sm text-zinc-600 dark:text-zinc-400">{load.error}</p>
         <button
           type="button"
-          onClick={() => {
-            setLoad({ status: "loading" });
-            void refresh();
-          }}
+          onClick={() => void refreshFriendsHome()}
           className="min-h-11 rounded-lg border border-zinc-300 bg-white px-4 text-sm font-medium dark:border-zinc-700 dark:bg-zinc-950"
         >
           Try again

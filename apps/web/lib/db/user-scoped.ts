@@ -40,8 +40,18 @@ function getDb(): Db {
  */
 export async function withUserDb<T>(
   fn: (tx: DbOrTx, userId: string, email: string) => Promise<T>,
-  options: { exclusive?: boolean } = {},
+  options: { exclusive?: boolean; readOnly?: boolean } = {},
 ): Promise<T> {
+  const { userId, email } = await verifiedUser();
+  return runAsUser(getDb(), userId, (tx) => fn(tx, userId, email), options);
+}
+
+/**
+ * The verified session's user id and email, or UnauthenticatedError. For a
+ * route that runs several transactions side by side (the Friends feed,
+ * #954): verify once, then `withVerifiedUserDb` each.
+ */
+export async function verifiedUser(): Promise<{ userId: string; email: string }> {
   const supabase = await createSupabaseServerClient();
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims.sub;
@@ -51,8 +61,7 @@ export async function withUserDb<T>(
   // Only settings' ensureUserRow actually needs this; sync's push/pull
   // never touch it, so its absence (as in their test mocks) can't regress them.
   const email = data?.claims.email ?? "";
-
-  return runAsUser(getDb(), userId, (tx) => fn(tx, userId, email), options);
+  return { userId, email };
 }
 
 /**
@@ -62,8 +71,12 @@ export async function withUserDb<T>(
  * wrote when the signed-in user started the rest. RLS still applies. Never
  * pass an id that hasn't been through signature verification.
  */
-export function withVerifiedUserDb<T>(userId: string, fn: (tx: DbOrTx) => Promise<T>): Promise<T> {
-  return runAsUser(getDb(), userId, fn);
+export function withVerifiedUserDb<T>(
+  userId: string,
+  fn: (tx: DbOrTx) => Promise<T>,
+  options: { readOnly?: boolean } = {},
+): Promise<T> {
+  return runAsUser(getDb(), userId, fn, options);
 }
 
 /**

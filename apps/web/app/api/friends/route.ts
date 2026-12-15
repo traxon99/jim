@@ -1,7 +1,8 @@
 import { isUuid, readJsonObject, unauthenticated } from "@/lib/api/route-helpers";
 import { ensureUserRow } from "@/lib/db/ensure-user-row";
 import { UnauthenticatedError, withUserDb } from "@/lib/db/user-scoped";
-import type { FriendEntry, FriendRequestResult, FriendsPayload } from "@/lib/friends/types";
+import { loadFriendsPayload } from "@/lib/friends/feed-data";
+import type { FriendRequestResult } from "@/lib/friends/types";
 import { normalizeUsername } from "@jim/core";
 import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -9,15 +10,6 @@ import { NextResponse } from "next/server";
 // Friendships are only ever read and written through migration 0023's
 // SECURITY DEFINER functions, which act for auth.uid() alone — see the
 // comment on `friendships` in @jim/db's schema for why.
-
-interface FriendRow extends Record<string, unknown> {
-  user_id: string;
-  username: string;
-  avatar: string | null;
-  status: FriendEntry["status"];
-  direction: FriendEntry["direction"];
-  since: Date | string;
-}
 
 function userIdFrom(body: Record<string, unknown> | null): string | null {
   const userId = body?.userId;
@@ -27,22 +19,7 @@ function userIdFrom(body: Record<string, unknown> | null): string | null {
 /** The signed-in user's username, friends and pending requests. */
 export async function GET() {
   try {
-    const payload = await withUserDb(async (tx, userId, email): Promise<FriendsPayload> => {
-      const me = await ensureUserRow(tx, userId, email);
-      const rows = await tx.execute<FriendRow>(sql`SELECT * FROM list_friends()`);
-      return {
-        username: me.username,
-        avatar: me.avatar,
-        friends: rows.map((row) => ({
-          userId: row.user_id,
-          username: row.username,
-          avatar: row.avatar,
-          status: row.status,
-          direction: row.direction,
-          since: new Date(row.since).toISOString(),
-        })),
-      };
-    });
+    const payload = await withUserDb((tx, userId, email) => loadFriendsPayload(tx, userId, email));
     return NextResponse.json(payload);
   } catch (error) {
     if (error instanceof UnauthenticatedError) return unauthenticated();

@@ -28,6 +28,7 @@ const weekRings = await import("../week-rings/route");
 const workouts = await import("../workouts/route");
 const username = await import("../../username/route");
 const reactions = await import("../reactions/route");
+const home = await import("../../home/route");
 
 function jsonRequest(method: string, body: unknown, path = "/api/friends") {
   return new Request(`http://localhost${path}`, { method, body: JSON.stringify(body) });
@@ -115,6 +116,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("/api/friends", () => {
       workoutsThisWeek: 1,
       weeklyGoal: 3,
     });
+  });
+
+  it("serves the whole Friends tab in one request, matching the single routes (#954)", async () => {
+    signInAs(USER_A, "alice@example.com");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(WEEK_RINGS_NOW));
+    const response = await home.GET();
+    const rings = await (await weekRings.GET()).json();
+    vi.useRealTimers();
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+
+    expect(payload.friends).toEqual(await (await friends.GET()).json());
+    expect(payload.rings).toEqual(rings.people);
+    const feed = await (await workouts.GET(new Request("http://test/api/friends/workouts"))).json();
+    expect(payload.workouts).toEqual(feed.workouts);
+    expect(payload.posts).toEqual([]);
+    expect(payload.suggestions).toEqual([]);
+    expect(typeof payload.activityUnread).toBe("boolean");
   });
 
   it("reacts to a friend's workout and shows it to its owner", async () => {

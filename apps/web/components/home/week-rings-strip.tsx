@@ -2,8 +2,7 @@
 
 import { WeekRingsSkeleton, useSkeletonReveal } from "@/components/skeleton";
 import { db } from "@/lib/db/schema";
-import { fetchWeekRings } from "@/lib/friends/client";
-import { useFriends } from "@/lib/friends/use-friends";
+import { useFriendsHome } from "@/lib/friends/use-friends-home";
 import { useAchievements } from "@/lib/history/use-achievements";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
 import {
@@ -15,7 +14,7 @@ import {
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { GoalMetBadge, WeekRingAvatar } from "./week-ring-avatar";
 
 function profileHref(person: WeekRingDisplay): string {
@@ -64,43 +63,21 @@ function mergeSelfLocal(
  * still working toward their goal, then friends who met it.
  */
 export function WeekRingsStrip() {
-  const { load } = useFriends();
+  const load = useFriendsHome();
   const achievements = useAchievements();
   const settings = useLiveQuery(() => db.settings.get("me"), []) ?? DEFAULT_SETTINGS;
-  const [remote, setRemote] = useState<WeekRingPerson[] | null>(null);
-  // Hold the skeleton until the rings request answers, so friends' rings
-  // don't pop in beside yours a beat later (#944).
-  const [ringsSettled, setRingsSettled] = useState(false);
+  // Rings and friends arrive in the tab's one request (#954), so friends'
+  // rings never pop in beside yours a beat later (#944).
+  const remote = load.status === "ready" ? load.rings : null;
 
-  const acceptedFriendKey =
-    load.status === "ready"
-      ? load.friends
-          .filter((f) => f.status === "accepted")
-          .map((f) => f.userId)
-          .join(",")
-      : "";
-  const hasFriends = acceptedFriendKey.length > 0;
-  const selfFallback =
-    load.status === "ready" && load.username
-      ? {
-          userId: "me",
-          username: load.username,
-          avatar: load.avatar,
-        }
-      : null;
-
-  useEffect(() => {
-    if (load.status !== "ready") return;
-    let cancelled = false;
-    void fetchWeekRings().then((result) => {
-      if (cancelled) return;
-      if (result.ok) setRemote(result.value);
-      setRingsSettled(true);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [load]);
+  const hasFriends =
+    load.status === "ready" && load.friends.friends.some((f) => f.status === "accepted");
+  const username = load.status === "ready" ? load.friends.username : null;
+  const avatar = load.status === "ready" ? load.friends.avatar : null;
+  const selfFallback = useMemo(
+    () => (username ? { userId: "me", username, avatar } : null),
+    [username, avatar],
+  );
 
   const localGoal = clampWeeklyWorkoutGoal(settings.weeklyWorkoutGoal);
   const localDone = achievements?.streak.thisWeek;
@@ -111,7 +88,7 @@ export function WeekRingsStrip() {
     return sortWeekRingPeople(merged).map(toWeekRingDisplay);
   }, [remote, localDone, localGoal, selfFallback]);
 
-  const loading = load.status === "loading" || (load.status === "ready" && !ringsSettled);
+  const loading = load.status === "loading";
   const reveal = useSkeletonReveal(loading, "one");
   if (loading) return <WeekRingsSkeleton />;
   if (load.status !== "ready") return null;

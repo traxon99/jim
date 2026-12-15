@@ -4,44 +4,42 @@ import { Avatar } from "@/components/friends/avatar";
 import { UserPlus, X } from "@/components/icons/solar";
 import {
   dismissFriendSuggestion,
-  fetchFriendSuggestions,
   friendRequestMessage,
   sendFriendRequest,
 } from "@/lib/friends/client";
-import type { FriendSuggestion } from "@/lib/friends/types";
 import { refreshFriends } from "@/lib/friends/use-friends";
+import {
+  refreshFriendsHome,
+  updateFriendsHome,
+  useFriendsHome,
+} from "@/lib/friends/use-friends-home";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
 /**
- * Horizontal People you may know cards in Home's feed (#754).
+ * Horizontal People you may know cards in Home's feed (#754). They come with
+ * the rest of the tab in one request (#954).
  */
 export function PeopleYouMayKnowRow() {
-  const [suggestions, setSuggestions] = useState<FriendSuggestion[]>([]);
+  const load = useFriendsHome();
+  const suggestions = load.status === "ready" ? load.suggestions : [];
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    const result = await fetchFriendSuggestions();
-    if (result.ok) setSuggestions(result.value);
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-    function onVisible() {
-      if (document.visibilityState === "visible") void refresh();
-    }
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [refresh]);
+  function drop(userId: string) {
+    updateFriendsHome((current) => ({
+      ...current,
+      suggestions: current.suggestions.filter((s) => s.userId !== userId),
+    }));
+  }
 
   async function dismiss(userId: string) {
-    setSuggestions((current) => current.filter((s) => s.userId !== userId));
+    drop(userId);
     const result = await dismissFriendSuggestion(userId);
     if (!result.ok) {
       setError(result.error);
-      void refresh();
+      void refreshFriendsHome();
     }
   }
 
@@ -52,7 +50,7 @@ export function PeopleYouMayKnowRow() {
     const result = await sendFriendRequest(username);
     if (result.ok) {
       setMessage(friendRequestMessage(result.value, username));
-      setSuggestions((current) => current.filter((s) => s.userId !== userId));
+      drop(userId);
       await refreshFriends();
     } else {
       setError(result.error);

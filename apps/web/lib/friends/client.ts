@@ -1,6 +1,5 @@
 import { type Result, apiRequest } from "@/lib/api/client";
 import type { LeaderboardMachine, PostDraft, ReactionKind } from "@jim/core";
-import type { WeekRingPerson } from "@jim/core";
 import type {
   ActivityPayload,
   CommentTarget,
@@ -11,6 +10,7 @@ import type {
   FriendRequestResult,
   FriendSuggestion,
   FriendWorkout,
+  FriendsHomePayload,
   FriendsPayload,
   LeaderboardLift,
   LeaderboardPayload,
@@ -22,20 +22,18 @@ import type {
 // Friends are server data (issue #35): unlike training, nothing here is
 // written to IndexedDB first, so each call can fail offline and says so.
 
-export function fetchFriends(fetchImpl: typeof fetch = fetch) {
-  return apiRequest<FriendsPayload>("/api/friends", undefined, "Couldn't load friends", fetchImpl);
-}
-
-export async function fetchWeekRings(
-  fetchImpl: typeof fetch = fetch,
-): Promise<Result<WeekRingPerson[]>> {
-  const result = await apiRequest<{ people: WeekRingPerson[] }>(
-    "/api/friends/week-rings",
+/** Everything the Friends tab opens with, in one request (#954). */
+export function fetchFriendsHome(fetchImpl: typeof fetch = fetch) {
+  return apiRequest<FriendsHomePayload>(
+    "/api/home",
     undefined,
-    "Couldn't load week rings",
+    "Couldn't load your friends' activity",
     fetchImpl,
   );
-  return result.ok ? { ok: true, value: result.value.people } : result;
+}
+
+export function fetchFriends(fetchImpl: typeof fetch = fetch) {
+  return apiRequest<FriendsPayload>("/api/friends", undefined, "Couldn't load friends", fetchImpl);
 }
 
 export async function fetchFriendWorkouts(

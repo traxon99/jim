@@ -8,6 +8,7 @@ import type {
   ReactionKind,
   RoutineIconColor,
   RoutineIconShape,
+  WeekRingPerson,
 } from "@jim/core";
 
 /** One row in Home's activity list (#753). */
@@ -267,4 +268,14 @@ export interface FeedComment {
 export interface CommentSummary {
   count: number;
   latest: { username: string; body: string } | null;
+}
+
+/** GET /api/home: everything the Friends tab opens with, in one request (#954). */
+export interface FriendsHomePayload {
+  friends: FriendsPayload;
+  rings: WeekRingPerson[];
+  workouts: FriendWorkout[];
+  posts: FriendPost[];
+  suggestions: FriendSuggestion[];
+  activityUnread: boolean;
 }
