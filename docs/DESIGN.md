@@ -50,6 +50,11 @@ A smaller surface with less padding sets `--surface-radius` to control + its pad
 sit on the page itself (not inside a card) stay capsules (`rounded-full`), and badges, day circles
 and avatars keep their circle or capsule.
 
+A highlight that wraps a row of circles (History's sealed-week band, #952) is built from the
+circle, not the row: as tall as a disc, on the discs' centre line, ending at the outer edge of the
+first and last disc with the disc's radius, so each end disc sits concentric in its curve. Derive
+it from the disc size variable (`--day-disc` in `.calendar-week`), never from row padding.
+
 ## 3. Copy
 
 - **No explainer copy** (2026-11-15). No captions, helper lines, footnotes or subtitles that say
@@ -99,7 +104,7 @@ and avatars keep their circle or capsule.
   are round discs shaded by volume; a week that meets the streak target (target minus sick
   days, the Profile streak rule) fills in as one accent band with its rest days inside, so rest
   never reads as a gap, and met weeks in a row fuse into one shape. The current week is a
-  dashed band until it's met. Streak and this week's progress sit in the card's footer.
+  dashed band until it's met. Bands hug the day discs exactly (§2). Streak and this week's progress sit in the card's footer.
 - **Advanced features hide in Simple mode.** A new setting or power-user feature gets a
   Simple-mode decision, Advanced (off) by default, with its switch on Settings → Advanced
   (#465, #641). Optional modes such as partner mode default off (#891).
