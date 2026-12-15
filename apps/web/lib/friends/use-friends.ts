@@ -17,6 +17,13 @@ const LOADING: FriendsLoad = { status: "loading" };
 let shared: FriendsLoad = LOADING;
 const listeners = new Set<() => void>();
 
+// Counts fresh lists, so an older one arriving later (lib/friends/use-friends-home.ts) can tell.
+let version = 0;
+
+export function getFriendsVersion(): number {
+  return version;
+}
+
 function setShared(next: FriendsLoad) {
   shared = next;
   for (const listener of listeners) listener();
@@ -47,6 +54,7 @@ export function refreshFriends(): Promise<void> {
     try {
       const result = await fetchFriends();
       if (result.ok) {
+        version++;
         setShared({ status: "ready", ...result.value });
       } else if (shared.status !== "ready") {
         setShared({ status: "error", error: result.error });

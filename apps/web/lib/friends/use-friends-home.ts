@@ -4,7 +4,7 @@ import { isBootRevealed, subscribeBootRevealed } from "@/lib/boot/gate";
 import { useEffect, useSyncExternalStore } from "react";
 import { fetchFriendsHome } from "./client";
 import type { FriendsHomePayload, FriendsPayload } from "./types";
-import { getFriendsLoad, seedFriends, subscribeFriends } from "./use-friends";
+import { getFriendsLoad, getFriendsVersion, seedFriends, subscribeFriends } from "./use-friends";
 
 export type FriendsHomeLoad =
   | { status: "loading" }
@@ -38,25 +38,37 @@ export function getFriendsHome(): FriendsHomeLoad {
   return shared;
 }
 
+let requested = 0;
+let applied = 0;
+
 /**
  * Fetches the Friends tab's data in one request. Calls made while one is in
- * flight share it. A failed refresh keeps what was already shown.
+ * flight share it, unless `fresh`: something changed since it was sent (a
+ * request accepted), so it starts another. An answer older than one already
+ * shown is dropped, and so is its friend list once that list was refreshed
+ * after the request went out. A failed refresh keeps what was already shown.
  */
-export function refreshFriendsHome(): Promise<void> {
-  inFlight ??= (async () => {
+export function refreshFriendsHome(options: { fresh?: boolean } = {}): Promise<void> {
+  if (inFlight && !options.fresh) return inFlight;
+  const seq = ++requested;
+  const friendsVersion = getFriendsVersion();
+  const request = (async () => {
     try {
       const result = await fetchFriendsHome();
+      if (seq < applied) return;
       if (result.ok) {
+        applied = seq;
         setShared({ status: "ready", fetchedAt: Date.now(), ...result.value });
-        seedFriends(result.value.friends);
+        if (getFriendsVersion() === friendsVersion) seedFriends(result.value.friends);
       } else if (shared.status !== "ready") {
         setShared({ status: "error", error: result.error });
       }
     } finally {
-      inFlight = null;
+      if (requested === seq) inFlight = null;
     }
   })();
-  return inFlight;
+  inFlight = request;
+  return request;
 }
 
 function acceptedKey(friends: FriendsPayload["friends"]): string {
@@ -76,7 +88,7 @@ function onFriendsChanged() {
   const friends = getFriendsLoad();
   if (shared.status !== "ready" || friends.status !== "ready") return;
   if (acceptedKey(friends.friends) !== acceptedKey(shared.friends.friends)) {
-    void refreshFriendsHome();
+    void refreshFriendsHome({ fresh: true });
   }
 }
 
@@ -97,14 +109,17 @@ export function updateFriendsHome(update: (current: FriendsHomePayload) => Frien
 
 /**
  * The Friends tab's data (week rings, feed, People you may know, the bell's
- * dot). Opening the tab shows what's already loaded and refreshes it if
- * stale; coming back to the app refreshes it while the tab is on screen.
+ * dot). Opening the tab shows what's already loaded and refreshes it behind;
+ * coming back to the app refreshes it if stale while the tab is on screen.
  */
 export function useFriendsHome(): FriendsHomeLoad {
   const load = useSyncExternalStore(subscribe, getFriendsHome, () => LOADING);
 
   useEffect(() => {
-    void refreshFriendsHomeIfStale();
+    // Shown at once from memory, refreshed behind it: reactions, comments,
+    // friends and suggestions can all change on other screens while this
+    // tab is hidden (its effects don't run then).
+    void refreshFriendsHome();
     function onVisible() {
       if (document.visibilityState === "visible") void refreshFriendsHomeIfStale();
     }

@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const fetchFriendsHome = vi.fn();
+const fetchFriends = vi.fn();
 vi.mock("../client", () => ({
   fetchFriendsHome: () => fetchFriendsHome(),
-  fetchFriends: vi.fn(),
+  fetchFriends: () => fetchFriends(),
 }));
 
 const { getFriendsHome, refreshFriendsHome, refreshFriendsHomeIfStale, updateFriendsHome } =
   await import("../use-friends-home");
-const { getFriendsLoad, subscribeFriends } = await import("../use-friends");
+const { getFriendsLoad, refreshFriends, subscribeFriends } = await import("../use-friends");
 
 const payload = {
   friends: { username: "jim", avatar: null, friends: [] },
@@ -68,5 +69,54 @@ describe("Friends tab data (#954)", () => {
 
     updateFriendsHome((current) => ({ ...current, activityUnread: false, suggestions: [] }));
     expect(getFriendsHome()).toMatchObject({ activityUnread: false, suggestions: [] });
+  });
+
+  it("starts a fresh request when asked, and drops the older answer if it lands last", async () => {
+    const answers: ((value: unknown) => void)[] = [];
+    fetchFriendsHome.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answers.push(resolve);
+        }),
+    );
+    const older = refreshFriendsHome();
+    const newer = refreshFriendsHome({ fresh: true });
+    expect(fetchFriendsHome).toHaveBeenCalledTimes(2);
+    answers[1]?.({ ok: true, value: { ...payload, activityUnread: false } });
+    await newer;
+    answers[0]?.({ ok: true, value: { ...payload, activityUnread: true } });
+    await older;
+    expect(getFriendsHome()).toMatchObject({ activityUnread: false });
+  });
+
+  it("doesn't overwrite a friend list refreshed after its request went out", async () => {
+    const stop = subscribeFriends(() => {});
+    let answer: (value: unknown) => void = () => {};
+    fetchFriendsHome.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const pending = refreshFriendsHome({ fresh: true });
+    const accepted = {
+      username: "jim",
+      avatar: null,
+      friends: [
+        {
+          userId: "u1",
+          username: "maya",
+          avatar: null,
+          status: "accepted",
+          direction: "outgoing",
+          since: "2026-12-15T00:00:00.000Z",
+        },
+      ],
+    };
+    fetchFriends.mockResolvedValue({ ok: true, value: accepted });
+    await refreshFriends();
+    answer({ ok: true, value: payload });
+    await pending;
+    expect(getFriendsLoad()).toEqual({ status: "ready", ...accepted });
+    stop();
   });
 });

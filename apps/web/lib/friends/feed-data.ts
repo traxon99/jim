@@ -17,7 +17,7 @@ import { sql } from "drizzle-orm";
 
 /**
  * The reads behind the Friends tab, shared by their own routes and the one
- * combined /api/friends/home request the tab opens with (#954). Friends'
+ * combined /api/home request the tab opens with (#954). Friends'
  * data comes only through migration 0023/0025/0031's SECURITY DEFINER
  * functions (ADR-017).
  */
