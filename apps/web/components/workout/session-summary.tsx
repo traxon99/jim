@@ -30,7 +30,10 @@ import {
   recordPostDraft,
   workoutPostDraft,
 } from "@/lib/friends/post-drafts";
-import { buildSessionDetailExercises } from "@/lib/history/session-detail-entries";
+import {
+  buildSessionDetailExercises,
+  summaryInputSets,
+} from "@/lib/history/session-detail-entries";
 import { useAchievements } from "@/lib/history/use-achievements";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
 import { showsTempo } from "@/lib/settings/features";
@@ -168,21 +171,6 @@ export function SessionSummary({ session, sessionExercises }: Props) {
     );
   }, [rawPersonalRecords, rawExercises, setIds]);
 
-  const summary = useMemo(
-    () =>
-      summarizeSession(
-        sets.map((set) => ({
-          weight: set.weight == null ? null : Number(set.weight),
-          reps: set.reps,
-          kind: set.kind,
-        })),
-        session.startedAt,
-        session.endedAt ?? new Date(),
-        sessionPrs.length,
-      ),
-    [sets, session.startedAt, session.endedAt, sessionPrs.length],
-  );
-
   const exerciseGroups = useMemo(
     () =>
       buildSessionDetailExercises(
@@ -193,6 +181,17 @@ export function SessionSummary({ session, sessionExercises }: Props) {
         rawPersonalRecords ?? [],
       ),
     [session.id, sessionExercises, rawExercises, rawSets, rawPersonalRecords],
+  );
+
+  const summary = useMemo(
+    () =>
+      summarizeSession(
+        summaryInputSets(exerciseGroups),
+        session.startedAt,
+        session.endedAt ?? new Date(),
+        sessionPrs.length,
+      ),
+    [exerciseGroups, session.startedAt, session.endedAt, sessionPrs.length],
   );
 
   const shareText = useMemo(
