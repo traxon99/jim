@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { SICK_DAY_CLASS, dayAriaLabel, dayFillClass } from "../training-calendar-month";
+import {
+  SICK_DAY_CLASS,
+  dayAriaLabel,
+  dayFillClass,
+  weekBandClass,
+  weekGroupLabel,
+} from "../training-calendar-month";
 
 const date = new Date(2026, 2, 4);
 
@@ -34,5 +40,41 @@ describe("dayFillClass", () => {
 
   it("names both the workout and the sick day for a screen reader", () => {
     expect(dayAriaLabel(date, 1, false, true)).toMatch(/, 1 workout, sick day$/);
+  });
+});
+
+describe("weekBandClass (issue #950)", () => {
+  it("draws no band for a missed or untracked week", () => {
+    expect(weekBandClass("missed", false, false)).toBe("");
+    expect(weekBandClass(undefined, true, true)).toBe("");
+  });
+
+  it("rounds a lone sealed week at both ends", () => {
+    const band = weekBandClass("sealed", false, false);
+    expect(band).toContain("rounded-t-");
+    expect(band).toContain("rounded-b-");
+  });
+
+  it("squares the edges where sealed weeks meet, so a streak is one shape", () => {
+    const band = weekBandClass("sealed", true, true);
+    expect(band).not.toContain("rounded");
+    expect(band).toContain("top-0 ");
+    expect(band).toContain("bottom-0");
+  });
+
+  it("outlines the open week dashed", () => {
+    expect(weekBandClass("open", true, false)).toContain("border-dashed");
+  });
+});
+
+describe("calendar labels for a screen reader (issue #950)", () => {
+  it("names a PR day alongside its sick day", () => {
+    expect(dayAriaLabel(date, 1, false, true, true)).toMatch(/, 1 workout, PR, sick day$/);
+  });
+
+  it("names a met week and the open week's progress", () => {
+    expect(weekGroupLabel({ seal: "sealed", count: 4, needed: 3 })).toBe("Week target met");
+    expect(weekGroupLabel({ seal: "open", count: 1, needed: 3 })).toBe("1 of 3 this week");
+    expect(weekGroupLabel({ seal: "missed", count: 1, needed: 3 })).toBeUndefined();
   });
 });

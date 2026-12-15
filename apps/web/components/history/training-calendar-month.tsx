@@ -1,11 +1,17 @@
 "use client";
 
-import { Thermometer } from "@/components/icons/solar";
-import { type TrainingDay, buildCalendarMonth, dateKey } from "@jim/core";
-import { useMemo } from "react";
+import { ChevronLeft, ChevronRight, Flame, Star, Thermometer } from "@/components/icons/solar";
+import {
+  type TrainingDay,
+  type WeekSeal,
+  buildCalendarMonth,
+  dateKey,
+  startOfWeek,
+} from "@jim/core";
+import { type CSSProperties, useMemo } from "react";
 
-const MONTH_FORMAT = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
-const WEEKDAY_FORMAT = new Intl.DateTimeFormat(undefined, { weekday: "short" });
+const MONTH_FORMAT = new Intl.DateTimeFormat(undefined, { month: "long" });
+const WEEKDAY_FORMAT = new Intl.DateTimeFormat(undefined, { weekday: "narrow" });
 
 /** Shading from lightest to darkest, by a day's share of your biggest day's volume. */
 export const INTENSITY_LEVELS = [
@@ -43,12 +49,43 @@ export function dayAriaLabel(
   sessionCount: number,
   isSelected: boolean,
   isSick = false,
+  hasPr = false,
 ): string {
   const parts = [LABEL_DATE_FORMAT.format(date)];
   if (sessionCount > 0) parts.push(`${sessionCount} workout${sessionCount === 1 ? "" : "s"}`);
+  if (hasPr) parts.push("PR");
   if (isSick) parts.push("sick day");
   if (isSelected) parts.push("selected");
   return parts.join(", ");
+}
+
+type SealInfo = { seal: WeekSeal; count: number; needed: number };
+
+/**
+ * How a week row's band looks (issue #950): a met week fills in as one
+ * band, rounded only where the run of met weeks starts and ends so a streak
+ * reads as one shape; the current week is a dashed outline until it's met.
+ */
+export function weekBandClass(
+  seal: WeekSeal | undefined,
+  prevSealed: boolean,
+  nextSealed: boolean,
+): string {
+  if (seal === "open")
+    return "inset-y-0.5 rounded-row border-[1.5px] border-dashed border-accent/50";
+  if (seal !== "sealed") return "";
+  const top = prevSealed ? "top-0" : "top-0.5 rounded-t-row";
+  const bottom = nextSealed ? "bottom-0" : "bottom-0.5 rounded-b-row";
+  return `bg-accent/15 ${top} ${bottom}`;
+}
+
+/** A week's state for a screen reader, since its band is only drawn; each day's label ends with it. */
+export function weekGroupLabel(seal: SealInfo | undefined): string | undefined {
+  if (!seal) return undefined;
+  if (seal.seal === "sealed") return "Week target met";
+  if (seal.seal === "open")
+    return `${Math.min(seal.count, seal.needed)} of ${seal.needed} this week`;
+  return undefined;
 }
 
 interface Props {
@@ -62,12 +99,19 @@ interface Props {
   today?: Date;
   /** Sick days (issue #779) as YYYY-MM-DD keys. */
   sickDays?: ReadonlySet<string>;
+  /** Days with a PR, as YYYY-MM-DD keys. */
+  prDays?: ReadonlySet<string>;
+  /** Each week's seal against the streak target, by week start (ms). */
+  seals?: ReadonlyMap<number, SealInfo>;
+  /** Current streak in weeks. */
+  streak?: number;
 }
 
 /**
- * A real calendar month view of training days — replaces the GitHub-style
- * contribution heatmap (issue #60) with something a user can page through
- * month by month and tap a day on to see what happened that day.
+ * History's calendar, always on screen (issue #950). Month grid of round
+ * day discs shaded by volume; a week that meets the streak target fills in
+ * as one band (rest days inside it, so rest never reads as a gap), and met
+ * weeks in a row fuse together. Tap a day to see what happened that day.
  */
 export function TrainingCalendarMonth({
   month,
@@ -79,110 +123,188 @@ export function TrainingCalendarMonth({
   onNextMonth,
   today = new Date(),
   sickDays,
+  prDays,
+  seals,
+  streak = 0,
 }: Props) {
   const weeks = useMemo(() => buildCalendarMonth(month, weekStart), [month, weekStart]);
   const maxVolume = Math.max(0, ...[...days.values()].map((day) => day.totalVolume));
   const todayKey = dateKey(today);
   const selectedKey = selectedDate ? dateKey(selectedDate) : null;
+  const sealOf = (date: Date | undefined) =>
+    date ? seals?.get(startOfWeek(date, weekStart).getTime()) : undefined;
+  const thisWeek = sealOf(today);
 
   const weekdayLabels = useMemo(() => {
     const reference = new Date(2024, 0, 7 + weekStart); // a Sunday, offset to weekStart
     return Array.from({ length: 7 }, (_, i) => {
       const date = new Date(reference);
       date.setDate(reference.getDate() + i);
-      return WEEKDAY_FORMAT.format(date);
+      return { key: i, label: WEEKDAY_FORMAT.format(date) };
     });
   }, [weekStart]);
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
+    <div className="surface flex flex-col gap-2 px-4 pt-3.5 pb-3.5">
+      <div className="flex min-h-9 items-center gap-2">
+        <h2 className="flex-1 text-xl font-bold tracking-tight">
+          {MONTH_FORMAT.format(month)}{" "}
+          <span className="font-medium text-zinc-500 dark:text-zinc-400">
+            {month.getFullYear()}
+          </span>
+        </h2>
         <button
           type="button"
           onClick={onPrevMonth}
           aria-label="Previous month"
-          className="min-h-11 min-w-11 rounded-lg text-lg font-medium text-zinc-600 dark:text-zinc-400"
+          data-ripple
+          className="press flex h-9 w-9 items-center justify-center rounded-full bg-zinc-900/[0.07] dark:bg-white/[0.12]"
         >
-          ‹
+          <ChevronLeft className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
         </button>
-        <span className="text-sm font-semibold">{MONTH_FORMAT.format(month)}</span>
         <button
           type="button"
           onClick={onNextMonth}
           aria-label="Next month"
-          className="min-h-11 min-w-11 rounded-lg text-lg font-medium text-zinc-600 dark:text-zinc-400"
+          data-ripple
+          className="press flex h-9 w-9 items-center justify-center rounded-full bg-zinc-900/[0.07] dark:bg-white/[0.12]"
         >
-          ›
+          <ChevronRight className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
         </button>
       </div>
 
-      <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-zinc-500 dark:text-zinc-500">
-        {weekdayLabels.map((label) => (
-          <span key={label}>{label}</span>
+      <div className="grid grid-cols-7 text-center text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+        {weekdayLabels.map(({ key, label }) => (
+          <span key={key}>{label}</span>
         ))}
       </div>
 
-      <div className="flex flex-col gap-1">
-        {weeks.map((week) => (
-          <div key={week[0]?.date.toISOString()} className="grid grid-cols-7 gap-1">
-            {week.map(({ date, inMonth }) => {
-              const key = dateKey(date);
-              const day = days.get(key);
-              const isToday = key === todayKey;
-              const isSelected = key === selectedKey;
-              const isSick = sickDays?.has(key) ?? false;
-              const shade = intensityClass(day?.totalVolume ?? 0, maxVolume);
+      <div key={month.getTime()} className="flex flex-col">
+        {weeks.map((week, row) => {
+          const seal = sealOf(week[0]?.date);
+          const band = weekBandClass(
+            seal?.seal,
+            sealOf(weeks[row - 1]?.[0]?.date)?.seal === "sealed",
+            sealOf(weeks[row + 1]?.[0]?.date)?.seal === "sealed",
+          );
+          return (
+            <div
+              key={week[0]?.date.toISOString()}
+              className="calendar-week relative grid h-11 grid-cols-7"
+              style={{ "--row": row } as CSSProperties}
+            >
+              {band && (
+                <span
+                  aria-hidden="true"
+                  className={`calendar-band pointer-events-none absolute -inset-x-1 ${band}`}
+                />
+              )}
+              {week.map(({ date, inMonth }) => {
+                const key = dateKey(date);
+                const day = days.get(key);
+                const isToday = key === todayKey;
+                const isSelected = key === selectedKey;
+                const isSick = sickDays?.has(key) ?? false;
+                const isFuture = key > todayKey;
+                const shade = intensityClass(day?.totalVolume ?? 0, maxVolume);
 
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => onSelectDate(date)}
-                  aria-label={dayAriaLabel(date, day?.sessionCount ?? 0, isSelected, isSick)}
-                  aria-pressed={isSelected}
-                  title={`${
-                    day
-                      ? `${date.toLocaleDateString()} — ${day.sessionCount} session${day.sessionCount > 1 ? "s" : ""}`
-                      : date.toLocaleDateString()
-                  }${isSick ? " · sick day" : ""}`}
-                  className={`relative flex aspect-square min-h-9 items-center justify-center rounded-lg text-sm ${
-                    inMonth ? "" : "text-zinc-400 dark:text-zinc-600"
-                  } ${dayFillClass(shade, isSick)} ${
-                    isSelected
-                      ? "ring-2 ring-accent"
-                      : isToday
-                        ? "ring-1 ring-zinc-400 dark:ring-zinc-500"
-                        : ""
-                  }`}
-                >
-                  {date.getDate()}
-                  {isSick && (
-                    <Thermometer
-                      className="pointer-events-none absolute right-0.5 top-0.5 h-2.5 w-2.5"
-                      strokeWidth={2.25}
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        ))}
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => onSelectDate(date)}
+                    aria-label={[
+                      dayAriaLabel(
+                        date,
+                        day?.sessionCount ?? 0,
+                        isSelected,
+                        isSick,
+                        prDays?.has(key) ?? false,
+                      ),
+                      weekGroupLabel(seal),
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                    aria-pressed={isSelected}
+                    className="relative flex items-center justify-center"
+                  >
+                    <span
+                      className={`calendar-day flex h-9 w-9 items-center justify-center rounded-full text-sm tabular-nums ${dayFillClass(
+                        shade,
+                        isSick,
+                      )} ${shade ? "font-semibold" : ""} ${
+                        !inMonth
+                          ? "text-zinc-400 dark:text-zinc-600"
+                          : isFuture
+                            ? "text-zinc-500"
+                            : ""
+                      } ${isToday && !shade ? "font-bold ring-[1.5px] ring-current ring-inset" : ""} ${
+                        isSelected
+                          ? "ring-2 ring-accent ring-offset-2 ring-offset-white dark:ring-offset-zinc-900"
+                          : ""
+                      }`}
+                    >
+                      {date.getDate()}
+                    </span>
+                    {prDays?.has(key) && (
+                      <Star
+                        fill="currentColor"
+                        className="pointer-events-none absolute top-0 left-[calc(50%+10px)] h-3 w-3 text-amber-500 dark:text-amber-400"
+                        aria-hidden="true"
+                      />
+                    )}
+                    {isSick && (
+                      <Thermometer
+                        className="pointer-events-none absolute top-0 right-[calc(50%+10px)] h-3 w-3 text-zinc-500 dark:text-zinc-400"
+                        strokeWidth={2.25}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
       </div>
 
-      {/* What the shading means (issue #328). */}
-      <div className="flex items-center justify-end gap-1 text-[11px] text-zinc-500 dark:text-zinc-500">
-        {sickDays && sickDays.size > 0 && (
-          <span className="mr-2 flex items-center gap-1">
-            <span aria-hidden="true" className={`h-3 w-3 rounded-sm ${SICK_DAY_CLASS}`} />
-            Sick
+      <div className="mt-1 flex items-center justify-between gap-3">
+        <span
+          className={`flex h-7 items-center gap-1 rounded-full pr-2.5 pl-2 text-sm font-bold tabular-nums ${
+            streak > 0
+              ? "bg-accent/15 text-accent dark:text-accent"
+              : "bg-zinc-900/[0.07] text-zinc-500 dark:bg-white/[0.12]"
+          }`}
+          aria-label={`${streak} week streak`}
+        >
+          <Flame className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
+          {streak} wk
+        </span>
+        {thisWeek && (
+          <span
+            className="flex items-center gap-1 text-[13px] font-bold tabular-nums text-zinc-500 dark:text-zinc-400"
+            aria-label={`${thisWeek.count} of ${thisWeek.needed} workouts this week`}
+          >
+            {Array.from({ length: Math.min(thisWeek.needed, 7) }, (_, i) => (
+              <span
+                // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length pips
+                key={i}
+                aria-hidden="true"
+                className={`h-1.5 w-4 rounded-full ${
+                  i < thisWeek.count ? "bg-accent" : "bg-zinc-900/[0.08] dark:bg-white/[0.12]"
+                }`}
+              />
+            ))}
+            <span className="ml-1">
+              {Math.min(thisWeek.count, thisWeek.needed)}/{thisWeek.needed}
+            </span>
           </span>
         )}
-        <span className="mr-0.5">Less volume</span>
-        {INTENSITY_LEVELS.map((level) => (
-          <span key={level} aria-hidden="true" className={`h-3 w-3 rounded-sm ${level}`} />
-        ))}
-        <span className="ml-0.5">More</span>
+        <span className="flex gap-0.5" aria-hidden="true">
+          {INTENSITY_LEVELS.map((level) => (
+            <span key={level} className={`h-2.5 w-2.5 rounded-full ${level}`} />
+          ))}
+        </span>
       </div>
     </div>
   );
