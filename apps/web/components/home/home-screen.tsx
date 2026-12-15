@@ -3,10 +3,9 @@
 import { Bell, Settings, Trophy } from "@/components/icons/solar";
 import { FLOATING_BUTTON, PageHeader } from "@/components/page-header";
 import { FriendsFeedSkeleton } from "@/components/skeleton";
-import { fetchActivity } from "@/lib/friends/client";
-import { useFriends } from "@/lib/friends/use-friends";
+import { updateFriendsHome, useFriendsHome } from "@/lib/friends/use-friends-home";
 import Link from "next/link";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { ActivitySheet } from "./activity-sheet";
 import { FriendsFeed } from "./friends-feed";
 import { NewPostButton } from "./new-post-button";
@@ -21,28 +20,16 @@ import { WeekRingsStrip } from "./week-rings-strip";
  * the header has no Profile button (#948).
  */
 export function HomeScreen() {
-  const { load } = useFriends();
-  const hasFriends = load.status === "ready" && load.friends.some((f) => f.status === "accepted");
+  // One request for the whole tab, often already loaded before it opens (#954).
+  const load = useFriendsHome();
+  const hasFriends =
+    load.status === "ready" && load.friends.friends.some((f) => f.status === "accepted");
+  const activityUnread = load.status === "ready" && load.activityUnread;
   const [activityOpen, setActivityOpen] = useState(false);
-  const [activityUnread, setActivityUnread] = useState(false);
-
-  const refreshActivityUnread = useCallback(async () => {
-    const result = await fetchActivity();
-    if (result.ok) setActivityUnread(result.value.unread);
-  }, []);
-
-  useEffect(() => {
-    void refreshActivityUnread();
-    function onVisible() {
-      if (document.visibilityState === "visible") void refreshActivityUnread();
-    }
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [refreshActivityUnread]);
 
   function closeActivity() {
     setActivityOpen(false);
-    setActivityUnread(false);
+    updateFriendsHome((current) => ({ ...current, activityUnread: false }));
   }
 
   return (

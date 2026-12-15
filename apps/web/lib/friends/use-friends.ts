@@ -36,14 +36,31 @@ export function getFriendsLoad(): FriendsLoad {
   return shared;
 }
 
-/** Fetches the friend list into the shared copy; a failed refresh keeps what was already shown. */
-export async function refreshFriends(): Promise<void> {
-  const result = await fetchFriends();
-  if (result.ok) {
-    setShared({ status: "ready", ...result.value });
-  } else if (shared.status !== "ready") {
-    setShared({ status: "error", error: result.error });
-  }
+let inFlight: Promise<void> | null = null;
+
+/**
+ * Fetches the friend list into the shared copy; a failed refresh keeps what
+ * was already shown. Screens mounting together share one request (#954).
+ */
+export function refreshFriends(): Promise<void> {
+  inFlight ??= (async () => {
+    try {
+      const result = await fetchFriends();
+      if (result.ok) {
+        setShared({ status: "ready", ...result.value });
+      } else if (shared.status !== "ready") {
+        setShared({ status: "error", error: result.error });
+      }
+    } finally {
+      inFlight = null;
+    }
+  })();
+  return inFlight;
+}
+
+/** The friend list as the Friends tab's one request brought it (lib/friends/use-friends-home.ts). */
+export function seedFriends(payload: FriendsPayload) {
+  setShared({ status: "ready", ...payload });
 }
 
 /**

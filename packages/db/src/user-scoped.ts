@@ -17,7 +17,7 @@ export function runAsUser<T>(
   db: Db,
   userId: string,
   fn: (tx: DbOrTx) => Promise<T>,
-  options: { exclusive?: boolean } = {},
+  options: { exclusive?: boolean; readOnly?: boolean } = {},
 ): Promise<T> {
   return db.transaction(async (tx) => {
     // Every transaction for a user holds that user's advisory lock, shared,
@@ -27,13 +27,22 @@ export function runAsUser<T>(
     // past the earlier one and never pull it. Taking the lock before any
     // nextval means the pull waits for in-flight writes to commit, and new
     // ones wait for the pull, so its cursor never jumps a gap.
-    if (options.exclusive) {
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${userId}, 0))`);
-    } else {
-      await tx.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtextextended(${userId}, 0))`);
-    }
-    await tx.execute(sql`SET LOCAL ROLE authenticated`);
-    await tx.execute(sql`SELECT set_config('request.jwt.claim.sub', ${userId}, true)`);
+    //
+    // `readOnly` skips the lock: a transaction that draws no server_seq has
+    // nothing to hide from a pull, and waiting behind one (up to ~1s in
+    // production) only slows reads like the Friends feed (#954).
+    //
+    // The lock, the role and the claim go in one statement, one round trip
+    // to the pooler instead of three; set_config('role', ..., true) is
+    // SET LOCAL ROLE (how PostgREST does it).
+    const lock = options.readOnly
+      ? sql.empty()
+      : options.exclusive
+        ? sql`pg_advisory_xact_lock(hashtextextended(${userId}, 0)), `
+        : sql`pg_advisory_xact_lock_shared(hashtextextended(${userId}, 0)), `;
+    await tx.execute(
+      sql`SELECT ${lock}set_config('role', 'authenticated', true), set_config('request.jwt.claim.sub', ${userId}, true)`,
+    );
     return fn(tx);
   });
 }
