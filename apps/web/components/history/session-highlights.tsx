@@ -2,9 +2,11 @@ import { Layers, Timer, Trophy } from "@/components/icons/solar";
 import { SECTION_LABEL } from "@/components/page-header";
 import { SetRestTag, SetWorkTag } from "@/components/workout/rest-stats-line";
 import type { SessionDetailExercise, SessionDetailSet } from "@/lib/history/session-detail-entries";
+import { exerciseCardHref } from "@/lib/navigation/exercise-card";
 import { setKindLabel } from "@/lib/sessions/set-kinds";
 import { PR_KIND_LABELS } from "@/lib/workout/summary-exercises";
 import { distanceUnitFor, formatTimedSet } from "@jim/core";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 /**
@@ -88,27 +90,35 @@ export const HERO_ACTION =
 export function RecordsStrip({
   groups,
   units,
+  backHref,
 }: {
   groups: readonly SessionDetailExercise[];
   units: "lb" | "kg";
+  /** Where the exercise card's back button returns, e.g. `/history/<id>`. */
+  backHref: string;
 }) {
   const records = groups.flatMap((group) =>
     group.sets
       .filter((set) => set.prKinds.length > 0)
-      .map((set) => ({ set, name: group.exerciseName })),
+      .map((set) => ({ set, name: group.exerciseName, exerciseId: group.exerciseId })),
   );
   if (records.length === 0) return null;
   return (
     <section className="flex flex-col gap-2">
       <h2 className={`px-1 ${SECTION_LABEL}`}>Records</h2>
       <ul className="-mx-4 flex min-w-0 snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 [scrollbar-width:none]">
-        {records.map(({ set, name }) => (
+        {records.map(({ set, name, exerciseId }) => (
           <li
             key={set.id}
             className="surface flex w-[136px] shrink-0 snap-start flex-col p-3 [--surface-radius:var(--radius-tile)]"
           >
             <Trophy className="h-5 w-5 text-amber-500 dark:text-amber-400" aria-hidden="true" />
-            <span className="mt-1.5 truncate text-sm font-semibold">{name}</span>
+            <Link
+              href={exerciseCardHref(exerciseId, backHref)}
+              className="mt-1.5 min-w-0 truncate text-sm font-semibold"
+            >
+              {name}
+            </Link>
             <span className="text-[19px] font-extrabold tracking-[-0.01em] tabular-nums">
               {setValueText(set, units)}
             </span>

@@ -340,7 +340,7 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
           </p>
         )}
 
-        <RecordsStrip groups={groups} units={settings.units} />
+        <RecordsStrip groups={groups} units={settings.units} backHref={`/history/${id}`} />
 
         {groups.length > 0 && (
           <section className="flex flex-col gap-2">

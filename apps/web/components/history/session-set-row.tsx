@@ -1,12 +1,13 @@
+import { setValueText } from "@/components/history/session-highlights";
 import { SetRestTag, SetWorkTag } from "@/components/workout/rest-stats-line";
 import type { SessionDetailSet } from "@/lib/history/session-detail-entries";
 import { setKindLabel } from "@/lib/sessions/set-kinds";
 import { PR_KIND_LABELS } from "@/lib/workout/summary-exercises";
-import { distanceUnitFor, formatTimedSet } from "@jim/core";
 
 /**
- * One logged set in a finished workout, shared by the PWA's session detail
- * and the desktop portal's workout page so the two can't drift (#551).
+ * One logged set in the desktop portal's workout page. The PWA's workout
+ * screen shows sets as chips (#956); both format the value with
+ * `setValueText`, so the two can't drift (#551).
  */
 export function SessionSetRow({
   set,
@@ -42,9 +43,7 @@ export function SessionSetRow({
         <span className="tabular-nums">
           {set.weight != null && set.reps != null
             ? `${set.weight.toLocaleString()} ${units} × ${set.reps}`
-            : set.reps != null
-              ? `${set.reps} reps`
-              : (formatTimedSet(set, distanceUnitFor(units)) ?? "—")}
+            : setValueText(set, units)}
         </span>
         {showRpe && set.rpe != null && (
           <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-500">
