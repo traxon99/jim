@@ -155,7 +155,10 @@ export function LiftTableCard({
   showTempo: boolean;
 }) {
   const labels = setNumberLabels(group.sets.map((set) => set.kind));
-  const volume = summarizeSession(group.sets, new Date(0), new Date(0)).totalVolume;
+  // Warm-up exercises aren't training volume (LESSONS #395).
+  const volume = group.isWarmup
+    ? 0
+    : summarizeSession(group.sets, new Date(0), new Date(0)).totalVolume;
   const weighted = group.sets.some((set) => set.weight != null && set.reps != null);
   const rpe = showRpe && group.sets.some((set) => set.rpe != null);
   const sub = [showTempo && group.tempo ? `Tempo ${group.tempo}` : null, group.notes]
