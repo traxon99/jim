@@ -2,12 +2,12 @@
 
 import {
   HERO_ACTION,
+  LiftTableCard,
   RecordsStrip,
   SessionHero,
-  SetChip,
 } from "@/components/history/session-highlights";
 import { WorkoutEditor } from "@/components/history/workout-editor";
-import { BookmarkPlus, ChevronRight, Gallery, Pencil, Share } from "@/components/icons/solar";
+import { BookmarkPlus, Gallery, Pencil, Share } from "@/components/icons/solar";
 import { LoadingText } from "@/components/loading-text";
 import { FLOATING_BUTTON, PAGE_BODY, PageHeader, SECTION_LABEL } from "@/components/page-header";
 import { SETTINGS_GROUP } from "@/components/profile/settings-rows";
@@ -22,7 +22,6 @@ import { StravaPostRow } from "@/components/workout/strava-post-row";
 import { db } from "@/lib/db/schema";
 import { buildMuscleVolumeSets } from "@/lib/history/muscle-volume-data";
 import { buildSessionDetailExercises } from "@/lib/history/session-detail-entries";
-import { exerciseCardHref } from "@/lib/navigation/exercise-card";
 import {
   type SaveWorkoutEditResult,
   WorkoutEditError,
@@ -343,51 +342,25 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
         <RecordsStrip groups={groups} units={settings.units} backHref={`/history/${id}`} />
 
         {groups.length > 0 && (
-          <section className="flex flex-col gap-2">
+          <section className="flex flex-col gap-3">
             <h2 className={`flex justify-between px-1 ${SECTION_LABEL}`}>
               Lifts
               <span className="font-medium normal-case tracking-normal tabular-nums">
                 {groups.length}
               </span>
             </h2>
-            <ul className={SETTINGS_GROUP}>
-              {groups.map((group) => (
-                <li key={group.sessionExerciseId} className="flex flex-col gap-2 px-4 py-3">
-                  <Link
-                    href={exerciseCardHref(group.exerciseId, `/history/${id}`)}
-                    className="flex min-h-7 items-center gap-2 text-base font-semibold"
-                  >
-                    <span className="min-w-0 flex-1 truncate">{group.exerciseName}</span>
-                    <ChevronRight
-                      className="h-4 w-4 shrink-0 text-zinc-400 dark:text-zinc-600"
-                      aria-hidden="true"
-                    />
-                  </Link>
-                  {((group.tempo && showsTempo(settings)) || group.notes) && (
-                    <p className="-mt-1.5 text-xs text-zinc-500">
-                      {[
-                        group.tempo && showsTempo(settings) ? `Tempo ${group.tempo}` : null,
-                        group.notes,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  )}
-                  <ul className="allow-pwa-select flex flex-wrap gap-1.5">
-                    {group.sets.map((set) => (
-                      <SetChip
-                        key={set.id}
-                        set={set}
-                        units={settings.units}
-                        showRpe={showsRpe(settings)}
-                        showRest={showsRestStats(settings)}
-                        showWork={showsSetTimer(settings)}
-                      />
-                    ))}
-                  </ul>
-                </li>
-              ))}
-            </ul>
+            {groups.map((group) => (
+              <LiftTableCard
+                key={group.sessionExerciseId}
+                group={group}
+                units={settings.units}
+                backHref={`/history/${id}`}
+                showRpe={showsRpe(settings)}
+                showRest={showsRestStats(settings)}
+                showWork={showsSetTimer(settings)}
+                showTempo={showsTempo(settings)}
+              />
+            ))}
           </section>
         )}
 

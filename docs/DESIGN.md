@@ -107,8 +107,9 @@ it from the disc size variable (`--day-disc` in `.calendar-week`), never from ro
   dashed band until it's met. Bands hug the day discs exactly (§2). Streak and this week's progress sit in the card's footer.
 - **A finished workout leads with its highlights** (#956). The History workout screen opens on a
   hero card (date with the routine tile, volume as the big number, duration, sets and PRs, then
-  Share and Image), a sideways strip of the records it set, and the lifts in one grouped card with
-  each set as a chip (PR sets gold, warm-ups W). Strava and Delete are grouped rows, not outlined
+  Share and Image), a sideways strip of the records it set, then one card per lift with a
+  Set | lb | Reps | RPE table (#958): numbered set discs (W for warm-ups), a gold PR chip on PR
+  rows, the RPE column only when RPE is on. Strava and Delete are grouped rows, not outlined
   buttons.
 - **Advanced features hide in Simple mode.** A new setting or power-user feature gets a
   Simple-mode decision, Advanced (off) by default, with its switch on Settings → Advanced
