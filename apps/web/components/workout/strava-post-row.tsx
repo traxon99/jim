@@ -1,5 +1,7 @@
 "use client";
 
+import { ChevronRight, ExternalLink, Upload } from "@/components/icons/solar";
+import { IconTile, SETTINGS_GROUP } from "@/components/profile/settings-rows";
 import { SWITCH_CLASS } from "@/components/switch-class";
 import { type SessionRow, db } from "@/lib/db/schema";
 import { retryStravaPost } from "@/lib/strava/client-api";
@@ -61,6 +63,61 @@ export function StravaPostRow({ session, mode, className = "" }: Props) {
     }
   }
 
+  if (mode === "history") {
+    // History shows Strava as one grouped row under the workout (#956).
+    const pending = info?.status === "posting" || (info?.status === "queued" && willPost);
+    const row = "flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left text-base";
+    return (
+      <div className={`flex flex-col gap-1 ${className}`}>
+        <div className={SETTINGS_GROUP}>
+          {info?.status === "posted" && info.activityId ? (
+            <a
+              href={stravaActivityUrl(info.activityId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-ripple
+              className={row}
+            >
+              <IconTile icon={Upload} className="bg-orange-600" />
+              <span className="flex-1 font-medium">On Strava</span>
+              <ExternalLink
+                className="h-4 w-4 text-zinc-400 dark:text-zinc-600"
+                aria-hidden="true"
+              />
+            </a>
+          ) : info?.status === "failed" ? (
+            <button type="button" onClick={() => void retry()} disabled={busy} className={row}>
+              <IconTile icon={Upload} className="bg-orange-600" />
+              <span role="alert" className="flex-1 font-medium text-red-600 dark:text-red-400">
+                Couldn't post to Strava
+              </span>
+              <span className="font-semibold">Retry</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void save(true)}
+              disabled={busy || pending}
+              className={`${row} disabled:opacity-60`}
+            >
+              <IconTile icon={Upload} className="bg-orange-600" />
+              <span className="flex-1 font-medium">
+                {pending ? "Posting to Strava…" : "Post to Strava"}
+              </span>
+              {!pending && (
+                <ChevronRight
+                  className="h-4 w-4 text-zinc-400 dark:text-zinc-600"
+                  aria-hidden="true"
+                />
+              )}
+            </button>
+          )}
+        </div>
+        {error && <p className="px-4 text-xs text-red-600 dark:text-red-500">{error}</p>}
+      </div>
+    );
+  }
+
   if (info?.status === "posted" && info.activityId) {
     return (
       <a
@@ -98,22 +155,6 @@ export function StravaPostRow({ session, mode, className = "" }: Props) {
           className="min-h-11 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium disabled:opacity-50 dark:border-zinc-700"
         >
           Retry
-        </button>
-        {error && <p className="text-xs text-red-600 dark:text-red-500">{error}</p>}
-      </div>
-    );
-  }
-
-  if (mode === "history") {
-    return (
-      <div className={`flex flex-col gap-1 ${className}`}>
-        <button
-          type="button"
-          onClick={() => void save(true)}
-          disabled={busy || (info?.status === "queued" && willPost)}
-          className="min-h-11 w-full rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-950 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-50"
-        >
-          {info?.status === "queued" && willPost ? "Posting to Strava…" : "Post to Strava"}
         </button>
         {error && <p className="text-xs text-red-600 dark:text-red-500">{error}</p>}
       </div>

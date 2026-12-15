@@ -105,6 +105,11 @@ it from the disc size variable (`--day-disc` in `.calendar-week`), never from ro
   days, the Profile streak rule) fills in as one accent band with its rest days inside, so rest
   never reads as a gap, and met weeks in a row fuse into one shape. The current week is a
   dashed band until it's met. Bands hug the day discs exactly (§2). Streak and this week's progress sit in the card's footer.
+- **A finished workout leads with its highlights** (#956). The History workout screen opens on a
+  hero card (date with the routine tile, volume as the big number, duration, sets and PRs, then
+  Share and Image), a sideways strip of the records it set, and the lifts in one grouped card with
+  each set as a chip (PR sets gold, warm-ups W). Strava and Delete are grouped rows, not outlined
+  buttons.
 - **Advanced features hide in Simple mode.** A new setting or power-user feature gets a
   Simple-mode decision, Advanced (off) by default, with its switch on Settings → Advanced
   (#465, #641). Optional modes such as partner mode default off (#891).

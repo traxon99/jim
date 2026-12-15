@@ -1,11 +1,17 @@
 "use client";
 
-import { SessionSetRow } from "@/components/history/session-set-row";
+import {
+  HERO_ACTION,
+  RecordsStrip,
+  SessionHero,
+  SetChip,
+} from "@/components/history/session-highlights";
 import { WorkoutEditor } from "@/components/history/workout-editor";
-import { BookmarkPlus, Pencil } from "@/components/icons/solar";
+import { BookmarkPlus, ChevronRight, Gallery, Pencil, Share } from "@/components/icons/solar";
 import { LoadingText } from "@/components/loading-text";
-import { FLOATING_BUTTON, PAGE_BODY, PageHeader } from "@/components/page-header";
-import { RoutineIconById } from "@/components/routines/routine-icon-by-id";
+import { FLOATING_BUTTON, PAGE_BODY, PageHeader, SECTION_LABEL } from "@/components/page-header";
+import { SETTINGS_GROUP } from "@/components/profile/settings-rows";
+import { RoutineGlowById, RoutineIconTileById } from "@/components/routines/routine-icon-by-id";
 import { ShareImageButton } from "@/components/share-card/share-image-button";
 import { UndoBar, useUndoable } from "@/components/undo-bar";
 import { keepOneOff } from "@/components/workout/one-off-cards";
@@ -23,7 +29,6 @@ import {
   saveWorkoutEdit,
 } from "@/lib/sessions/edit-workout";
 import { deleteSession } from "@/lib/sessions/finalize-session";
-import { setNumberLabels } from "@/lib/sessions/set-kinds";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
 import { showsRestStats, showsRpe, showsSetTimer, showsTempo } from "@/lib/settings/features";
 import { type CardExtras, workoutCardInput } from "@/lib/share-card/build";
@@ -252,11 +257,12 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
             {undoError}
           </p>
         )}
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-500">
-              <RoutineIconById routineId={session.routineId} className="h-4 w-4" />
-              <span>
+        <SessionHero
+          glow={<RoutineGlowById routineId={session.routineId} />}
+          meta={
+            <>
+              <RoutineIconTileById routineId={session.routineId} size="sm" />
+              <span className="truncate">
                 {/* "Mon, Sep 28 · 5:30 PM" rather than toLocaleString's seconds (issue #333). */}
                 {session.startedAt.toLocaleDateString(undefined, {
                   weekday: "short",
@@ -269,143 +275,154 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
                   minute: "2-digit",
                 })}
               </span>
-            </p>
+            </>
+          }
+          volume={summary?.totalVolume ?? 0}
+          units={settings.units}
+          minutes={summary ? Math.round(summary.durationSeconds / 60) : 0}
+          sets={summary?.setCount ?? 0}
+          prs={summary?.prCount ?? 0}
+          actions={
+            (oneOff || (session.endedAt && shareText)) && (
+              <>
+                {oneOff && (
+                  // Keep the one-off this workout came from (issue #798).
+                  <button
+                    type="button"
+                    onClick={() => void keepOneOff(oneOff)}
+                    className={HERO_ACTION}
+                  >
+                    <BookmarkPlus className="h-[18px] w-[18px]" aria-hidden="true" />
+                    Save as routine
+                  </button>
+                )}
+                {session.endedAt && shareText && (
+                  <>
+                    <ShareWorkoutButton
+                      title={displayName ?? "Workout"}
+                      text={shareText}
+                      icon={<Share className="h-[18px] w-[18px]" aria-hidden="true" />}
+                      className={HERO_ACTION}
+                    />
+                    <ShareImageButton
+                      build={buildWorkoutCard}
+                      title={displayName ?? "Workout"}
+                      text={shareText}
+                      routineId={session.routineId}
+                      on={session.startedAt}
+                      label="Share image"
+                      className={HERO_ACTION}
+                    >
+                      <Gallery className="h-[18px] w-[18px]" aria-hidden="true" />
+                      Image
+                    </ShareImageButton>
+                  </>
+                )}
+              </>
+            )
+          }
+        />
+
+        {(showsRestStats(settings) || showsSetTimer(settings)) && (
+          <div className="-mt-2 flex flex-col gap-0.5 px-1">
+            {showsRestStats(settings) && (
+              <RestStatsLine sets={groups.flatMap((group) => group.sets)} />
+            )}
+            {showsSetTimer(settings) && (
+              <WorkStatsLine sets={groups.flatMap((group) => group.sets)} />
+            )}
           </div>
-          {oneOff && (
-            // Keep the one-off this workout came from (issue #798).
-            <button
-              type="button"
-              onClick={() => void keepOneOff(oneOff)}
-              className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-2 text-sm font-medium text-zinc-950 dark:border-zinc-700 dark:text-zinc-50"
-            >
-              <BookmarkPlus className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-              Save as routine
-            </button>
-          )}
-          {session.endedAt && shareText && (
-            <div className="flex shrink-0 flex-wrap justify-end gap-2">
-              <ShareWorkoutButton
-                title={displayName ?? "Workout"}
-                text={shareText}
-                className="min-h-11 shrink-0 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-950 dark:border-zinc-700 dark:text-zinc-50"
-              />
-              <ShareImageButton
-                build={buildWorkoutCard}
-                title={displayName ?? "Workout"}
-                text={shareText}
-                routineId={session.routineId}
-                on={session.startedAt}
-                className="min-h-11 shrink-0 rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-950 dark:border-zinc-700 dark:text-zinc-50"
-              />
-            </div>
-          )}
-        </div>
-
-        {summary && (
-          <dl className="grid grid-cols-4 gap-2 text-center">
-            <div>
-              <dt className="text-xs text-zinc-500 dark:text-zinc-500">Duration</dt>
-              <dd className="text-lg font-semibold">
-                {Math.round(summary.durationSeconds / 60)} min
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-zinc-500 dark:text-zinc-500">Volume</dt>
-              <dd className="text-lg font-semibold">
-                {Math.round(summary.totalVolume).toLocaleString()} {settings.units}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-zinc-500 dark:text-zinc-500">Sets</dt>
-              <dd className="text-lg font-semibold">{summary.setCount}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-zinc-500 dark:text-zinc-500">PRs</dt>
-              <dd className="text-lg font-semibold">{summary.prCount}</dd>
-            </div>
-          </dl>
         )}
-
-        {showsRestStats(settings) && <RestStatsLine sets={groups.flatMap((group) => group.sets)} />}
-        {showsSetTimer(settings) && <WorkStatsLine sets={groups.flatMap((group) => group.sets)} />}
 
         {session.notes && (
-          <p className="text-sm text-zinc-700 dark:text-zinc-300">{session.notes}</p>
+          <p className="allow-pwa-select surface p-4 text-[15px] text-zinc-700 dark:text-zinc-300">
+            {session.notes}
+          </p>
         )}
 
-        <div className="flex flex-col gap-5">
-          {groups
-            .map((entry) => ({
-              ...entry,
-              setLabels: setNumberLabels(entry.sets.map((set) => set.kind)),
-            }))
-            .map((group) => (
-              <section key={group.sessionExerciseId} className="flex flex-col gap-1">
-                <Link
-                  href={exerciseCardHref(group.exerciseId, `/history/${id}`)}
-                  className="text-base font-semibold underline-offset-4 hover:underline"
-                >
-                  {group.exerciseName}
-                </Link>
-                {group.tempo && showsTempo(settings) && (
-                  <p className="text-xs text-zinc-500 dark:text-zinc-500">Tempo {group.tempo}</p>
-                )}
-                {group.notes && (
-                  <p className="text-xs text-zinc-500 dark:text-zinc-500">{group.notes}</p>
-                )}
-                <ul className="allow-pwa-select flex flex-col divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
-                  {group.sets.map((set, i) => (
-                    <SessionSetRow
-                      key={set.id}
-                      set={set}
-                      label={group.setLabels[i] ?? ""}
-                      units={settings.units}
-                      showRpe={showsRpe(settings)}
-                      showRest={showsRestStats(settings)}
-                      showWork={showsSetTimer(settings)}
+        <RecordsStrip groups={groups} units={settings.units} backHref={`/history/${id}`} />
+
+        {groups.length > 0 && (
+          <section className="flex flex-col gap-2">
+            <h2 className={`flex justify-between px-1 ${SECTION_LABEL}`}>
+              Lifts
+              <span className="font-medium normal-case tracking-normal tabular-nums">
+                {groups.length}
+              </span>
+            </h2>
+            <ul className={SETTINGS_GROUP}>
+              {groups.map((group) => (
+                <li key={group.sessionExerciseId} className="flex flex-col gap-2 px-4 py-3">
+                  <Link
+                    href={exerciseCardHref(group.exerciseId, `/history/${id}`)}
+                    className="flex min-h-7 items-center gap-2 text-base font-semibold"
+                  >
+                    <span className="min-w-0 flex-1 truncate">{group.exerciseName}</span>
+                    <ChevronRight
+                      className="h-4 w-4 shrink-0 text-zinc-400 dark:text-zinc-600"
+                      aria-hidden="true"
                     />
-                  ))}
-                </ul>
-              </section>
-            ))}
-        </div>
+                  </Link>
+                  {((group.tempo && showsTempo(settings)) || group.notes) && (
+                    <p className="-mt-1.5 text-xs text-zinc-500">
+                      {[
+                        group.tempo && showsTempo(settings) ? `Tempo ${group.tempo}` : null,
+                        group.notes,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  )}
+                  <ul className="allow-pwa-select flex flex-wrap gap-1.5">
+                    {group.sets.map((set) => (
+                      <SetChip
+                        key={set.id}
+                        set={set}
+                        units={settings.units}
+                        showRpe={showsRpe(settings)}
+                        showRest={showsRestStats(settings)}
+                        showWork={showsSetTimer(settings)}
+                      />
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <SessionPartnerSets session={session} />
 
-        <div className="mt-4 flex flex-col gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-          {session.endedAt && <StravaPostRow session={session} mode="history" />}
-          {askingAboutStrava && stravaActivityId && (
-            <div
-              role="alert"
-              className="flex flex-col gap-2 rounded-lg border border-zinc-300 p-3 text-sm dark:border-zinc-700"
+        {session.endedAt && <StravaPostRow session={session} mode="history" />}
+        {askingAboutStrava && stravaActivityId && (
+          <div role="alert" className="surface flex flex-col gap-2 p-4 text-sm">
+            <p>
+              This workout is on Strava. Deleting it here leaves it there; remove it on Strava too.
+            </p>
+            <a
+              href={stravaActivityUrl(stravaActivityId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-ripple
+              className={HERO_ACTION}
             >
-              <p>
-                This workout is on Strava. Deleting it here leaves it there; remove it on Strava
-                too.
-              </p>
-              <a
-                href={stravaActivityUrl(stravaActivityId)}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-ripple
-                className="flex min-h-11 items-center justify-center rounded-lg border border-zinc-300 px-4 py-2 font-medium dark:border-zinc-700"
-              >
-                Open on Strava
-              </a>
-              <button
-                type="button"
-                onClick={() => setAskingAboutStrava(false)}
-                className="min-h-11 rounded-lg px-4 py-2 font-medium"
-              >
-                Cancel
-              </button>
-            </div>
-          )}
+              Open on Strava
+            </a>
+            <button
+              type="button"
+              onClick={() => setAskingAboutStrava(false)}
+              className="min-h-11 rounded-control px-4 py-2 font-medium"
+            >
+              Cancel
+            </button>
+          </div>
+        )}
+        <div className={SETTINGS_GROUP}>
           <button
             type="button"
             onClick={handleDelete}
             disabled={deleting}
-            className="min-h-11 w-full rounded-lg border border-red-300 px-4 py-3 text-base font-medium text-red-600 disabled:opacity-50 dark:border-red-900 dark:text-red-500"
+            className="min-h-12 w-full px-4 py-3 text-base font-semibold text-red-600 disabled:opacity-50 dark:text-red-400"
           >
             {deleting ? "Deleting…" : askingAboutStrava ? "Delete anyway" : "Delete workout"}
           </button>

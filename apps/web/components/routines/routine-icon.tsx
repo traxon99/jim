@@ -5,7 +5,7 @@ import type { RoutineIconColor, RoutineIconShape } from "@jim/core";
 // #152): *-600 keeps enough contrast on the light background, *-400 on the
 // dark one, where the *-600 shades read muddy. Full literal class names so
 // Tailwind's scanner picks them up.
-const COLOR_CLASS: Record<RoutineIconColor, string> = {
+export const ROUTINE_COLOR_CLASS: Record<RoutineIconColor, string> = {
   red: "text-red-600 dark:text-red-400",
   orange: "text-orange-600 dark:text-orange-400",
   amber: "text-amber-600 dark:text-amber-400",
@@ -52,7 +52,7 @@ export function RoutineIcon({
       stroke="currentColor"
       strokeWidth={2.25}
       strokeLinejoin="round"
-      className={`inline-block shrink-0 ${COLOR_CLASS[color]} ${className}`}
+      className={`inline-block shrink-0 ${ROUTINE_COLOR_CLASS[color]} ${className}`}
     >
       {SHAPE_PATH[shape]}
     </svg>
