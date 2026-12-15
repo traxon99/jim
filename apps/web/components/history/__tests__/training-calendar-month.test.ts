@@ -4,6 +4,7 @@ import {
   dayAriaLabel,
   dayFillClass,
   weekBandClass,
+  weekGroupLabel,
 } from "../training-calendar-month";
 
 const date = new Date(2026, 2, 4);
@@ -63,5 +64,17 @@ describe("weekBandClass (issue #950)", () => {
 
   it("outlines the open week dashed", () => {
     expect(weekBandClass("open", true, false)).toContain("border-dashed");
+  });
+});
+
+describe("calendar labels for a screen reader (issue #950)", () => {
+  it("names a PR day alongside its sick day", () => {
+    expect(dayAriaLabel(date, 1, false, true, true)).toMatch(/, 1 workout, PR, sick day$/);
+  });
+
+  it("names a met week and the open week's progress", () => {
+    expect(weekGroupLabel({ seal: "sealed", count: 4, needed: 3 })).toBe("Week target met");
+    expect(weekGroupLabel({ seal: "open", count: 1, needed: 3 })).toBe("1 of 3 this week");
+    expect(weekGroupLabel({ seal: "missed", count: 1, needed: 3 })).toBeUndefined();
   });
 });

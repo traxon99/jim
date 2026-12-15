@@ -49,9 +49,11 @@ export function dayAriaLabel(
   sessionCount: number,
   isSelected: boolean,
   isSick = false,
+  hasPr = false,
 ): string {
   const parts = [LABEL_DATE_FORMAT.format(date)];
   if (sessionCount > 0) parts.push(`${sessionCount} workout${sessionCount === 1 ? "" : "s"}`);
+  if (hasPr) parts.push("PR");
   if (isSick) parts.push("sick day");
   if (isSelected) parts.push("selected");
   return parts.join(", ");
@@ -75,6 +77,15 @@ export function weekBandClass(
   const top = prevSealed ? "top-0" : "top-0.5 rounded-t-row";
   const bottom = nextSealed ? "bottom-0" : "bottom-0.5 rounded-b-row";
   return `bg-accent/15 ${top} ${bottom}`;
+}
+
+/** A week's state for a screen reader, since its band is only drawn; each day's label ends with it. */
+export function weekGroupLabel(seal: SealInfo | undefined): string | undefined {
+  if (!seal) return undefined;
+  if (seal.seal === "sealed") return "Week target met";
+  if (seal.seal === "open")
+    return `${Math.min(seal.count, seal.needed)} of ${seal.needed} this week`;
+  return undefined;
 }
 
 interface Props {
@@ -202,12 +213,23 @@ export function TrainingCalendarMonth({
                     key={key}
                     type="button"
                     onClick={() => onSelectDate(date)}
-                    aria-label={dayAriaLabel(date, day?.sessionCount ?? 0, isSelected, isSick)}
+                    aria-label={[
+                      dayAriaLabel(
+                        date,
+                        day?.sessionCount ?? 0,
+                        isSelected,
+                        isSick,
+                        prDays?.has(key) ?? false,
+                      ),
+                      weekGroupLabel(seal),
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
                     aria-pressed={isSelected}
                     className="relative flex items-center justify-center"
                   >
                     <span
-                      className={`calendar-day flex h-9 w-9 items-center justify-center rounded-full text-sm tabular-nums transition-transform duration-200 ease-out ${dayFillClass(
+                      className={`calendar-day flex h-9 w-9 items-center justify-center rounded-full text-sm tabular-nums ${dayFillClass(
                         shade,
                         isSick,
                       )} ${shade ? "font-semibold" : ""} ${
@@ -218,7 +240,7 @@ export function TrainingCalendarMonth({
                             : ""
                       } ${isToday && !shade ? "font-bold ring-[1.5px] ring-current ring-inset" : ""} ${
                         isSelected
-                          ? "scale-105 ring-2 ring-accent ring-offset-2 ring-offset-white dark:ring-offset-zinc-900"
+                          ? "ring-2 ring-accent ring-offset-2 ring-offset-white dark:ring-offset-zinc-900"
                           : ""
                       }`}
                     >
@@ -231,9 +253,9 @@ export function TrainingCalendarMonth({
                         aria-hidden="true"
                       />
                     )}
-                    {isSick && !prDays?.has(key) && (
+                    {isSick && (
                       <Thermometer
-                        className="pointer-events-none absolute top-0 left-[calc(50%+10px)] h-3 w-3 text-zinc-500 dark:text-zinc-400"
+                        className="pointer-events-none absolute top-0 right-[calc(50%+10px)] h-3 w-3 text-zinc-500 dark:text-zinc-400"
                         strokeWidth={2.25}
                         aria-hidden="true"
                       />

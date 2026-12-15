@@ -165,6 +165,7 @@ export function weekSeals(
   const thisWeek = startOfWeek(now, weekStart).getTime();
   const out = new Map<number, { seal: WeekSeal; count: number; needed: number }>();
   for (const key of new Set([...counts.keys(), ...sick.keys(), thisWeek])) {
+    if (key > thisWeek) continue; // a future sick day plans nothing to show yet
     const count = counts.get(key) ?? 0;
     const needed = Math.max(0, target - (sick.get(key) ?? 0));
     const met = count >= Math.max(1, needed);
@@ -172,11 +173,9 @@ export function weekSeals(
       ? "sealed"
       : key === thisWeek
         ? "open"
-        : key > thisWeek
-          ? "open"
-          : needed === 0
-            ? "excused"
-            : "missed";
+        : needed === 0
+          ? "excused"
+          : "missed";
     out.set(key, { seal, count, needed: Math.max(1, needed) });
   }
   return out;
