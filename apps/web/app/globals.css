@@ -1379,6 +1379,20 @@ body.pwa .allow-pwa-select {
    each week row's day discs scale up and its sealed band sweeps in from the
    leading edge, ease-out, rows 30ms apart, no overshoot. Runs when the month
    mounts (opening History, paging months). Reduced motion keeps a fade. */
+/* Calendar geometry (#952): the sealed band is built from the day disc's own
+   size, so it shares the disc's height, centre line and end radius at every
+   width. Cells are 1/7 of the row; a band end sits half a disc either side
+   of the first and last cell centres. */
+.calendar-week {
+  --day-disc: 2.25rem;
+  --day-radius: calc(var(--day-disc) / 2);
+  --week-row: 2.75rem;
+  --day-gap: calc((var(--week-row) - var(--day-disc)) / 2);
+}
+.calendar-week .calendar-band {
+  left: calc(100% / 14 - var(--day-radius));
+  right: calc(100% / 14 - var(--day-radius));
+}
 .calendar-week .calendar-day {
   animation: calendar-day-in 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   animation-delay: calc(var(--row, 0) * 30ms);

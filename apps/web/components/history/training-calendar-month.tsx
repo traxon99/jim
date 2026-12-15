@@ -62,9 +62,13 @@ export function dayAriaLabel(
 type SealInfo = { seal: WeekSeal; count: number; needed: number };
 
 /**
- * How a week row's band looks (issue #950): a met week fills in as one
- * band, rounded only where the run of met weeks starts and ends so a streak
- * reads as one shape; the current week is a dashed outline until it's met.
+ * How a week row's band looks (issue #950). It hugs the day discs exactly
+ * (#952): as tall as a disc, on the disc's centre line, its ends running
+ * from the first disc's outer edge to the last's, with the disc's radius
+ * (`--day-radius`), so each end disc sits concentric in the band's curve.
+ * A met week fills in; a run of met weeks fuses into one shape, rounded
+ * only where the run starts and ends. The current week is a dashed outline
+ * until it's met. Horizontal inset lives in `.calendar-band` (globals.css).
  */
 export function weekBandClass(
   seal: WeekSeal | undefined,
@@ -72,10 +76,10 @@ export function weekBandClass(
   nextSealed: boolean,
 ): string {
   if (seal === "open")
-    return "inset-y-0.5 rounded-row border-[1.5px] border-dashed border-accent/50";
+    return "inset-y-(--day-gap) rounded-full border-[1.5px] border-dashed border-accent/50";
   if (seal !== "sealed") return "";
-  const top = prevSealed ? "top-0" : "top-0.5 rounded-t-row";
-  const bottom = nextSealed ? "bottom-0" : "bottom-0.5 rounded-b-row";
+  const top = prevSealed ? "top-0" : "top-(--day-gap) rounded-t-(--day-radius)";
+  const bottom = nextSealed ? "bottom-0" : "bottom-(--day-gap) rounded-b-(--day-radius)";
   return `bg-accent/15 ${top} ${bottom}`;
 }
 
@@ -190,13 +194,13 @@ export function TrainingCalendarMonth({
           return (
             <div
               key={week[0]?.date.toISOString()}
-              className="calendar-week relative grid h-11 grid-cols-7"
+              className="calendar-week relative grid h-(--week-row) grid-cols-7"
               style={{ "--row": row } as CSSProperties}
             >
               {band && (
                 <span
                   aria-hidden="true"
-                  className={`calendar-band pointer-events-none absolute -inset-x-1 ${band}`}
+                  className={`calendar-band pointer-events-none absolute ${band}`}
                 />
               )}
               {week.map(({ date, inMonth }) => {
@@ -229,7 +233,7 @@ export function TrainingCalendarMonth({
                     className="relative flex items-center justify-center"
                   >
                     <span
-                      className={`calendar-day flex h-9 w-9 items-center justify-center rounded-full text-sm tabular-nums ${dayFillClass(
+                      className={`calendar-day flex size-(--day-disc) items-center justify-center rounded-full text-sm tabular-nums ${dayFillClass(
                         shade,
                         isSick,
                       )} ${shade ? "font-semibold" : ""} ${

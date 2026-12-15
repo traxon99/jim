@@ -62,6 +62,17 @@ describe("weekBandClass (issue #950)", () => {
     expect(band).toContain("bottom-0");
   });
 
+  it("hugs the day discs: disc-high, on their centre line, ends at the disc radius (#952)", () => {
+    const lone = weekBandClass("sealed", false, false);
+    expect(lone).toContain("top-(--day-gap)");
+    expect(lone).toContain("bottom-(--day-gap)");
+    expect(lone).toContain("rounded-t-(--day-radius)");
+    expect(lone).toContain("rounded-b-(--day-radius)");
+    const open = weekBandClass("open", false, false);
+    expect(open).toContain("inset-y-(--day-gap)");
+    expect(open).toContain("rounded-full");
+  });
+
   it("outlines the open week dashed", () => {
     expect(weekBandClass("open", true, false)).toContain("border-dashed");
   });
