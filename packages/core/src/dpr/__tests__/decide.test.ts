@@ -8,6 +8,7 @@ import {
   sessionsForKey,
 } from "../decide";
 import { DPR_PRESETS, type DprPresetName } from "../presets";
+import { DPR_PROFILES } from "../profile";
 
 const range = { low: 6, high: 8 };
 const day = (n: number) => new Date(Date.UTC(2026, 0, 1 + n));
@@ -549,6 +550,42 @@ describe("decideNextWeight — STAY at the usual weight (issue #938)", () => {
     const d = decide([calibrated, s3(25, 185, 8), s3(22, 185, 8)]);
     expect(d.previousWeight).toBe(185);
     expect(d.call).not.toBe("hold");
+  });
+
+  it("takes a calibration set at PRP's weight as the top set, not a lighter session", () => {
+    // A ramp of 140 → 150 → 160 with the 160 set as PRP's calibration set,
+    // at the weight PRP asked for: a session at 160 that hit the top of the
+    // range, not a lighter one at 150.
+    const ramp = (n: number, reps: number, rpe: number, calibration = false): DprSession =>
+      session(n, [
+        working(140, reps, 6.5),
+        working(150, reps, 7),
+        { kind: "working", weight: 160, reps, rpe, calibration },
+      ]);
+    const sessions = [ramp(28, 12, 9.5, true), ramp(21, 11, 8.5), ramp(14, 10, 9)];
+    const d = decideNextWeight({
+      sessions,
+      repRange: { low: 8, high: 12 },
+      preset: DPR_PRESETS.aggressive,
+      profile: DPR_PROFILES.secondary,
+      increment: 5,
+      now: day(30),
+    });
+    expect(d).toMatchObject({ call: "increase", previousWeight: 160 });
+    expect(d.weight).toBeGreaterThan(160);
+    expect(d.reason).not.toMatch(/lighter/i);
+    expect(d.last).toMatchObject({ weight: 160, reps: 12 });
+  });
+
+  it("still leaves out a calibration set heavier than PRP asked", () => {
+    const probed = session(28, [
+      working(185, 8),
+      working(185, 8),
+      { kind: "working", weight: 205, reps: 5, rpe: 9, calibration: true },
+    ]);
+    const d = decide([probed, s3(25, 185, 7), s3(22, 185, 7)]);
+    expect(d.previousWeight).toBe(185);
+    expect(d.last).toMatchObject({ weight: 185 });
   });
 
   it("doesn't let one lighter session become the STAY weight", () => {
