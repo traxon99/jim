@@ -19,8 +19,9 @@ import { countsForDpr, dprSetRpe } from "./set-kinds";
  * 3: the e1RM estimate judges RPE and sizes jumps (issue #909).
  * 4: calibration sets weigh most in the estimate and the RPE bias (issue #912).
  * 5: STAY holds at the median recent weight after a lighter session (issue #938).
+ * 6: a calibration set at or under PRP's weight is the session's top set (issue #962).
  */
-export const DPR_ENGINE_VERSION = 5;
+export const DPR_ENGINE_VERSION = 6;
 
 export interface DprSuggestion {
   call: DprCall;

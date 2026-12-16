@@ -187,11 +187,12 @@ interface Summary {
   light: boolean;
 }
 
-function summarize(session: DprSession, topSetOnly = false): Summary | null {
+function summarize(session: DprSession, topSetOnly = false, keepProbes = false): Summary | null {
   const sets: WorkingSet[] = [];
-  // A calibration set (issue #912) is a heavier probe for the estimate, not
-  // the working weight: the call reads the session's other sets.
-  const probe = (set: DprSet) => set.calibration === true;
+  // A calibration set (issue #912) heavier than PRP asked is a probe for the
+  // estimate, not the working weight: the call reads the session's other
+  // sets. One at or under the ask is the top set (see `summarizeSession`).
+  const probe = (set: DprSet) => set.calibration === true && !keepProbes;
   const onlyProbes = session.sets.every((set) => !countsForDpr(set.kind) || probe(set));
   for (const set of session.sets) {
     if (!countsForDpr(set.kind) || set.weight === null || set.reps === null) continue;
@@ -227,6 +228,57 @@ function summarize(session: DprSession, topSetOnly = false): Summary | null {
     shortRest: sets.some((s) => s.shortRest),
     light: session.intensity === "light",
   };
+}
+
+/**
+ * A session's summary for the call. The app puts a calibration set in the
+ * top set's place (`calibrationSetOrdinal`), so a calibration set at or
+ * under the weight PRP asked for that session is the top set, e.g. a ramp
+ * of 145, 150 then a calibration 160 at PRP's 160 was a session at 160, not
+ * a lighter one at 150. Only a calibration set heavier than the ask is left
+ * out as a probe. `depth` bounds the replays of earlier calls.
+ */
+function summarizeSession(
+  session: DprSession,
+  input: DecideInput,
+  topSetOnly: boolean,
+  depth: number,
+): Summary | null {
+  const without = summarize(session, topSetOnly);
+  const probes = session.sets.filter(
+    (set) =>
+      set.calibration === true &&
+      countsForDpr(set.kind) &&
+      set.weight !== null &&
+      set.weight > 0 &&
+      set.reps !== null &&
+      set.reps > 0,
+  );
+  if (!without || probes.length === 0) return without;
+  const probeWeight = Math.max(...probes.map((set) => set.weight as number));
+  if (probeWeight <= without.topWeight) return without;
+  if (depth >= STAY_TUNING.windowSessions) return without;
+  // What PRP asked for going into this session.
+  const asked = decideCore(
+    {
+      ...input,
+      sessions: input.sessions.filter((s) => s.date < session.date),
+      estimateSessions: input.estimateSessions?.filter((s) => s.date < session.date),
+      now: session.date,
+      fallbackWeight: null,
+    },
+    false,
+    depth + 1,
+  ).weight;
+  if (asked === null || probeWeight > asked) return without;
+  return summarize(session, topSetOnly, true);
+}
+
+function summarizeAll(input: DecideInput, topSetOnly: boolean, depth: number): Summary[] {
+  return input.sessions
+    .map((session) => summarizeSession(session, input, topSetOnly, depth))
+    .filter((s): s is Summary => s !== null)
+    .sort((a, b) => b.date.getTime() - a.date.getTime());
 }
 
 /** Rest compliance (issue #233): short rests earn some RPE headroom. */
@@ -471,19 +523,16 @@ function decideCore(input: DecideInput, detectOutperformance: boolean, depth = 0
     tempo: input.tempo ?? null,
     topSetOnly,
   });
+  const summaries = summarizeAll(input, topSetOnly, depth);
   return {
-    ...decideCall(input, detectOutperformance, filter.estimate, filter.steps, depth),
-    last: lastSession(input.sessions, topSetOnly),
+    ...decideCall(input, summaries, detectOutperformance, filter.estimate, filter.steps, depth),
+    last: lastSession(summaries),
     estimate: filter.estimate,
   };
 }
 
 /** The newest non-light session's top sets (a light day doesn't make the call). */
-function lastSession(sessions: readonly DprSession[], topSetOnly: boolean): DprLastSession | null {
-  const summaries = sessions
-    .map((session) => summarize(session, topSetOnly))
-    .filter((s): s is Summary => s !== null)
-    .sort((a, b) => b.date.getTime() - a.date.getTime());
+function lastSession(summaries: readonly Summary[]): DprLastSession | null {
   const s = summaries.find((x) => !x.light) ?? summaries[0];
   if (!s) return null;
   return {
@@ -497,6 +546,7 @@ function lastSession(sessions: readonly DprSession[], topSetOnly: boolean): DprL
 
 function decideCall(
   input: DecideInput,
+  summaries: readonly Summary[],
   detectOutperformance: boolean,
   estimate: E1rmEstimate | null,
   steps: readonly EstimateStep[],
@@ -508,11 +558,6 @@ function decideCall(
   const fallback = input.fallbackWeight ?? null;
   // Where reps restart after a change of weight: a load-first top set keeps its target.
   const startReps = rules.mode === "load" ? loadTargetReps(repRange) : repRange.low;
-
-  const summaries = input.sessions
-    .map((session) => summarize(session, rules.topSetOnly))
-    .filter((s): s is Summary => s !== null)
-    .sort((a, b) => b.date.getTime() - a.date.getTime());
 
   if (summaries.length === 0) {
     return {
