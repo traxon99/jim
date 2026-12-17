@@ -8,6 +8,7 @@ import {
   activePlateauStep,
   applyPlateauChange,
   exerciseDisplayName,
+  lastWorkingSetCount,
   parsePlateauConfig,
   plateauConfigJson,
   plateauStepEnd,
@@ -54,6 +55,7 @@ export function liftPlateauState(context: DprContext, exerciseId: string): LiftP
     injuries: context.injuries,
     trained: new Set(context.snapshot.usageRows.map((row) => row.exerciseId)),
     exclude: new Set(context.lifts.keys()),
+    workingSets: lastWorkingSetCount(context.snapshot.history, exerciseId),
     today: context.today,
   });
   if (!suggestion) return null;

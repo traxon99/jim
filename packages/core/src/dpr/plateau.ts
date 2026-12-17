@@ -2,8 +2,9 @@ import { type InjuryLike, injuryHit, injuryRuleFor, isInjuryOpenOn } from "../in
 import type { DprHistoryEntry, RepRange } from "./decide";
 import { normalizeEquipment } from "./equipment-increments";
 import type { ExperienceLevel } from "./goal";
+import { PRP_MAX_WORKING_SETS } from "./presets";
 import { RETURN_SESSIONS_WITHOUT_CALIBRATION, movementPattern } from "./rotation";
-import { isCalibrationSet } from "./set-kinds";
+import { countsForDpr, isCalibrationSet } from "./set-kinds";
 import type { LiftStallSignal } from "./stall";
 import { tempoKey } from "./tempo";
 import type { LiftTier } from "./tier";
@@ -337,6 +338,23 @@ export function plateauWorkoutLift(
   return { exerciseId };
 }
 
+/**
+ * Working sets (warm-ups and calibration sets left out) in the lift's latest
+ * session; null with none.
+ */
+export function lastWorkingSetCount(
+  history: readonly Pick<DprHistoryEntry, "exerciseId" | "date" | "sets">[],
+  exerciseId: string,
+): number | null {
+  let latest: Pick<DprHistoryEntry, "date" | "sets"> | null = null;
+  for (const entry of history) {
+    if (entry.exerciseId !== exerciseId) continue;
+    if (!latest || entry.date > latest.date) latest = entry;
+  }
+  if (!latest) return null;
+  return latest.sets.filter((set) => countsForDpr(set.kind) && !isCalibrationSet(set)).length;
+}
+
 /** Extra working sets a running volume rung adds to the lift (issue #914); 0 for none. */
 export function plateauExtraSets(
   config: DprPlateauConfig,
@@ -517,6 +535,11 @@ export function plateauRungFor(
     repRange: RepRange;
     tempo: string | null;
     variant: () => PlateauExercise | null;
+    /**
+     * The working sets the lift gets a session now: at the 4-set cap
+     * (issue #938) the volume rung has nothing to add, so it doesn't fit.
+     */
+    workingSets?: number | null;
   },
 ): Omit<PlateauSuggestion, "exerciseId" | "weeks"> | null {
   const none = { range: null, variant: null, tempo: null, extraSets: null };
@@ -536,7 +559,9 @@ export function plateauRungFor(
       return tempo && tempo !== tempoKey(input.tempo) ? { ...none, rung, tempo } : null;
     }
     case "volume":
-      return { ...none, rung, extraSets: PLATEAU_TUNING.extraSets };
+      return input.workingSets != null && input.workingSets >= PRP_MAX_WORKING_SETS
+        ? null
+        : { ...none, rung, extraSets: PLATEAU_TUNING.extraSets };
   }
 }
 
@@ -573,6 +598,8 @@ export function plateauSuggestion(input: {
   injuries?: readonly InjuryLike[];
   trained?: ReadonlySet<string>;
   exclude?: ReadonlySet<string>;
+  /** The lift's working sets a session now (`lastWorkingSetCount`), for the volume rung. */
+  workingSets?: number | null;
   today: string;
 }): { suggestion: PlateauSuggestion | null; hold: PlateauHold | null } {
   const { config, lift, today } = input;
@@ -618,6 +645,7 @@ export function plateauSuggestion(input: {
       repRange: input.repRange,
       tempo: input.tempo,
       variant: findVariant,
+      workingSets: input.workingSets,
     });
     if (change) {
       return {

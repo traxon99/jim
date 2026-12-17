@@ -32,6 +32,7 @@ import {
   isRollingPhase,
   isRunningPhase,
   isValidTimeZone,
+  lastWorkingSetCount,
   liftDecisionLog,
   liftProgress,
   liftRepRanges,
@@ -415,6 +416,7 @@ export function dprStatusFromRows(input: DprStatusInput) {
             injuries: injuryRows,
             trained,
             exclude: new Set(liftIds),
+            workingSets: lastWorkingSetCount(snapshot.history, lift.exerciseId),
             today,
           })
         : { suggestion: null, hold: null };

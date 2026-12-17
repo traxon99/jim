@@ -26,3 +26,4 @@ export * from "./deload";
 export * from "./plateau";
 export * from "./phase-block";
 export * from "./phase";
+export * from "./workout-budget";
