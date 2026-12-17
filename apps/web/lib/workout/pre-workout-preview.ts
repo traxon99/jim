@@ -1,5 +1,10 @@
 import type { ExerciseRow, RoutineExerciseRow } from "@/lib/db/schema";
-import { type DprCallInfo, type DprContext, dprCallFor, dprVolumeSets } from "@/lib/dpr/calls";
+import {
+  type DprCallInfo,
+  type DprContext,
+  dprCallFor,
+  dprWorkoutVolumeSets,
+} from "@/lib/dpr/calls";
 import type { SessionIntensity } from "@jim/core";
 
 export interface PreWorkoutRow {
@@ -37,20 +42,20 @@ export function buildPreWorkoutRows(
   intensity: SessionIntensity,
   exercises: ReadonlyMap<string, Pick<ExerciseRow, "name">> = ctx?.exercises ?? new Map(),
 ): PreWorkoutRow[] {
-  return items
-    .filter((item) => !item.deletedAt)
-    .sort((a, b) => a.position - b.position)
-    .map((item) => ({
-      id: item.id,
-      exerciseId: item.exerciseId,
-      name: exercises.get(item.exerciseId)?.name ?? "Exercise",
-      // Mesocycle mode (issue #250) plans this week's sets.
-      plan: formatPlan({
-        ...item,
-        targetSets: dprVolumeSets(ctx, item.exerciseId, item) ?? item.targetSets,
-      }),
-      dpr: ctx ? dprCallFor(ctx, item.exerciseId, item, intensity) : null,
-    }));
+  const live = items.filter((item) => !item.deletedAt).sort((a, b) => a.position - b.position);
+  // Mesocycle mode (issue #250) plans this week's sets, within the
+  // workout's budget on added sets (issue #964).
+  const volumeSets = dprWorkoutVolumeSets(
+    ctx,
+    live.map((item) => ({ exerciseId: item.exerciseId, target: item })),
+  );
+  return live.map((item, index) => ({
+    id: item.id,
+    exerciseId: item.exerciseId,
+    name: exercises.get(item.exerciseId)?.name ?? "Exercise",
+    plan: formatPlan({ ...item, targetSets: volumeSets[index] ?? item.targetSets }),
+    dpr: ctx ? dprCallFor(ctx, item.exerciseId, item, intensity) : null,
+  }));
 }
 
 /** Longest list the pre-workout sheet shows whole (#856). */

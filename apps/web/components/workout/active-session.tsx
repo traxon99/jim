@@ -28,7 +28,7 @@ import {
   type SetRow,
   db,
 } from "@/lib/db/schema";
-import { dprCallFor, dprVolumeSets } from "@/lib/dpr/calls";
+import { dprCallFor, dprWorkoutVolumeSets } from "@/lib/dpr/calls";
 import { useDprContext } from "@/lib/dpr/use-dpr-calls";
 import { useInjuries, useTodayKey } from "@/lib/injuries/use-injuries";
 import {
@@ -380,6 +380,19 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     return map;
   }, [rawSets]);
 
+  // PRP's set counts for this workout, with what it adds held to a
+  // per-workout budget (issue #964). Keyed by session exercise.
+  const volumeSetsById = useMemo(() => {
+    const counts = dprWorkoutVolumeSets(
+      dprContext,
+      mainItems.map((se) => ({
+        exerciseId: se.exerciseId,
+        target: targetByExerciseId.get(se.exerciseId),
+      })),
+    );
+    return new Map(mainItems.map((se, index) => [se.id, counts[index] ?? null]));
+  }, [dprContext, mainItems, targetByExerciseId]);
+
   // A main exercise is done once its working sets are: warm-up sets, from
   // the ⋯ menu or a set switched to one, ride on top of the routine's
   // target rather than counting toward it. A warm-up block's exercises log
@@ -400,7 +413,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
           : (workingSetCountBySessionExerciseId.get(se.id) ?? 0),
         targetSetCount: isWarmupItem
           ? plannedSetCountFor(se, target)
-          : (dprVolumeSets(dprContext, se.exerciseId, target) ?? target?.targetSets ?? null),
+          : (volumeSetsById.get(se.id) ?? target?.targetSets ?? null),
       };
     });
   }, [
@@ -410,7 +423,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     setCompletedAtBySessionExerciseId,
     workingSetCountBySessionExerciseId,
     targetByExerciseId,
-    dprContext,
+    volumeSetsById,
   ]);
 
   // A finished exercise's working sets on one line, and which exercise was
@@ -512,7 +525,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     () =>
       mainItems.map((se) => {
         const target = targetByExerciseId.get(se.exerciseId);
-        const volumeSets = dprVolumeSets(dprContext, se.exerciseId, target);
+        const volumeSets = volumeSetsById.get(se.id) ?? null;
         return {
           exerciseId: se.exerciseId,
           targetSetCount: plannedSetCountFor(
@@ -528,7 +541,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
       targetByExerciseId,
       setCompletedAtBySessionExerciseId,
       defaultRestSeconds,
-      dprContext,
+      volumeSetsById,
     ],
   );
 
@@ -946,7 +959,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
               )
             : null
         }
-        volumeSets={dprVolumeSets(dprContext, item.exerciseId, target)}
+        volumeSets={volumeSetsById.get(item.id) ?? null}
         rule={
           ruleSnapshot
             ? ruleCallFor({

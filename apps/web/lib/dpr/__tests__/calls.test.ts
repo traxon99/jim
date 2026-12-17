@@ -33,6 +33,7 @@ import {
   dprVolumeSets,
   dprWeightPlaceholder,
   dprWhyLine,
+  dprWorkoutVolumeSets,
   formatRepRange,
   needsRpeNudge,
 } from "../calls";
@@ -587,6 +588,34 @@ describe("mesocycle mode (issue #250)", () => {
     expect(dprVolumeSets(off, BENCH, { targetSets: 5 })).toBe(4);
     expect(dprVolumeSets(off, BENCH, { targetSets: 4 })).toBeNull();
     expect(dprVolumeSets(build(volumeBlock), BENCH, { targetSets: 6 })).toBeLessThanOrEqual(4);
+  });
+
+  it("adds at most two sets to a whole workout (issue #964)", () => {
+    const chest = (id: string) => ({ ...chestBench, id, slug: id, name: id }) as ExerciseRow;
+    const ctx = buildDprContext({
+      settings: { ...DEFAULT_SETTINGS, dprEnabled: true },
+      blocks: [volumeBlock],
+      lifts: [],
+      exercises: [chestBench, chest("incline"), chest("fly"), chest("dip")],
+      snapshot,
+      now: new Date(),
+    });
+    // Each lift on its own would get 4 of the routine's 3.
+    for (const id of [BENCH, "incline", "fly"]) {
+      expect(dprVolumeSets(ctx, id, { targetSets: 3 })).toBe(4);
+    }
+    expect(
+      dprWorkoutVolumeSets(ctx, [
+        { exerciseId: BENCH, target: { targetSets: 3 } },
+        { exerciseId: "incline", target: { targetSets: 3 } },
+        { exerciseId: "fly", target: { targetSets: 3 } },
+        // A routine over the cap is still cut to 4: cuts aren't budgeted.
+        { exerciseId: "dip", target: { targetSets: 6 } },
+      ]),
+    ).toEqual([4, 4, null, 4]);
+    expect(dprWorkoutVolumeSets(null, [{ exerciseId: BENCH, target: { targetSets: 3 } }])).toEqual([
+      null,
+    ]);
   });
 
   it("leaves an exercise with its own progression rule (issue #255) alone", () => {

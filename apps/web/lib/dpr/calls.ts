@@ -10,6 +10,7 @@ import type {
 import { ruleOf } from "@/lib/progression/calls";
 import { injuriesAffectPrp } from "@/lib/settings/features";
 import {
+  type AddedSetPriority,
   type DprCall,
   type DprDecision,
   type DprDeloadPlan,
@@ -35,6 +36,7 @@ import {
   blockStallSignals,
   blockWeekNumber,
   blockWeeksOf,
+  budgetAddedSets,
   buildExercisePreferenceMap,
   buildProfileContext,
   calibrationSetOrdinal,
@@ -232,9 +234,55 @@ export function buildDprContext(input: {
   };
 }
 
+interface VolumeSetsParts {
+  /** The sets PRP gives the lift, before the workout's budget; null leaves the routine's. */
+  sets: number | null;
+  /** What the lift gets with nothing added: the routine's count, cut to the 4-set cap. */
+  base: number;
+  /** Sets over `base` that PRP wants to add. */
+  extra: number;
+  /** A volume rung asks for some of them. */
+  rung: boolean;
+}
+
+function volumeSetsParts(
+  ctx: DprContext | null,
+  exerciseId: string,
+  target:
+    | (Pick<RoutineExerciseRow, "targetSets"> &
+        Partial<Pick<RoutineExerciseRow, "progressionRule">>)
+    | null
+    | undefined,
+): VolumeSetsParts | null {
+  const routineSets = target?.targetSets;
+  if (!ctx || routineSets == null || routineSets <= 0) return null;
+  if (ruleOf(target)) return null;
+  const exercise = ctx.exercises.get(exerciseId);
+  if (!exercise) return null;
+  const strength = isStrengthExercise(exercise);
+  const base = strength ? Math.min(routineSets, PRP_MAX_WORKING_SETS) : routineSets;
+  const parts = (sets: number | null, rung = false): VolumeSetsParts => ({
+    sets,
+    base,
+    extra: sets === null ? 0 : Math.max(0, sets - base),
+    rung,
+  });
+  // The volume plan cuts a deload week's sets itself.
+  const planned = ctx.volume ? volumeAdjustedSets(routineSets, exercise, ctx.volume) : null;
+  if (ctx.deload.current) {
+    return parts(planned ?? (strength ? deloadSets(routineSets) : null));
+  }
+  // A volume rung (issue #914) adds a set or two on top of the plan.
+  const extra = plateauExtraSets(ctx.plateau, exerciseId, ctx.today);
+  if (extra > 0) return parts(capPrpSets((planned ?? routineSets) + extra), true);
+  if (planned !== null) return parts(planned);
+  return parts(strength && routineSets > PRP_MAX_WORKING_SETS ? PRP_MAX_WORKING_SETS : null);
+}
+
 /**
- * This week's working sets for an exercise when PRP changes them: in
- * mesocycle mode (issue #250) the routine's sets scaled by its muscles'
+ * This week's working sets for one exercise when PRP changes them, before a
+ * workout's budget on added sets (use `dprWorkoutVolumeSets` for a workout):
+ * in mesocycle mode (issue #250) the routine's sets scaled by its muscles'
  * plans, in a deload week (issue #915) about 40% fewer, and a volume rung's
  * extra sets (issue #914), never past `PRP_MAX_WORKING_SETS` (issue #938); a
  * routine asking for more than that gets the cap. Null when none applies,
@@ -251,22 +299,44 @@ export function dprVolumeSets(
     | null
     | undefined,
 ): number | null {
-  const routineSets = target?.targetSets;
-  if (!ctx || routineSets == null || routineSets <= 0) return null;
-  if (ruleOf(target)) return null;
-  const exercise = ctx.exercises.get(exerciseId);
-  if (!exercise) return null;
-  const strength = isStrengthExercise(exercise);
-  // The volume plan cuts a deload week's sets itself.
-  const planned = ctx.volume ? volumeAdjustedSets(routineSets, exercise, ctx.volume) : null;
-  if (ctx.deload.current) {
-    return planned ?? (strength ? deloadSets(routineSets) : null);
-  }
-  // A volume rung (issue #914) adds a set or two on top of the plan.
-  const extra = plateauExtraSets(ctx.plateau, exerciseId, ctx.today);
-  if (extra > 0) return capPrpSets((planned ?? routineSets) + extra);
-  if (planned !== null) return planned;
-  return strength && routineSets > PRP_MAX_WORKING_SETS ? PRP_MAX_WORKING_SETS : null;
+  return volumeSetsParts(ctx, exerciseId, target)?.sets ?? null;
+}
+
+/**
+ * `dprVolumeSets` for every lift of one workout, in its order, with the sets
+ * PRP adds over the routine's held to `PRP_MAX_ADDED_SETS_PER_WORKOUT`
+ * across the whole workout (issue #964): a volume rung first, then lifts the
+ * rotation pushes this week, then other PRP lifts, then the rest, each in
+ * workout order. Cuts are never limited.
+ */
+export function dprWorkoutVolumeSets(
+  ctx: DprContext | null,
+  items: readonly {
+    exerciseId: string;
+    target:
+      | (Pick<RoutineExerciseRow, "targetSets"> &
+          Partial<Pick<RoutineExerciseRow, "progressionRule">>)
+      | null
+      | undefined;
+  }[],
+): (number | null)[] {
+  const parts = items.map((item) => volumeSetsParts(ctx, item.exerciseId, item.target));
+  const priority = (index: number): AddedSetPriority => {
+    const part = parts[index];
+    const exerciseId = items[index]?.exerciseId ?? "";
+    if (part?.rung) return "rung";
+    if (!ctx?.lifts.has(exerciseId)) return "other";
+    return dprRotationEntry(ctx, exerciseId)?.pushed ? "pushed" : "focused";
+  };
+  const granted = budgetAddedSets(
+    parts.map((part, index) => ({ extra: part?.extra ?? 0, priority: priority(index) })),
+  );
+  return parts.map((part, index) => {
+    if (!part || part.sets === null || part.extra === 0) return part?.sets ?? null;
+    const sets = part.base + (granted[index] ?? 0);
+    // Nothing added and nothing cut: the routine's own count stands, as with no PRP.
+    return sets === items[index]?.target?.targetSets ? null : sets;
+  });
 }
 
 export type DprCallInfo = DprLiftCall;

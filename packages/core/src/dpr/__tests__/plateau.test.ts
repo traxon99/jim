@@ -9,6 +9,7 @@ import {
   applyPlateauRanges,
   closeVariant,
   isValidPlateauConfig,
+  lastWorkingSetCount,
   parsePlateauConfig,
   plateauCallFor,
   plateauExtraSets,
@@ -178,6 +179,41 @@ describe("plateauSuggestion (#914)", () => {
     // A secondary row: no variant in the catalog, no tempo rung, so volume.
     const result = suggest({ config, lift: row, tier: "secondary" });
     expect(result.suggestion).toMatchObject({ rung: "volume", extraSets: 1 });
+  });
+
+  it("skips the volume rung for a lift already at the 4-set cap (#964)", () => {
+    const config = applyPlateauChange(
+      EMPTY_PLATEAU_CONFIG,
+      { snooze: "row", rung: "variant" },
+      "2026-01-01",
+    );
+    expect(suggest({ config, lift: row, tier: "secondary", workingSets: 3 }).suggestion?.rung).toBe(
+      "volume",
+    );
+    expect(suggest({ config, lift: row, tier: "secondary", workingSets: 4 }).suggestion?.rung).toBe(
+      "range",
+    );
+  });
+
+  it("counts the lift's latest session's working sets, warm-ups and calibration left out", () => {
+    const set = (kind: "working" | "warmup" | "failure", calibration = false) => ({
+      kind,
+      weight: 100,
+      reps: 5,
+      rpe: 9,
+      calibration,
+    });
+    const history = [
+      { exerciseId: "row", date: new Date("2026-02-01"), sets: [set("working")] },
+      {
+        exerciseId: "row",
+        date: new Date("2026-02-08"),
+        sets: [set("warmup"), set("working", true), set("working"), set("working"), set("failure")],
+      },
+      { exerciseId: "bench", date: new Date("2026-02-09"), sets: [set("working")] },
+    ];
+    expect(lastWorkingSetCount(history, "row")).toBe(3);
+    expect(lastWorkingSetCount(history, "squat")).toBeNull();
   });
 
   it("holds while a rung runs", () => {

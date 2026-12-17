@@ -149,7 +149,8 @@ Answer each one that your diff touches. If you can't verify one from here, say s
       rotation, stall or deload; bump `DPR_ENGINE_VERSION` when calls move; put tunables in the
       `*_TUNING` constants; a new setting for it gets a Simple-mode decision (Advanced by default) and
       a `dpr_status` / write tool with `dry_run`. Any set count PRP gives a lift goes through
-      `capPrpSets` (4 max, #938); a lighter-than-asked session never becomes the STAY weight.
+      `capPrpSets` (4 max, #938), and a workout's goes through `dprWorkoutVolumeSets` (at most 2
+      added across the workout, #964); a lighter-than-asked session never becomes the STAY weight.
 - [ ] Sets are append-only and sync is foreground-driven (`docs/DECISIONS.md`). Don't edit rows in
       place. A deleted set's row must not be planned again (#438): record it on the workout's
       exercise (`skippedSetIndices`), not by reading the tombstone, so an unlog can bring its row

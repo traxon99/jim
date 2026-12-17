@@ -118,11 +118,22 @@ export const DELOAD_RPE_CAP = 7;
  */
 export const STAY_TUNING = {
   maxWorkingSets: 4,
+  /** See `PRP_MAX_ADDED_SETS_PER_WORKOUT`. */
+  maxAddedSetsPerWorkout: 2,
   windowSessions: 5,
   windowDays: 42,
 } as const;
 
 export const PRP_MAX_WORKING_SETS = STAY_TUNING.maxWorkingSets;
+
+/**
+ * The most working sets PRP adds to one workout, across all its lifts
+ * (issue #964). A volume plan or a volume rung can each want a set more on
+ * several lifts at once; with rest that is ~3 minutes a set, so 2 keeps a
+ * workout within about 6 minutes of what the routine planned. Cuts (deload
+ * weeks, a dropped volume plan, the 4-set cap) are never limited.
+ */
+export const PRP_MAX_ADDED_SETS_PER_WORKOUT = STAY_TUNING.maxAddedSetsPerWorkout;
 
 /** A working-set count PRP gives an exercise, kept to 1–`PRP_MAX_WORKING_SETS`. */
 export function capPrpSets(sets: number): number {
