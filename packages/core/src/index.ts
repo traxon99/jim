@@ -10,6 +10,7 @@ export * from "./dpr";
 export * from "./epley";
 export * from "./exercises";
 export * from "./explore";
+export * from "./garmin";
 export * from "./history";
 export * from "./injuries";
 export * from "./one-rep-max";

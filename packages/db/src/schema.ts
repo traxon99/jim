@@ -1912,3 +1912,102 @@ export const scheduledJobs = pgTable(
     uniqueIndex("scheduled_jobs_dedup_idx").on(t.dedupKey),
   ],
 ).enableRLS();
+
+// ---------------------------------------------------------------------------
+// garmin_connections — one linked Garmin Connect account per user (issue
+// #966, ADR-030). Server-only like strava_connections: RLS on, no policies,
+// tokens sealed with GARMIN_TOKEN_KEY. The row stays when Garmin signs Jim
+// out (`signed_out_at` set, tokens cleared), so the switches survive a
+// reconnect; it goes when the user disconnects.
+// ---------------------------------------------------------------------------
+export const garminConnections = pgTable("garmin_connections", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** Garmin's id for the account; pushed data carries it instead of a token. */
+  garminUserId: text("garmin_user_id").notNull().unique(),
+  accessTokenEnc: text("access_token_enc"),
+  refreshTokenEnc: text("refresh_token_enc"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  refreshExpiresAt: timestamp("refresh_expires_at", { withTimezone: true }),
+  workoutHeartRate: boolean("workout_heart_rate").notNull().default(true),
+  readiness: boolean("readiness").notNull().default(true),
+  cardioKinds: text("cardio_kinds")
+    .array()
+    .notNull()
+    .default(sql`'{run,ride,swim,row,elliptical,stairs}'::text[]`),
+  bodyweight: boolean("bodyweight").notNull().default(true),
+  /**
+   * When the user let Claude read their Garmin data, or null. Garmin's
+   * developer agreement asks for explicit consent that can be withdrawn.
+   */
+  claudeConsentAt: timestamp("claude_consent_at", { withTimezone: true }),
+  lastDataAt: timestamp("last_data_at", { withTimezone: true }),
+  signedOutAt: timestamp("signed_out_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}).enableRLS();
+
+// ---------------------------------------------------------------------------
+// garmin_activities — activities Garmin pushed (issue #966). `session_id` is
+// the workout it was recorded during, matched by time or picked by the user;
+// an activity without one shows in History by itself. `samples` is
+// [seconds, bpm, meters][] thinned to about 1,200 points. Server-only: read
+// through /api/garmin and the MCP, never part of sync, posts or friends.
+// ---------------------------------------------------------------------------
+export const garminActivities = pgTable(
+  "garmin_activities",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    activityId: text("activity_id").notNull(),
+    kind: text("kind").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    durationSeconds: integer("duration_seconds").notNull(),
+    averageHeartRate: integer("average_heart_rate"),
+    maxHeartRate: integer("max_heart_rate"),
+    calories: integer("calories"),
+    distanceMeters: doublePrecision("distance_meters"),
+    deviceName: text("device_name"),
+    samples: jsonb("samples").$type<[number, number | null, number | null][]>(),
+    sessionId: uuid("session_id").references(() => sessions.id, { onDelete: "set null" }),
+    /** The user picked or removed the workout, so matching by time leaves it alone. */
+    matchedByUser: boolean("matched_by_user").notNull().default(false),
+    /** "Remove from Jim": kept as a marker so a re-sent copy stays gone. */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("garmin_activities_user_activity").on(table.userId, table.activityId),
+    index("garmin_activities_user_started").on(table.userId, table.startedAt),
+    index("garmin_activities_session").on(table.sessionId),
+  ],
+).enableRLS();
+
+// ---------------------------------------------------------------------------
+// garmin_days — sleep, HRV, resting heart rate and Body Battery per day of
+// the lifter's own calendar (issue #966), the input to readiness. Readiness
+// itself is never stored: it's a pure function of these rows.
+// ---------------------------------------------------------------------------
+export const garminDays = pgTable(
+  "garmin_days",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    sleepSeconds: integer("sleep_seconds"),
+    deepSeconds: integer("deep_seconds"),
+    lightSeconds: integer("light_seconds"),
+    remSeconds: integer("rem_seconds"),
+    awakeSeconds: integer("awake_seconds"),
+    sleepSpans:
+      jsonb("sleep_spans").$type<["awake" | "rem" | "light" | "deep", number, number][]>(),
+    hrv: integer("hrv"),
+    restingHeartRate: integer("resting_heart_rate"),
+    bodyBattery: integer("body_battery"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.day] })],
+).enableRLS();
