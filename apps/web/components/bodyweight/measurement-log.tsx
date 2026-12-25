@@ -135,6 +135,7 @@ interface HistoryPoint {
   id: string;
   measuredAt: Date;
   value: number;
+  source?: string;
 }
 
 export function MeasurementHistory<P extends HistoryPoint>({
@@ -172,6 +173,7 @@ export function MeasurementHistory<P extends HistoryPoint>({
                 day: "numeric",
                 year: "numeric",
               })}
+              {point.source && ` · ${point.source}`}
             </span>
             <span className="text-sm font-medium tabular-nums">{formatValue(point)}</span>
             <button

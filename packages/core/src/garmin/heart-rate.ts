@@ -99,3 +99,41 @@ export function garminSplits(
   if (rest >= 0.05) close(previous.seconds, rest);
   return splits;
 }
+
+interface SetRowLike {
+  id: string;
+  supersedesId: string | null;
+  completedAt: Date;
+}
+
+/** How far a set's id and its completion time can be apart when it was logged as it was lifted. */
+const LIVE_MS = 2 * 60_000;
+
+/** When a UUIDv7 was made. */
+function createdAtMs(id: string): number {
+  return Number.parseInt(id.replaceAll("-", "").slice(0, 12), 16);
+}
+
+/**
+ * The sets whose completion time is when they were really lifted (issue
+ * #966). One added to a finished workout has a made-up time, so its heart
+ * rate would be made up too. Correcting a set's weight later keeps its time:
+ * the first row in its chain (ADR-003) is the one that counts.
+ */
+export function setsLoggedLive<T extends SetRowLike>(
+  current: readonly T[],
+  rows: readonly SetRowLike[],
+): T[] {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return current.filter((set) => {
+    let first: SetRowLike = set;
+    const seen = new Set<string>();
+    while (first.supersedesId && !seen.has(first.id)) {
+      seen.add(first.id);
+      const older = byId.get(first.supersedesId);
+      if (!older) break;
+      first = older;
+    }
+    return Math.abs(createdAtMs(first.id) - set.completedAt.getTime()) <= LIVE_MS;
+  });
+}

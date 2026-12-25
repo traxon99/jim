@@ -6,6 +6,7 @@ import { readAppleHealthWeights } from "./apple-health";
 import { BODYWEIGHT_KIND, bodyweightSeries, isLiveBodyweight } from "./series";
 
 import {
+  GARMIN_DEVICE_ID,
   type ImportedWeight,
   type MeasurementKind,
   type MeasurementUnit,
@@ -123,11 +124,17 @@ export async function restoreMeasurement(
 /**
  * Keeps Settings' single "current bodyweight" (what strength standards
  * read) in step with the latest weigh-in. Best-effort: offline, the history
- * is still saved and the next change catches the profile up.
+ * is still saved and the next change catches the profile up. Weigh-ins from
+ * Garmin don't count: friends' leaderboards and Claude read this value, and
+ * Garmin data goes to neither by itself (issue #966).
  */
 export async function syncCurrentBodyweight(database: JimDatabase = db): Promise<void> {
   const settings = await getCachedSettings(database);
-  const series = bodyweightSeries(await database.bodyMeasurements.toArray(), settings.units);
+  const rows = await database.bodyMeasurements.toArray();
+  const series = bodyweightSeries(
+    rows.filter((row) => row.deviceId !== GARMIN_DEVICE_ID),
+    settings.units,
+  );
   const latest = series[series.length - 1];
   if (!latest) return;
   const value = String(Math.round(latest.value * 10) / 10);

@@ -136,6 +136,7 @@ export function PortalBody({ data }: { data: PortalBodyData }) {
                           year: "numeric",
                         })
                       : ""}
+                    {point.source && ` · ${point.source}`}
                   </td>
                   <td className="py-2 pr-3 text-right font-medium tabular-nums">
                     {formatValue(point.value)}

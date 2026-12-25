@@ -10,6 +10,7 @@ import {
   garminConnections,
   garminDeviceName,
   getGarminConnection,
+  listGarminActivities,
 } from "@jim/db";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
@@ -29,6 +30,8 @@ export async function GET() {
       connected: connection !== null && connection.signedOutAt === null,
       signedOutAt: connection?.signedOutAt?.toISOString() ?? null,
       deviceName: await garminDeviceName(db, userId),
+      // Data kept after a disconnect still shows, so the phone needs to know it's there.
+      hasActivities: (await listGarminActivities(db, userId, { limit: 1 })).length > 0,
       lastDataAt: connection?.lastDataAt?.toISOString() ?? null,
       workoutHeartRate: connection?.workoutHeartRate ?? false,
       readiness: connection?.readiness ?? false,

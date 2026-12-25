@@ -1,6 +1,7 @@
 import {
   COMMENT_MAX_LENGTH,
   DPR_GOALS,
+  GARMIN_CARDIO_KINDS,
   INJURY_RULE_EFFECTS,
   INJURY_RULE_NOTE_MAX,
   INJURY_RULE_REPS_MAX,
@@ -80,6 +81,15 @@ import {
   listExercisePreferences,
   setExercisePreferenceTool,
 } from "./tools/exercise-preferences.js";
+import {
+  getGarminActivities,
+  getGarminStatus,
+  getReadiness,
+  getWorkoutHeartRate,
+  removeGarminActivityTool,
+  setGarminActivityWorkoutTool,
+  updateGarminSettings,
+} from "./tools/garmin.js";
 import { getBodyMeasurements } from "./tools/get-body-measurements.js";
 import { getPrs } from "./tools/get-prs.js";
 import { getRoutine } from "./tools/get-routine.js";
@@ -324,7 +334,7 @@ export function createMcpServer(context: UserContext): McpServer {
     {
       title: "Get body measurements",
       description:
-        "Read-only. Bodyweight, body fat % and circumferences (neck, chest, waist, hips, arms, thighs, calves) logged over time, oldest first, grouped by kind with the latest value and the change across the range. Bodyweight also has `likely`: the 7-day average give or take scale error and water swing, the shaded range the phone's chart draws. Weights are in the user's units, lengths in inches (lb users) or centimetres (kg users).",
+        "Read-only. Bodyweight, body fat % and circumferences (neck, chest, waist, hips, arms, thighs, calves) logged over time, oldest first, grouped by kind with the latest value and the change across the range. Bodyweight also has `likely`: the 7-day average give or take scale error and water swing, the shaded range the phone's chart draws. Weigh-ins from a Garmin scale say so in `source`, and are left out until the user shares Garmin data with Claude in the app. Weights are in the user's units, lengths in inches (lb users) or centimetres (kg users).",
       inputSchema: {
         kinds: z.array(z.enum(MEASUREMENT_KINDS)).optional().describe("Only these kinds"),
         from: z
@@ -1670,6 +1680,97 @@ export function createMcpServer(context: UserContext): McpServer {
       inputSchema: { autoPost: z.boolean(), dry_run: dryRunParam(false) },
     },
     handle(({ dry_run, ...input }) => setStravaAutoPost(context, { ...input, dryRun: dry_run })),
+  );
+
+  // Garmin (issue #966): connected, disconnected and shared with Claude in the
+  // app only. Every read of its data needs that sharing switch.
+  const GARMIN_CONSENT =
+    'Needs "Share Garmin data with Claude" turned on in the app (Settings → Connections → Garmin Connect); you can\'t turn it on. Name the `source` (e.g. "Garmin CIRQA") when you show this data.';
+  server.registerTool(
+    "get_garmin_status",
+    {
+      title: "Get Garmin status",
+      description:
+        "Read-only. Whether the account is connected to Garmin Connect, which device, when data last came in, which kinds of data are switched on, and whether the user shares Garmin data with Claude.",
+      inputSchema: {},
+    },
+    handle(() => getGarminStatus(context)),
+  );
+  server.registerTool(
+    "get_readiness",
+    {
+      title: "Get readiness",
+      description: `Read-only. Jim's readiness for today, from Garmin: low, normal or high against the user's own last 28 days (learning until there are 14 nights), with sleep (seconds), HRV (ms), resting heart rate and Body Battery next to what's usual, plus each day behind it. This is Jim's own reading, not Garmin's Training Readiness. ${GARMIN_CONSENT}`,
+      inputSchema: {},
+    },
+    handle(() => getReadiness(context)),
+  );
+  server.registerTool(
+    "list_garmin_activities",
+    {
+      title: "List Garmin activities",
+      description: `Read-only. Runs, rides, swims, strength sessions and other activities Garmin recorded, newest first, with time, distance, heart rate, calories and the Jim workout each belongs to (workoutId, null when it stands alone). ${GARMIN_CONSENT}`,
+      inputSchema: {
+        from: z.string().datetime({ offset: true }).optional().describe("Started at or after"),
+        to: z.string().datetime({ offset: true }).optional().describe("Started before"),
+        limit: z.number().int().min(1).max(200).optional().describe("Defaults to 50"),
+      },
+    },
+    handle((input) => getGarminActivities(context, input)),
+  );
+  server.registerTool(
+    "get_workout_heart_rate",
+    {
+      title: "Get workout heart rate",
+      description: `Read-only. A finished workout's average and max heart rate and calories from Garmin, and the average and max during each lift. heartRate is null when no Garmin activity matches; list_garmin_activities and set_garmin_activity_workout can tie one to it. ${GARMIN_CONSENT}`,
+      inputSchema: { workoutId: z.string().uuid().describe("A workout id from list_workouts") },
+    },
+    handle((input) => getWorkoutHeartRate(context, input)),
+  );
+  server.registerTool(
+    "update_garmin_settings",
+    {
+      title: "Update Garmin settings",
+      description: `Choose what Jim takes from Garmin: workout heart rate, readiness, bodyweight, and which cardio types land in History (the full list, not a change to it). Only applies to data that arrives from now on. shareWithClaude can only be turned off here.${PREVIEW_HINT}`,
+      inputSchema: {
+        workoutHeartRate: z.boolean().optional(),
+        readiness: z.boolean().optional(),
+        bodyweight: z.boolean().optional(),
+        cardioTypes: z.array(z.enum(GARMIN_CARDIO_KINDS)).optional(),
+        shareWithClaude: z.literal(false).optional(),
+        dry_run: dryRunParam(false),
+      },
+    },
+    handle(({ dry_run, ...input }) => updateGarminSettings(context, { ...input, dryRun: dry_run })),
+  );
+  server.registerTool(
+    "set_garmin_activity_workout",
+    {
+      title: "Set Garmin activity workout",
+      description: `Put a Garmin activity's heart rate on a workout, like History's "Add heart rate", or take it off (workoutId null). The workout's previous activity comes off. ${GARMIN_CONSENT}${PREVIEW_HINT}`,
+      inputSchema: {
+        activityId: z.string().uuid().describe("An activity id from list_garmin_activities"),
+        workoutId: z.string().uuid().nullable().describe("A workout id, or null to take it off"),
+        dry_run: dryRunParam(false),
+      },
+    },
+    handle(({ dry_run, ...input }) =>
+      setGarminActivityWorkoutTool(context, { ...input, dryRun: dry_run }),
+    ),
+  );
+  server.registerTool(
+    "remove_garmin_activity",
+    {
+      title: "Remove Garmin activity",
+      description: `Remove a Garmin activity from Jim for good; it stays in Garmin Connect and won't come back on a later sync. ${GARMIN_CONSENT} dry_run defaults to true: confirm with the user, then call again with dry_run: false.`,
+      inputSchema: {
+        activityId: z.string().uuid().describe("An activity id from list_garmin_activities"),
+        dry_run: dryRunParam(true),
+      },
+    },
+    handle(({ dry_run, ...input }) =>
+      removeGarminActivityTool(context, { ...input, dryRun: dry_run }),
+    ),
   );
 
   // Friends' activity and comments (issues #746, #749): the Home feed and

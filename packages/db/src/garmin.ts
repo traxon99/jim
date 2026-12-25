@@ -1,7 +1,13 @@
-import { type GarminActivityKind, type GarminDay, matchWorkout } from "@jim/core";
+import { GARMIN_DEVICE_ID, type GarminActivityKind, type GarminDay, matchWorkout } from "@jim/core";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import type { DbOrTx } from "./client";
-import { garminActivities, garminConnections, garminDays, sessions } from "./schema";
+import {
+  bodyMeasurements,
+  garminActivities,
+  garminConnections,
+  garminDays,
+  sessions,
+} from "./schema";
 
 // Garmin reads and matching shared by the web app and the MCP server (issue
 // #966). These tables have no RLS policies, so every call runs on the
@@ -262,8 +268,23 @@ export async function getGarminConnection(db: DbOrTx, userId: string) {
   return row ?? null;
 }
 
-/** Everything Garmin sent for this user; weigh-ins already became bodyweight entries. */
+/**
+ * Everything Garmin sent for this user. Weigh-ins are bodyweight entries on
+ * the phone too, so those are tombstoned for sync to carry; one the user has
+ * since edited is theirs (its `device_id` changed) and stays.
+ */
 export async function deleteGarminData(db: DbOrTx, userId: string): Promise<void> {
   await db.delete(garminActivities).where(eq(garminActivities.userId, userId));
   await db.delete(garminDays).where(eq(garminDays.userId, userId));
+  const now = new Date();
+  await db
+    .update(bodyMeasurements)
+    .set({ deletedAt: now, updatedAt: now, serverSeq: sql`nextval('sync_seq')` })
+    .where(
+      and(
+        eq(bodyMeasurements.userId, userId),
+        eq(bodyMeasurements.deviceId, GARMIN_DEVICE_ID),
+        isNull(bodyMeasurements.deletedAt),
+      ),
+    );
 }

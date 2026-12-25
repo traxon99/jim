@@ -1,5 +1,6 @@
 "use client";
 
+import { SETTINGS_GROUP, SETTINGS_ROW } from "@/components/profile/settings-rows";
 import { SWITCH_CLASS } from "@/components/switch-class";
 import { disconnectStrava, setStravaAutoPost } from "@/lib/strava/client-api";
 import {
@@ -15,7 +16,7 @@ const RESULT_MESSAGES: Record<string, string> = {
   error: "Couldn't connect Strava. Try again.",
 };
 
-/** Settings → Account → Strava (issue #836): connect, who it's connected as, auto-post, disconnect. */
+/** Settings → Connections → Strava (issue #836): connect, who it's connected as, auto-post, disconnect. */
 export function StravaSection() {
   const { load, refresh } = useStravaConnection();
   const result = useSearchParams().get("strava");
@@ -50,18 +51,16 @@ export function StravaSection() {
   if (load.status === "loading") return null;
 
   return (
-    <div className="flex w-full flex-col gap-3 text-left">
-      <h2 className="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-500">
-        Strava
-      </h2>
-
+    <div className="flex w-full flex-col gap-5 text-left">
       {load.status === "error" && (
-        <div className="flex flex-col gap-2">
-          <p className="text-xs text-red-600 dark:text-red-500">{load.error}</p>
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="px-1 text-sm text-red-600 dark:text-red-400">
+            {load.error}
+          </p>
           <button
             type="button"
             onClick={() => void refresh()}
-            className="min-h-11 w-fit rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium dark:border-zinc-700"
+            className="press min-h-11 rounded-full bg-zinc-900/[0.07] px-5 text-[15px] font-semibold dark:bg-white/[0.12]"
           >
             Try again
           </button>
@@ -69,7 +68,7 @@ export function StravaSection() {
       )}
 
       {load.status === "ready" && !load.configured && (
-        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+        <p className="px-1 text-[15px] text-zinc-600 dark:text-zinc-400">
           Strava isn't set up for this version of Jim yet.
         </p>
       )}
@@ -78,7 +77,7 @@ export function StravaSection() {
         <a
           href="/api/strava/connect"
           data-ripple
-          className="flex min-h-11 items-center justify-center rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-foreground"
+          className="press flex min-h-13 items-center justify-center rounded-full bg-accent px-4 text-[17px] font-semibold text-accent-foreground"
         >
           Connect Strava
         </a>
@@ -86,38 +85,45 @@ export function StravaSection() {
 
       {load.status === "ready" && load.connected && (
         <>
-          <p className="allow-pwa-select min-w-0 truncate text-sm font-medium">
-            Connected as {load.athleteName ?? "your Strava account"}
-          </p>
-          <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium dark:border-zinc-700 dark:bg-zinc-900">
-            Auto-post to Strava
-            <input
-              type="checkbox"
-              role="switch"
-              aria-checked={load.autoPost}
-              checked={load.autoPost}
-              onChange={(event) => void handleAutoPost(event.target.checked)}
-              className={SWITCH_CLASS}
-            />
-          </label>
-          <button
-            type="button"
-            onClick={() => void handleDisconnect()}
-            disabled={busy}
-            className="min-h-11 w-full rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-600 disabled:opacity-50 dark:border-red-900 dark:text-red-500"
-          >
-            {busy ? "Disconnecting…" : "Disconnect Strava"}
-          </button>
+          <div className={SETTINGS_GROUP}>
+            <p className={`allow-pwa-select ${SETTINGS_ROW}`}>
+              <span className="shrink-0 font-medium">Account</span>
+              <span className="min-w-0 flex-1 truncate text-right text-zinc-500 dark:text-zinc-400">
+                {load.athleteName ?? "Connected"}
+              </span>
+            </p>
+            <label className={SETTINGS_ROW}>
+              <span className="min-w-0 flex-1 font-medium">Auto-post to Strava</span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-checked={load.autoPost}
+                checked={load.autoPost}
+                onChange={(event) => void handleAutoPost(event.target.checked)}
+                className={SWITCH_CLASS}
+              />
+            </label>
+          </div>
+          <div className={SETTINGS_GROUP}>
+            <button
+              type="button"
+              onClick={() => void handleDisconnect()}
+              disabled={busy}
+              className="min-h-12 w-full px-4 py-3 text-base font-semibold text-red-600 disabled:opacity-50 dark:text-red-400"
+            >
+              {busy ? "Disconnecting…" : "Disconnect"}
+            </button>
+          </div>
         </>
       )}
 
       {result && RESULT_MESSAGES[result] && load.status === "ready" && !load.connected && (
-        <p role="alert" className="text-xs text-red-600 dark:text-red-500">
+        <p role="alert" className="px-1 text-sm text-red-600 dark:text-red-400">
           {RESULT_MESSAGES[result]}
         </p>
       )}
       {error && (
-        <p role="alert" className="text-xs text-red-600 dark:text-red-500">
+        <p role="alert" className="px-1 text-sm text-red-600 dark:text-red-400">
           {error}
         </p>
       )}

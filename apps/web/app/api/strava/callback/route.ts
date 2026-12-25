@@ -6,7 +6,7 @@ import { saveStravaConnection } from "@/lib/strava/connection";
 import { verifyState } from "@/lib/strava/crypto";
 import { NextResponse } from "next/server";
 
-const SETTINGS_PATH = "/profile/settings/account";
+const SETTINGS_PATH = "/profile/settings/connections/strava";
 
 function back(requestUrl: string, result: "connected" | "error" | "denied") {
   const url = new URL(SETTINGS_PATH, requestUrl);

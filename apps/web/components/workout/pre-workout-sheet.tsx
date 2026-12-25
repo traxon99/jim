@@ -3,6 +3,7 @@
 import { CallMark } from "@/components/dpr/call-mark";
 import { ExerciseNameButton } from "@/components/exercises/exercise-name-button";
 import { FloatingCard } from "@/components/floating-card";
+import { ReadinessReason } from "@/components/garmin/readiness-parts";
 import {
   ArrowRight,
   ArrowUp,
@@ -18,6 +19,7 @@ import { SEGMENTED_TRACK, segmentClass } from "@/components/routines/plan-nav";
 import { RoutineIconTile } from "@/components/routines/routine-icon";
 import { db } from "@/lib/db/schema";
 import { type DprContext, dprBadge } from "@/lib/dpr/calls";
+import { useReadiness } from "@/lib/garmin/use-garmin";
 import { useGyms } from "@/lib/gyms/use-gyms";
 import { useInjuries, useTodayKey } from "@/lib/injuries/use-injuries";
 import { buildPreWorkoutRows, visiblePreWorkoutRows } from "@/lib/workout/pre-workout-preview";
@@ -78,7 +80,15 @@ export function PreWorkoutSheet({
   onStart,
   onCancel,
 }: Props) {
-  const [intensity, setIntensity] = useState<SessionIntensity>(DEFAULT_SESSION_INTENSITY);
+  // Null until the lifter picks: a low readiness day (issue #966) starts on
+  // Go light, but never changes a pick already made.
+  const [pickedIntensity, setPickedIntensity] = useState<SessionIntensity | null>(null);
+  const readiness = useReadiness();
+  const lowToday =
+    readiness.status === "ready" &&
+    readiness.value.readiness.status === "ready" &&
+    readiness.value.readiness.level === "low";
+  const intensity = pickedIntensity ?? (lowToday ? "light" : DEFAULT_SESSION_INTENSITY);
   const [showAll, setShowAll] = useState(false);
   const gyms = useGyms();
   const injuryData = useInjuries();
@@ -242,6 +252,7 @@ export function PreWorkoutSheet({
           )}
 
           <div className="flex touch-none flex-col gap-5 px-[18px] pt-[18px] pb-[18px]">
+            {context && <ReadinessReason />}
             {context && (
               <fieldset className={SEGMENTED_TRACK}>
                 <legend className="sr-only">How hard do you want to push today?</legend>
@@ -253,7 +264,7 @@ export function PreWorkoutSheet({
                       key={option}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => setIntensity(option)}
+                      onClick={() => setPickedIntensity(option)}
                       className={`gap-1.5 ${segmentClass(active)}`}
                     >
                       <Icon

@@ -292,6 +292,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Garmin routes (#966)", () => {
       expect(await listActivities()).toHaveLength(0);
     });
 
+    it("deletes Garmin's weigh-ins with its data, and leaves the user's own", async () => {
+      await connect();
+      const weighIn = (id: string, device: string, day: number) => admin`
+        INSERT INTO body_measurements (id, user_id, kind, value, unit, measured_at, device_id)
+        VALUES (${id}, ${USER_A}, 'bodyweight', '180', 'lb', ${new Date(Date.UTC(2026, 11, day)).toISOString()}, ${device})`;
+      await weighIn("00000000-0000-7000-8000-0000000000a1", "garmin", 1);
+      await weighIn("00000000-0000-7000-8000-0000000000a2", "phone", 2);
+      const live = () => admin`SELECT device_id FROM body_measurements WHERE deleted_at IS NULL`;
+      await disconnect();
+      expect(await live()).toHaveLength(2);
+      await connect();
+      await disconnect("?data=delete");
+      expect(await live()).toEqual([{ device_id: "phone" }]);
+    });
+
     it("renews an expired token once and stores the replacement", async () => {
       await connect();
       await admin`UPDATE garmin_connections SET expires_at = now() - interval '1 hour'`;

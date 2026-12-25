@@ -15,7 +15,9 @@ import {
   parseGarminStress,
   parseGarminWeighIn,
   readinessFor,
+  setsLoggedLive,
 } from "..";
+import { uuidv7 } from "../..";
 
 const START = 1_798_000_000;
 
@@ -236,6 +238,29 @@ describe("splits", () => {
   });
   it("is empty without distance", () => {
     expect(garminSplits([[0, 100, null]], 1000)).toEqual([]);
+  });
+});
+
+describe("setsLoggedLive", () => {
+  const at = new Date("2026-12-23T19:10:00Z");
+  const row = (madeAt: Date, completedAt: Date, supersedesId: string | null = null) => ({
+    id: uuidv7(madeAt.getTime()),
+    supersedesId,
+    completedAt,
+  });
+  const later = new Date("2026-12-24T09:00:00Z");
+
+  it("keeps sets logged as they were lifted, corrected later or not", () => {
+    const logged = row(at, at);
+    const corrected = row(later, at, logged.id);
+    expect(setsLoggedLive([logged], [logged])).toEqual([logged]);
+    expect(setsLoggedLive([corrected], [logged, corrected])).toEqual([corrected]);
+  });
+  it("leaves out sets added afterwards, and ones moved to another time", () => {
+    const added = row(later, at);
+    const logged = row(at, at);
+    const moved = row(later, new Date("2026-12-22T19:10:00Z"), logged.id);
+    expect(setsLoggedLive([added, moved], [added, logged, moved])).toEqual([]);
   });
 });
 

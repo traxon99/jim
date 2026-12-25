@@ -40,6 +40,10 @@ export const READ_TOOLS = new Set([
   "list_friend_activity",
   "list_comments",
   "get_strava_status",
+  "get_garmin_status",
+  "get_readiness",
+  "list_garmin_activities",
+  "get_workout_heart_rate",
   // Admin only (#811): listed for admins alone.
   "admin_overview",
   "admin_failures",
@@ -102,6 +106,9 @@ export const WRITE_TOOLS = new Set([
   "delete_comment",
   "post_workout_to_strava",
   "set_strava_auto_post",
+  "update_garmin_settings",
+  "set_garmin_activity_workout",
+  "remove_garmin_activity",
   // Admin only (#811): listed for admins alone.
   "admin_update_user_settings",
   "admin_update_user_profile",
