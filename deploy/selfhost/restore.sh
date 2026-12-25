@@ -6,9 +6,9 @@
 # Stops the app services, replaces Jim's schemas (public, auth, storage,
 # drizzle) and the photo objects with the backup's, then starts everything
 # again. Works on a fresh stack (./init-env.sh with a NEW .env is fine: data
-# is keyed by user id, not by the JWT secret — but GYM_CARD_KEY and
-# STRAVA_TOKEN_KEY must be the ones the backup was made under, or gym cards
-# and Strava links can't be opened).
+# is keyed by user id, not by the JWT secret — but GYM_CARD_KEY,
+# STRAVA_TOKEN_KEY and GARMIN_TOKEN_KEY must be the ones the backup was made
+# under, or gym cards, Strava links and Garmin links can't be opened).
 set -euo pipefail
 cd "$(dirname "$0")"
 

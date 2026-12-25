@@ -51,7 +51,7 @@ cd jim/deploy/selfhost
 ```
 
 `init-env.sh` writes `.env` with fresh secrets and refuses to overwrite one. **Back `.env` up**
-(see Backups): `GYM_CARD_KEY` and `STRAVA_TOKEN_KEY` encrypt stored data, and the VAPID pair is
+(see Backups): `GYM_CARD_KEY`, `STRAVA_TOKEN_KEY` and `GARMIN_TOKEN_KEY` encrypt stored data, and the VAPID pair is
 what every phone's push subscription is tied to.
 
 `update.sh` counts the version from git history, builds the images and starts the stack. The
@@ -83,11 +83,12 @@ Everything lives in `deploy/selfhost/.env`. Change it, then run `./update.sh` (a
 | `POSTGRES_PASSWORD` | Every database role's password. Only read when the database volume is first created. |
 | `JWT_SECRET`, `ANON_KEY`, `SERVICE_ROLE_KEY` | GoTrue's signing secret and the two API keys signed with it. Changing the secret signs everyone out and needs new keys. |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push. Never rotate casually: every subscription dies. |
-| `GYM_CARD_KEY`, `STRAVA_TOKEN_KEY` | Encrypt gym card codes and Strava tokens. Never change once used. |
+| `GYM_CARD_KEY`, `STRAVA_TOKEN_KEY`, `GARMIN_TOKEN_KEY` | Encrypt gym card codes, Strava tokens and Garmin tokens. Never change once used. |
 | `JIM_SCHEDULER_SECRET` | Signs the worker's callbacks to the web app (ADR-028). |
 | `MAILER_AUTOCONFIRM`, `SMTP_*` | Email. Without SMTP, leave autoconfirm on: accounts are confirmed at sign-up and password reset mail can't be sent. With SMTP, set `MAILER_AUTOCONFIRM=false`. |
 | `DISABLE_SIGNUP` | `true` once everyone who should have an account has one. |
 | `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `STRAVA_WEBHOOK_VERIFY_TOKEN` | Strava sync. The Strava app's callback domain is `JIM_APP_HOST`. |
+| `GARMIN_CLIENT_ID`, `GARMIN_CLIENT_SECRET`, `GARMIN_WEBHOOK_SECRET` | Garmin Connect. The secret goes in the webhook address given to Garmin. |
 | `GITHUB_FEEDBACK_REPO`, `GITHUB_FEEDBACK_TOKEN` | Profile → Feedback files GitHub issues. |
 | `BACKUP_*`, `RCLONE_CONFIG_OFFSITE_*` | Backups, below. |
 
@@ -102,6 +103,10 @@ The apps' own variables (including the host-neutral `JIM_DEPLOY_ENV`, `JIM_APP_U
 - **Strava.** Create an app at strava.com/settings/api with callback domain `JIM_APP_HOST`, fill
   in the three variables, then create the webhook subscription as ADR-024 describes, with
   callback `https://JIM_APP_HOST/api/strava/webhook`.
+- **Garmin.** Create an app in Garmin's Connect Developer Program with redirect URL
+  `https://JIM_APP_HOST/api/garmin/callback` and set its endpoints as ADR-030 describes, all to
+  `https://JIM_APP_HOST/api/garmin/webhook/GARMIN_WEBHOOK_SECRET`. Stacks made before #966 need
+  `GARMIN_TOKEN_KEY` and `GARMIN_WEBHOOK_SECRET` added to `.env`.
 - **Claude (MCP).** In Claude, add a custom connector at `https://JIM_MCP_HOST/mcp`. Settings →
   Connect Claude in the app shows the same URL.
 - **Admin.** Admin is script-only (ADR-023). Sign up in the app first, then:
@@ -153,7 +158,8 @@ docker compose exec backup sh /backup-scripts/backup.sh
 `rclone sync` of the whole backups folder.
 
 **Keep `.env` somewhere else too** (a password manager): a database backup without
-`GYM_CARD_KEY` and `STRAVA_TOKEN_KEY` can't open gym cards or Strava links.
+`GYM_CARD_KEY`, `STRAVA_TOKEN_KEY` and `GARMIN_TOKEN_KEY` can't open gym cards, Strava links or
+Garmin links.
 
 ### Restore
 
