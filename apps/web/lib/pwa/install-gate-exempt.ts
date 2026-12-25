@@ -34,6 +34,8 @@ const ACCOUNT_RECOVERY_PATHS = [
  */
 export function isInstallGateExempt(pathname: string, search: string): boolean {
   if (inWebArea(pathname)) return true;
+  // The privacy policy reads nothing, and people open it before they have Jim.
+  if (pathname === "/privacy") return true;
   if (ACCOUNT_RECOVERY_PATHS.includes(pathname)) return true;
   // A share link's page only reads the link (#638). Adding it to your
   // routines, the one part that writes to IndexedDB, stays in the installed app.

@@ -13,6 +13,11 @@ describe("isInstallGateExempt", () => {
     expect(isInstallGateExempt("/auth/confirmed", "next=%2F")).toBe(true);
   });
 
+  it("lets any browser read the privacy policy", () => {
+    expect(isInstallGateExempt("/privacy", "")).toBe(true);
+    expect(isInstallGateExempt("/privacy-other", "")).toBe(false);
+  });
+
   it("lets a desktop browser reach the admin console and its sign-in (#806)", () => {
     expect(isInstallGateExempt("/admin", "")).toBe(true);
     expect(isInstallGateExempt("/admin/audit", "")).toBe(true);
