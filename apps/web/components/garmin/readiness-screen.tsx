@@ -174,7 +174,7 @@ function SleepCard({ day, source }: { day: GarminDay; source: string }) {
           </div>
         </>
       )}
-      <ul className="mt-3 flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
+      <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
         {SLEEP_STAGES.map((stage) => {
           const value = seconds[stage];
           return value === null ? null : (

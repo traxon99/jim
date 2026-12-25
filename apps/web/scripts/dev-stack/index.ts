@@ -33,6 +33,12 @@ const env: NodeJS.ProcessEnv = {
   DATABASE_URL: databaseUrl,
   // Seals gym card codes (ADR-026); a throwaway key for the throwaway database.
   GYM_CARD_KEY: "dev-stack-gym-card-key-not-secret",
+  // Shows the Garmin screens (ADR-030). Signing in to Garmin itself can't work here, but posting
+  // sample data to /api/garmin/webhook/dev-stack-webhook does.
+  GARMIN_CLIENT_ID: "dev-stack-garmin-client",
+  GARMIN_CLIENT_SECRET: "dev-stack-garmin-secret-not-secret",
+  GARMIN_TOKEN_KEY: "dev-stack-garmin-token-key-not-secret",
+  GARMIN_WEBHOOK_SECRET: "dev-stack-webhook",
 };
 const next = spawn("pnpm", ["exec", "next", "dev", "--port", String(APP_PORT)], {
   cwd: path.resolve(import.meta.dirname, "../.."),
