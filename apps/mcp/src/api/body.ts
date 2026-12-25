@@ -55,9 +55,10 @@ export async function v1BodyMeasurements(
     measurements: input.kinds.map((kind) => {
       const series = byKind.get(kind);
       const unit = series?.unit ?? displayUnitFor(kind, units);
-      const point = (entry: { value: number; measuredAt: string }) => ({
+      const point = (entry: { value: number; measuredAt: string; source?: string }) => ({
         value: entry.value,
         measuredAt: entry.measuredAt,
+        ...(entry.source ? { source: entry.source } : {}),
       });
       return {
         kind,

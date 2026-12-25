@@ -294,7 +294,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Strava sync", () => {
         ),
       );
       expect(response.headers.get("location")).toBe(
-        `${ORIGIN}/profile/settings/account?strava=connected`,
+        `${ORIGIN}/profile/settings/connections/strava?strava=connected`,
       );
       const [row] = await admin<
         {

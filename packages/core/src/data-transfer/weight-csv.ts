@@ -369,17 +369,20 @@ export function weightEntryKey(measuredAt: Date, value: number, unit: WeightUnit
 /**
  * Weigh-ins out (issue #470), in Strong's measurements layout with local
  * times, so `parseWeightCsv` (and Strong-style importers) read them back.
+ * A Source column is added when any entry has one ("Garmin", issue #966).
  */
 export function toWeightCsv(
-  entries: readonly { measuredAt: Date; value: number; unit: WeightUnit }[],
+  entries: readonly { measuredAt: Date; value: number; unit: WeightUnit; source?: string }[],
 ): string {
+  const sources = entries.some((entry) => entry.source);
   return toCsv([
-    ["Date", "Measurement Type", "Value", "Unit"],
+    ["Date", "Measurement Type", "Value", "Unit", ...(sources ? ["Source"] : [])],
     ...entries.map((entry) => [
       formatStrongDate(entry.measuredAt),
       "Weight",
       Number(entry.value.toFixed(2)),
       entry.unit,
+      ...(sources ? [entry.source ?? ""] : []),
     ]),
   ]);
 }

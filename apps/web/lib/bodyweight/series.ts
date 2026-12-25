@@ -1,9 +1,11 @@
 import type { BodyMeasurementRow } from "@/lib/db/schema";
 import {
+  GARMIN_DEVICE_ID,
   type MeasurementKind,
   type MeasurementUnit,
   type WeightUnit,
   convertMeasurement,
+  garminSource,
 } from "@jim/core";
 
 export const BODYWEIGHT_KIND = "bodyweight";
@@ -30,6 +32,8 @@ export interface BodyweightPoint {
   measuredAt: Date;
   /** In the units asked for, to two decimals. */
   value: number;
+  /** "Garmin" for a weigh-in from a Garmin scale (issue #966), which has to say so. */
+  source?: string;
 }
 
 /** A point on any measurement's trend (issue #249); same shape as a weigh-in. */
@@ -37,6 +41,14 @@ export type MeasurementPoint = BodyweightPoint;
 
 function isLive(row: BodyMeasurementRow, kind: MeasurementKind): boolean {
   return row.kind === kind && !row.deletedAt;
+}
+
+/**
+ * Not from Garmin. Anything other people can see (a shared image, badges, the
+ * profile's bodyweight) uses only these (ADR-030).
+ */
+export function isOwnMeasurement(row: Pick<BodyMeasurementRow, "deviceId">): boolean {
+  return row.deviceId !== GARMIN_DEVICE_ID;
 }
 
 export function isLiveBodyweight(
@@ -59,7 +71,12 @@ export function measurementSeries(
     if (!isLive(row, kind)) continue;
     const value = convertMeasurement(Number(row.value), row.unit, unit);
     if (value == null || !Number.isFinite(value)) continue;
-    points.push({ id: row.id, measuredAt: row.measuredAt, value });
+    points.push({
+      id: row.id,
+      measuredAt: row.measuredAt,
+      value,
+      ...(row.deviceId === GARMIN_DEVICE_ID ? { source: garminSource(null) } : {}),
+    });
   }
   return points.sort((a, b) => a.measuredAt.getTime() - b.measuredAt.getTime());
 }

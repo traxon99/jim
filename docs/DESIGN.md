@@ -111,6 +111,12 @@ it from the disc size variable (`--day-disc` in `.calendar-week`), never from ro
   Set | lb | Reps | RPE table (#958): numbered set discs (W for warm-ups), a gold PR chip on PR
   rows, the RPE column only when RPE is on. Strava and Delete are grouped rows, not outlined
   buttons.
+- **Garmin data says where it's from** (#966). Any card, row, image or export with Garmin's data, or
+  something worked out from it like Readiness, has "Garmin [device model]" (`garminSource`) right by
+  its title: Garmin's brand rules require it. No Garmin logo. Health data stays out of posts,
+  friends' screens and Strava.
+- **Outside services live on Settings → Connections** (#966), one row each with its own page, not in
+  Account.
 - **Advanced features hide in Simple mode.** A new setting or power-user feature gets a
   Simple-mode decision, Advanced (off) by default, with its switch on Settings → Advanced
   (#465, #641). Optional modes such as partner mode default off (#891).

@@ -3,9 +3,10 @@ import { type BodyMeasurementRow, type JimDatabase, type OutboxEntry, db } from 
 import { getCachedSettings, patchSettings } from "@/lib/settings";
 import { getDeviceId } from "@/lib/sync/engine";
 import { readAppleHealthWeights } from "./apple-health";
-import { BODYWEIGHT_KIND, bodyweightSeries, isLiveBodyweight } from "./series";
+import { BODYWEIGHT_KIND, bodyweightSeries, isLiveBodyweight, isOwnMeasurement } from "./series";
 
 import {
+  GARMIN_DEVICE_ID,
   type ImportedWeight,
   type MeasurementKind,
   type MeasurementUnit,
@@ -23,6 +24,7 @@ export {
   bodyweightLookup,
   bodyweightOnDate,
   bodyweightSeries,
+  isOwnMeasurement,
   measurementSeries,
 } from "./series";
 
@@ -92,13 +94,27 @@ export function logBodyweight(
   return logMeasurement({ ...input, kind: BODYWEIGHT_KIND }, database);
 }
 
+/**
+ * Who a delete or its undo is written as. A weigh-in from Garmin stays marked
+ * as Garmin's: that mark is its source label, and what keeps it from Claude
+ * and leaderboards (issue #966).
+ */
+async function writerOf(row: BodyMeasurementRow, database: JimDatabase): Promise<string> {
+  return row.deviceId === GARMIN_DEVICE_ID ? GARMIN_DEVICE_ID : getDeviceId(database);
+}
+
 /** Tombstones any measurement row, weigh-ins included. */
 export async function deleteMeasurement(
   row: BodyMeasurementRow,
   database: JimDatabase = db,
 ): Promise<BodyMeasurementRow> {
   const now = new Date();
-  const deleted = { ...row, deletedAt: now, updatedAt: now, deviceId: await getDeviceId(database) };
+  const deleted = {
+    ...row,
+    deletedAt: now,
+    updatedAt: now,
+    deviceId: await writerOf(row, database),
+  };
   await mutate("bodyMeasurements", deleted, database);
   return deleted;
 }
@@ -114,7 +130,7 @@ export async function restoreMeasurement(
       ...deleted,
       deletedAt: null,
       updatedAt: new Date(),
-      deviceId: await getDeviceId(database),
+      deviceId: await writerOf(deleted, database),
     },
     database,
   );
@@ -123,11 +139,14 @@ export async function restoreMeasurement(
 /**
  * Keeps Settings' single "current bodyweight" (what strength standards
  * read) in step with the latest weigh-in. Best-effort: offline, the history
- * is still saved and the next change catches the profile up.
+ * is still saved and the next change catches the profile up. Weigh-ins from
+ * Garmin don't count: friends' leaderboards and Claude read this value, and
+ * Garmin data goes to neither by itself (issue #966).
  */
 export async function syncCurrentBodyweight(database: JimDatabase = db): Promise<void> {
   const settings = await getCachedSettings(database);
-  const series = bodyweightSeries(await database.bodyMeasurements.toArray(), settings.units);
+  const rows = await database.bodyMeasurements.toArray();
+  const series = bodyweightSeries(rows.filter(isOwnMeasurement), settings.units);
   const latest = series[series.length - 1];
   if (!latest) return;
   const value = String(Math.round(latest.value * 10) / 10);

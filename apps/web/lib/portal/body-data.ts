@@ -13,6 +13,8 @@ export interface PortalBodyPoint {
   measuredAt: string;
   /** Already in the user's display unit. */
   value: number;
+  /** "Garmin" for a Garmin scale's weigh-in (issue #966). */
+  source?: string;
 }
 
 /** What the Body section (issue #470) shows. */
@@ -23,11 +25,14 @@ export interface PortalBodyData {
   measurements: Record<TrackedMeasurementKind, PortalBodyPoint[]>;
 }
 
-function serialize(points: readonly { id: string; measuredAt: Date; value: number }[]) {
+function serialize(
+  points: readonly { id: string; measuredAt: Date; value: number; source?: string }[],
+) {
   return points.map((point) => ({
     id: point.id,
     measuredAt: point.measuredAt.toISOString(),
     value: point.value,
+    ...(point.source ? { source: point.source } : {}),
   }));
 }
 
@@ -52,6 +57,7 @@ export interface TrendPoint {
   id: string;
   measuredAt: Date;
   value: number;
+  source?: string;
 }
 
 export interface TrendSummary {

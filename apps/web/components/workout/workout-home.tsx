@@ -3,6 +3,7 @@
 import { BlockEndCard } from "@/components/dpr/block-end-card";
 import { DprWorkoutBadge } from "@/components/dpr/dpr-workout-badge";
 import { TryDprCard } from "@/components/dpr/try-dpr-card";
+import { ReadinessRow } from "@/components/garmin/readiness-parts";
 import { useGymCardOverlays } from "@/components/gym-cards/gym-card-overlays";
 import { Barcode, Pencil, Play, Plus, TrendingUp, Zap } from "@/components/icons/solar";
 import { FLOATING_BUTTON, PAGE_BODY, PageHeader, SECTION_LABEL } from "@/components/page-header";
@@ -250,6 +251,7 @@ export function WorkoutHome({ userId }: { userId: string }) {
             />
           </div>
         )}
+        <ReadinessRow />
         <BlockEndCard context={dprContext} />
 
         {startError && (

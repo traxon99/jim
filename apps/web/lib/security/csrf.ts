@@ -11,6 +11,8 @@ const CSRF_EXEMPT_PATHS = [
   "/api/strava/webhook",
   "/api/strava/post",
 ];
+/** Garmin's webhook ends in its secret (ADR-030). */
+const CSRF_EXEMPT_PREFIX = "/api/garmin/webhook/";
 
 /**
  * True when a cookie-authenticated API request looks forged: a mutating /api/*
@@ -26,6 +28,7 @@ export function isCrossOriginMutation(input: {
   if (!input.pathname.startsWith("/api/")) return false;
   if (SAFE_METHODS.has(input.method.toUpperCase())) return false;
   if (CSRF_EXEMPT_PATHS.includes(input.pathname)) return false;
+  if (input.pathname.startsWith(CSRF_EXEMPT_PREFIX)) return false;
   if (input.origin === null) return false;
   return input.origin !== input.requestOrigin;
 }

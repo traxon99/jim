@@ -39,6 +39,16 @@ describe("isCrossOriginMutation", () => {
     ).toBe(false);
   });
 
+  it("exempts Garmin's webhook but not the rest of its routes (#966)", () => {
+    const origin = "https://apis.garmin.com";
+    expect(isCrossOriginMutation({ ...base, pathname: "/api/garmin/webhook/secret", origin })).toBe(
+      false,
+    );
+    expect(isCrossOriginMutation({ ...base, pathname: "/api/garmin/connection", origin })).toBe(
+      true,
+    );
+  });
+
   it("exempts the QStash callbacks", () => {
     for (const pathname of ["/api/push/rest-timer/fire", "/api/push/workout-idle/fire"]) {
       expect(

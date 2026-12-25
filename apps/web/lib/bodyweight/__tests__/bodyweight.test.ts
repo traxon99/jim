@@ -4,6 +4,7 @@ import {
   bodyweightSeries,
   commitWeightImport,
   deleteMeasurement,
+  isOwnMeasurement,
   logBodyweight,
   logMeasurement,
   measurementSeries,
@@ -88,6 +89,21 @@ describe("logBodyweight", () => {
     expect(series).toEqual([{ id: row.id, measuredAt: row.measuredAt, value: 180 }]);
     const stored = await testDb.bodyMeasurements.get(row.id);
     expect(stored?.updatedAt.getTime()).toBeGreaterThanOrEqual(deleted.updatedAt.getTime());
+  });
+});
+
+describe("weigh-ins from Garmin (#966)", () => {
+  it("stay Garmin's through delete and undo, and out of what others see", async () => {
+    const row = await logBodyweight(
+      { userId: USER_ID, value: 180, unit: "lb", measuredAt: new Date(2024, 0, 15) },
+      testDb,
+    );
+    const deleted = await deleteMeasurement({ ...row, deviceId: "garmin" }, testDb);
+    await restoreMeasurement(deleted, testDb);
+    const rows = await testDb.bodyMeasurements.toArray();
+    expect(rows).toMatchObject([{ deviceId: "garmin", deletedAt: null }]);
+    expect(bodyweightSeries(rows, "lb")).toMatchObject([{ source: "Garmin" }]);
+    expect(rows.filter(isOwnMeasurement)).toEqual([]);
   });
 });
 

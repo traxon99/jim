@@ -19,7 +19,7 @@ import { MCP_DEVICE_ID } from "./create-routine.js";
 
 /**
  * Strava sync (issue #836). The connection is made in the app (Settings →
- * Account → Strava), so Claude can read its state and post workouts but not
+ * Connections → Strava), so Claude can read its state and post workouts but not
  * connect it. Posting is a QStash message (or, self-hosted, a row in the
  * Postgres scheduler's queue — issue #897) to the web app's
  * `/api/strava/post`, which holds the tokens and does the Strava call; the
@@ -188,7 +188,9 @@ export async function postWorkoutToStrava(
     .from(stravaConnections)
     .where(eq(stravaConnections.userId, context.userId));
   if (!connection) {
-    throw new Error("Strava isn't connected. Connect it in the app: Settings → Account → Strava.");
+    throw new Error(
+      "Strava isn't connected. Connect it in the app: Settings → Connections → Strava.",
+    );
   }
   if (!stravaQueueConfigured()) {
     throw new Error("Posting to Strava isn't set up on the MCP server.");
@@ -257,7 +259,9 @@ export async function setStravaAutoPost(
     .from(stravaConnections)
     .where(eq(stravaConnections.userId, context.userId));
   if (!connection) {
-    throw new Error("Strava isn't connected. Connect it in the app: Settings → Account → Strava.");
+    throw new Error(
+      "Strava isn't connected. Connect it in the app: Settings → Connections → Strava.",
+    );
   }
   if (!input.dryRun) {
     await context.db

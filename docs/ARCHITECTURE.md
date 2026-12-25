@@ -168,6 +168,13 @@ gym_cards          id, user_id, gym_id?, name, format, code, color, position
 
 sync_mutations     id (mutation_id), user_id, applied_at         -- idempotency ledger
 
+garmin_connections user_id, garmin_user_id, tokens (sealed), switches, claude_consent_at?,
+                   last_data_at?, signed_out_at?           -- server-only (ADR-030)
+garmin_activities  id, user_id, activity_id, kind, started_at, duration_seconds, heart rate,
+                   calories, distance, samples (JSONB), session_id?, matched_by_user, removed_at?
+                                                           -- server-only (ADR-030)
+garmin_days        user_id, day, sleep, hrv, resting_heart_rate, body_battery
+                                                           -- server-only (ADR-030)
 friendships        id, requester_id, addressee_id, status(pending|accepted),
                    created_at, accepted_at                 -- one row per pair; server-only (ADR-017)
 

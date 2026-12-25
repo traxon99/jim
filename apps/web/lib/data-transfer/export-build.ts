@@ -24,8 +24,10 @@ import type {
 import { DEFAULT_SETTINGS } from "@/lib/settings/defaults";
 import {
   type ExportWorkout,
+  GARMIN_DEVICE_ID,
   type WeightUnit,
   deletedSessionExerciseIds,
+  garminSource,
   resolveCurrentRows,
   toStrongCsv,
   toWeightCsv,
@@ -168,6 +170,7 @@ export function bodyweightCsvFromTables(tables: Pick<ExportTables, "bodyMeasurem
         measuredAt: row.measuredAt,
         value: Number(row.value),
         unit: row.unit as WeightUnit,
+        source: row.deviceId === GARMIN_DEVICE_ID ? garminSource(null) : undefined,
       })),
   );
 }
@@ -252,7 +255,12 @@ export function jsonExportFromTables(tables: ExportTables, now: Date = new Date(
     customExercises: history.exercises
       .filter((exercise) => exercise.ownerId !== null)
       .map(withoutSyncFields),
-    bodyMeasurements: live(bodyMeasurements),
+    bodyMeasurements: bodyMeasurements
+      .filter((row) => !row.deletedAt)
+      .map((row) => ({
+        ...withoutSyncFields(row),
+        ...(row.deviceId === GARMIN_DEVICE_ID ? { source: garminSource(null) } : {}),
+      })),
     dprBlocks: live(dprBlocks),
     dprBlockLifts: live(dprBlockLifts.filter((lift) => liveBlockIds.has(lift.blockId))),
     gyms: live(gyms),

@@ -1,5 +1,6 @@
 "use client";
 
+import { GarminActivityCard } from "@/components/garmin/garmin-activity-card";
 import {
   BarChart3,
   ChevronRight,
@@ -13,6 +14,8 @@ import { RoutineIconTile } from "@/components/routines/routine-icon";
 import { SickDayToggle } from "@/components/sick-days/sick-day-controls";
 import { HistorySkeleton, useSkeletonReveal } from "@/components/skeleton";
 import { db } from "@/lib/db/schema";
+import type { GarminActivityItem } from "@/lib/garmin/client-api";
+import { useGarminActivities } from "@/lib/garmin/use-garmin";
 import { buildSessionHighlights, formatHighlightSet } from "@/lib/history/session-highlights";
 import { useSessionList } from "@/lib/history/use-session-list";
 import { useWeekSeals } from "@/lib/history/use-week-seals";
@@ -21,7 +24,14 @@ import { formatCompact, formatMinutes } from "@/lib/home/stats";
 import { useToday } from "@/lib/pwa/use-today";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
 import { useSickDays } from "@/lib/sick-days/use-sick-days";
-import { buildTrainingCalendar, dateKey, startOfMonth } from "@jim/core";
+import {
+  GARMIN_KIND_LABELS,
+  buildTrainingCalendar,
+  dateKey,
+  distanceUnitFor,
+  matchWorkout,
+  startOfMonth,
+} from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -46,6 +56,24 @@ const PAGE_SIZE = 20;
  * session shows every exercise (#787); only very long ones fold.
  */
 const CARD_EXERCISES = 8;
+
+type HistoryEntry = NonNullable<ReturnType<typeof useSessionList>>["entries"][number];
+/** A workout, or a Garmin activity that isn't part of one (issue #966). */
+type HistoryItem = HistoryEntry & { garmin?: GarminActivityItem };
+
+/** A Garmin activity in the shape the weeks are grouped by; it adds nothing to their totals. */
+function garminItem(activity: GarminActivityItem): HistoryItem {
+  return {
+    id: activity.id,
+    name: GARMIN_KIND_LABELS[activity.kind],
+    startedAt: activity.startedAt,
+    endedAt: new Date(activity.startedAt.getTime() + activity.durationSeconds * 1000),
+    totalVolume: 0,
+    prCount: 0,
+    setCount: 0,
+    garmin: activity,
+  };
+}
 
 /** "4 workouts · 3h 52m · 48.1k lb · 2 PRs" beside a week's heading (#783, #787). */
 function weekSummaryLine(
@@ -102,6 +130,31 @@ export function HistoryHome({ userId }: { userId: string }) {
     () => new Set(entries.filter((entry) => entry.prCount > 0).map((e) => dateKey(e.startedAt))),
     [entries],
   );
+  // Garmin's cardio, and lifting nobody logged here (issue #966). One that
+  // overlaps a workout is that workout, even before the two are tied together.
+  const garminActivities = useGarminActivities();
+  const garminItems = useMemo(() => {
+    const finished = entries.flatMap((entry) =>
+      entry.endedAt ? [{ startedAt: entry.startedAt, endedAt: entry.endedAt }] : [],
+    );
+    return garminActivities
+      .filter(
+        (activity) =>
+          activity.sessionId === null &&
+          activity.kind !== "gym" &&
+          !(activity.kind === "strength" && matchWorkout(activity, finished)),
+      )
+      .map(garminItem);
+  }, [garminActivities, entries]);
+  const cardioDays = useMemo(
+    () =>
+      new Set(
+        garminItems
+          .filter((item) => item.garmin?.kind !== "strength")
+          .map((item) => dateKey(item.startedAt)),
+      ),
+    [garminItems],
+  );
   const workoutDates = useMemo(
     () => (list ? entries.map((entry) => entry.startedAt) : undefined),
     [list, entries],
@@ -113,12 +166,12 @@ export function HistoryHome({ userId }: { userId: string }) {
     [rawSessionExercises, rawExercises, rawSets],
   );
 
-  const listedSessions = useMemo(() => {
+  const listedSessions = useMemo<HistoryItem[]>(() => {
     const key = selectedDate ? dateKey(selectedDate) : null;
-    return entries
+    return [...entries, ...garminItems]
       .filter((session) => key === null || dateKey(session.startedAt) === key)
       .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
-  }, [entries, selectedDate]);
+  }, [entries, garminItems, selectedDate]);
   const needle = searchOpen ? query.trim().toLowerCase() : "";
   const searchResults = useMemo(() => {
     if (!needle) return [];
@@ -139,7 +192,12 @@ export function HistoryHome({ userId }: { userId: string }) {
   // Weeks over the shown page; each summary counts the whole week.
   const weeks = useMemo(() => {
     const all = groupSessionsByWeek(listedSessions, settings.weekStart, today);
-    const totals = new Map(all.map((week) => [week.start.getTime(), summarizeWeek(week.sessions)]));
+    const totals = new Map(
+      all.map((week) => [
+        week.start.getTime(),
+        summarizeWeek(week.sessions.filter((item) => !item.garmin)),
+      ]),
+    );
     return groupSessionsByWeek(visibleSessions, settings.weekStart, today).map((week) => ({
       ...week,
       summary: totals.get(week.start.getTime()) ?? summarizeWeek(week.sessions),
@@ -149,7 +207,18 @@ export function HistoryHome({ userId }: { userId: string }) {
   const loading = list === undefined;
   const reveal = useSkeletonReveal(loading);
 
-  const renderCard = (session: (typeof visibleSessions)[number]) => {
+  const renderCard = (session: HistoryItem) => {
+    if (session.garmin) {
+      return (
+        <li key={session.id}>
+          <GarminActivityCard
+            activity={session.garmin}
+            unit={distanceUnitFor(settings.units)}
+            userId={userId}
+          />
+        </li>
+      );
+    }
     const routine = routineBySessionId.get(session.id);
     const highlights = highlightsBySession.get(session.id) ?? [];
     const minutes = session.endedAt
@@ -301,6 +370,7 @@ export function HistoryHome({ userId }: { userId: string }) {
             days={calendarDays}
             sickDays={sickDays}
             prDays={prDays}
+            cardioDays={cardioDays}
             seals={weekSeals?.seals}
             streak={weekSeals?.streak}
             today={today}

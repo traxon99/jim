@@ -33,6 +33,9 @@ export function intensityClass(volume: number, maxVolume: number): string {
 /** A sick day (issue #779): a dashed outline, so it never reads as a volume shade. */
 export const SICK_DAY_CLASS = "border border-dashed border-zinc-500 dark:border-zinc-400";
 
+/** A day with cardio and no lifting (issue #966): a neutral fill, apart from the volume shades. */
+export const CARDIO_DAY_CLASS = "bg-zinc-500/35";
+
 /**
  * A day cell's fill: the volume shade and, on a sick day, the dashed outline
  * as well. A day can be sick and trained (issue #781), so neither hides the other.
@@ -50,10 +53,12 @@ export function dayAriaLabel(
   isSelected: boolean,
   isSick = false,
   hasPr = false,
+  hasCardio = false,
 ): string {
   const parts = [LABEL_DATE_FORMAT.format(date)];
   if (sessionCount > 0) parts.push(`${sessionCount} workout${sessionCount === 1 ? "" : "s"}`);
   if (hasPr) parts.push("PR");
+  if (hasCardio) parts.push("cardio");
   if (isSick) parts.push("sick day");
   if (isSelected) parts.push("selected");
   return parts.join(", ");
@@ -105,6 +110,8 @@ interface Props {
   sickDays?: ReadonlySet<string>;
   /** Days with a PR, as YYYY-MM-DD keys. */
   prDays?: ReadonlySet<string>;
+  /** Days with cardio from Garmin (issue #966), as YYYY-MM-DD keys. */
+  cardioDays?: ReadonlySet<string>;
   /** Each week's seal against the streak target, by week start (ms). */
   seals?: ReadonlyMap<number, SealInfo>;
   /** Current streak in weeks. */
@@ -128,6 +135,7 @@ export function TrainingCalendarMonth({
   today = new Date(),
   sickDays,
   prDays,
+  cardioDays,
   seals,
   streak = 0,
 }: Props) {
@@ -211,6 +219,7 @@ export function TrainingCalendarMonth({
                 const isSick = sickDays?.has(key) ?? false;
                 const isFuture = key > todayKey;
                 const shade = intensityClass(day?.totalVolume ?? 0, maxVolume);
+                const hasCardio = cardioDays?.has(key) ?? false;
 
                 return (
                   <button
@@ -224,6 +233,7 @@ export function TrainingCalendarMonth({
                         isSelected,
                         isSick,
                         prDays?.has(key) ?? false,
+                        hasCardio,
                       ),
                       weekGroupLabel(seal),
                     ]
@@ -234,7 +244,7 @@ export function TrainingCalendarMonth({
                   >
                     <span
                       className={`calendar-day flex size-(--day-disc) items-center justify-center rounded-full text-sm tabular-nums ${dayFillClass(
-                        shade,
+                        shade || (hasCardio ? CARDIO_DAY_CLASS : ""),
                         isSick,
                       )} ${shade ? "font-semibold" : ""} ${
                         !inMonth
@@ -255,6 +265,13 @@ export function TrainingCalendarMonth({
                         fill="currentColor"
                         className="pointer-events-none absolute top-0 left-[calc(50%+10px)] h-3 w-3 text-amber-500 dark:text-amber-400"
                         aria-hidden="true"
+                      />
+                    )}
+                    {/* Lifted that day too: the shade keeps the disc, a dot adds the cardio (#781). */}
+                    {hasCardio && shade && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute bottom-0.5 h-1.5 w-1.5 rounded-full bg-cyan-500 ring-2 ring-white dark:ring-zinc-900"
                       />
                     )}
                     {isSick && (

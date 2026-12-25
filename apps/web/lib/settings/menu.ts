@@ -7,6 +7,7 @@ export type SettingsScreen = {
   /** Matches the icon picked in SettingsMenu. */
   key:
     | "account"
+    | "connections"
     | "workout"
     | "gyms"
     | "appearance"
@@ -27,6 +28,12 @@ export const SETTINGS_GROUPS: readonly (readonly SettingsScreen[])[] = [
       title: "Account",
       hint: "Photo, username and your data",
       href: "/profile/settings/account",
+    },
+    {
+      key: "connections",
+      title: "Connections",
+      hint: "Strava and Garmin Connect",
+      href: "/profile/settings/connections",
     },
   ],
   [
@@ -82,3 +89,9 @@ export const SETTINGS_GROUPS: readonly (readonly SettingsScreen[])[] = [
 
 /** Back link for a Settings sub screen. */
 export const SETTINGS_BACK = { href: "/profile/settings", label: "Settings" } as const;
+
+/** Back link for a page under Settings → Connections (issue #966). */
+export const CONNECTIONS_BACK = {
+  href: "/profile/settings/connections",
+  label: "Connections",
+} as const;

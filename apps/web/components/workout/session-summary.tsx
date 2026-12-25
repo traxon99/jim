@@ -5,6 +5,7 @@ import { CARDIO_SPORT_ICON } from "@/components/cardio/cardio-sport";
 import { CallMark } from "@/components/dpr/call-mark";
 import { ExerciseNameButton } from "@/components/exercises/exercise-name-button";
 import { PostToFriendsButton } from "@/components/friends/post-to-friends-button";
+import { FinishHeartRate } from "@/components/garmin/workout-heart-rate";
 import { Camera, Send, Star, Trophy, Upload } from "@/components/icons/solar";
 import { SECTION_LABEL } from "@/components/page-header";
 import { SEGMENTED_TRACK, segmentClass } from "@/components/routines/plan-nav";
@@ -354,6 +355,8 @@ export function SessionSummary({ session, sessionExercises }: Props) {
             <Stat value={String(summary.setCount)} label="Sets" />
             <Stat value={String(prCount)} label={prCount === 1 ? "PR" : "PRs"} gold={prCount > 0} />
           </dl>
+
+          <FinishHeartRate session={session} />
 
           {(prHighlights.length > 0 || earned.length > 0 || (cardioRecords?.length ?? 0) > 0) && (
             <ul

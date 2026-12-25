@@ -21,6 +21,9 @@ const PUBLIC_PATHS = [
   // callback that posts a workout: no cookie (issue #836).
   "/api/strava/webhook",
   "/api/strava/post",
+  // Garmin's notifications: no cookie or signature, so the path ends in a
+  // secret the route checks (issue #966).
+  "/api/garmin/webhook/",
 ];
 
 /**

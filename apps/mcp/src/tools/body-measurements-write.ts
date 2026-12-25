@@ -1,4 +1,5 @@
 import {
+  GARMIN_DEVICE_ID,
   type MeasurementKind,
   type MeasurementUnit,
   convertMeasurement,
@@ -7,7 +8,7 @@ import {
   uuidv7,
 } from "@jim/core";
 import { type DbOrTx, bodyMeasurements, users } from "@jim/db";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
 import type { UserContext } from "../context.js";
 import { withUserWrite } from "../context.js";
 import { MCP_DEVICE_ID } from "./create-routine.js";
@@ -113,7 +114,7 @@ export async function logBodyMeasurement(context: UserContext, input: LogBodyMea
   });
 }
 
-/** Mirrors the phone's syncCurrentBodyweight: the profile's bodyweight follows the latest weigh-in. */
+/** Mirrors the phone's syncCurrentBodyweight: the profile's bodyweight follows the latest weigh-in that isn't Garmin's. */
 async function syncCurrentBodyweight(
   tx: DbOrTx,
   userId: string,
@@ -122,7 +123,13 @@ async function syncCurrentBodyweight(
   const [latest] = await tx
     .select()
     .from(bodyMeasurements)
-    .where(and(eq(bodyMeasurements.kind, "bodyweight"), isNull(bodyMeasurements.deletedAt)))
+    .where(
+      and(
+        eq(bodyMeasurements.kind, "bodyweight"),
+        isNull(bodyMeasurements.deletedAt),
+        ne(bodyMeasurements.deviceId, GARMIN_DEVICE_ID),
+      ),
+    )
     .orderBy(desc(bodyMeasurements.measuredAt))
     .limit(1);
   if (!latest) return null;

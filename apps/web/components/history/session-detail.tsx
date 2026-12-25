@@ -1,5 +1,6 @@
 "use client";
 
+import { WorkoutHeartRate } from "@/components/garmin/workout-heart-rate";
 import {
   HERO_ACTION,
   LiftTableCard,
@@ -20,6 +21,7 @@ import { RestStatsLine, WorkStatsLine } from "@/components/workout/rest-stats-li
 import { ShareWorkoutButton } from "@/components/workout/share-workout-button";
 import { StravaPostRow } from "@/components/workout/strava-post-row";
 import { db } from "@/lib/db/schema";
+import { discardIfEmpty } from "@/lib/garmin/add-lifts";
 import { buildMuscleVolumeSets } from "@/lib/history/muscle-volume-data";
 import {
   buildSessionDetailExercises,
@@ -44,14 +46,16 @@ import {
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 export function SessionDetail({ id, userId }: { id: string; userId: string }) {
   const router = useRouter();
   const [deleting, setDeleting] = useState(false);
   // Edit mode (issue #882): the editor replaces the page until Save or X.
-  const [editing, setEditing] = useState(false);
+  // "Add lifts" on a Garmin activity (issue #966) opens a new workout straight into it.
+  const adding = useSearchParams().get("edit") === "1";
+  const [editing, setEditing] = useState(adding);
   const [undoError, setUndoError] = useState<string | null>(null);
   const undoEdit = useUndoable<SaveWorkoutEditResult>();
   // A posted workout can't be deleted from Strava by Jim, so deleting it asks first (issue #836).
@@ -61,6 +65,14 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
     [id],
     stravaConnection.status === "ready" && stravaConnection.connected,
   );
+  // Leaving "Add lifts" any way but Save takes the empty workout back.
+  useEffect(() => {
+    if (!adding) return;
+    return () => {
+      // Still on this page: React re-running the effect, not the user leaving.
+      if (window.location.pathname !== `/history/${id}`) void discardIfEmpty(id);
+    };
+  }, [adding, id]);
   const stravaActivityId =
     stravaActivities?.[id]?.status === "posted" ? (stravaActivities[id]?.activityId ?? null) : null;
   const settings = useLiveQuery(() => db.settings.get("me"), []) ?? DEFAULT_SETTINGS;
@@ -194,9 +206,13 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
       <WorkoutEditor
         sessionId={id}
         userId={userId}
-        onCancel={() => setEditing(false)}
+        onCancel={() => {
+          if (adding) router.replace("/history");
+          else setEditing(false);
+        }}
         onSaved={(result) => {
           setEditing(false);
+          if (adding) router.replace(`/history/${id}`);
           setUndoError(null);
           if (result.changed) undoEdit.offer("Workout saved", result);
         }}
@@ -338,6 +354,16 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
         )}
 
         <RecordsStrip groups={groups} units={settings.units} backHref={`/history/${id}`} />
+
+        {session.endedAt && (
+          <WorkoutHeartRate
+            session={session}
+            title={displayName ?? "workout"}
+            groups={groups}
+            rawSets={rawSets ?? []}
+            userId={userId}
+          />
+        )}
 
         {groups.length > 0 && (
           <section className="flex flex-col gap-3">

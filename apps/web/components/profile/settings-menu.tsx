@@ -3,6 +3,7 @@ import {
   ChevronRight,
   Dumbbell,
   type IconComponent,
+  Link2,
   MapPin,
   MessageSquare,
   Palette,
@@ -16,6 +17,7 @@ import Link from "next/link";
 
 const ICONS: Record<SettingsScreen["key"], IconComponent> = {
   account: UserRound,
+  connections: Link2,
   workout: Dumbbell,
   gyms: MapPin,
   advanced: SlidersHorizontal,

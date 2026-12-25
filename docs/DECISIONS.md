@@ -982,3 +982,53 @@ does while also handling TLS.
 **Rejected: a `standalone` Next.js build.** It shrinks the image but changes the build output Vercel
 uses unless gated, and pnpm's symlinked workspace needs extra tracing configuration. `next start`
 on the built repo is larger but identical to what runs in development.
+
+---
+
+## ADR-030 — Garmin data lives on the server and is Jim's to read, not to spread
+
+**Status:** Accepted · 2026-12-25 · issue #966
+
+**Context.** A Garmin CIRQA has no screen, so its data only shows in Garmin Connect. Garmin's free
+Connect Developer Program (Starter tier) sends an app its users' activities, sleep, HRV, resting
+heart rate, Body Battery and weigh-ins, but only by calling a webhook after the band syncs: there
+is no live heart rate, no history from before connecting, and no Training Readiness score. Its
+terms ask for "Garmin [device model]" beside the data wherever it shows, and for the user's
+explicit consent before the data reaches an AI.
+
+**Decision.**
+
+- **Three server-only tables** (`garmin_connections`, `garmin_activities`, `garmin_days`), RLS on
+  with no policies, read through `/api/garmin/*` and the MCP. They aren't synced to IndexedDB: the
+  data arrives from the network anyway, nothing about logging a set waits on it, and a screen that
+  can't load it leaves it out. Weigh-ins are the exception: they become `body_measurements` rows
+  with `device_id = 'garmin'`, which is how every reader knows their source.
+- **Sign-in is OAuth 2.0 with PKCE.** The verifier is an HMAC of the signed state, so no cookie has
+  to survive a hop out of an installed iOS app. Tokens are sealed with `GARMIN_TOKEN_KEY` using
+  ADR-024's code.
+- **The webhook's address carries its secret** (`/api/garmin/webhook/<GARMIN_WEBHOOK_SECRET>`),
+  because Garmin signs nothing. Pushes are stored before the 200 (Garmin retries anything else).
+  Pings are fetched after it, only from `apis.garmin.com`, and only for the account they named.
+- **Activities find their workout by time**, when either side arrives. The user's own choice
+  (`matched_by_user`) is never changed again.
+- **Readiness is Jim's own**: a pure core function (`readinessFor`) of the last 28 days, worked out
+  where it's shown and never stored. Low is two of sleep, HRV and resting heart rate a standard
+  deviation off, or one two off. It preselects Go light on the start sheet and changes nothing else.
+- **It stays with the user.** Garmin data never reaches friends, posts, shared images, badges, Strava or
+  leaderboards; a Garmin weigh-in therefore doesn't update `users.bodyweight`, which leaderboards
+  and Claude read.
+- **Claude needs consent.** "Share Garmin data with Claude" is off by default and can only be turned
+  on in the app. Without it every MCP read of Garmin data refuses, and `get_body_measurements` and
+  `/v1/body-measurements` leave Garmin weigh-ins out.
+
+**Rejected: syncing Garmin data to IndexedDB.** Heart rate samples are large, server-written and
+never edited, so they'd cost storage and sync time to make a chart work offline.
+
+**Rejected: an unofficial Garmin Connect login.** It works without approval, but it means holding
+Garmin passwords, breaks without notice, and is against Garmin's terms.
+
+**Setting it up.** Apply at developer.garmin.com/gc-developer-program, then create an app with
+redirect URL `https://<app>/api/garmin/callback`. In the portal's endpoint configuration, enable
+`activities`, `manuallyUpdatedActivities`, `sleeps`, `hrv`, `dailies`, `stressDetails`, `bodyComps`
+and `deregistrations` as **push** and `activityDetails` as **ping** (its pushes can be larger than
+Vercel accepts), all at the webhook address above. Set the four `GARMIN_*` variables.
