@@ -1,6 +1,6 @@
 "use client";
 
-import { bodyweightLookup } from "@/lib/bodyweight";
+import { bodyweightLookup, isOwnMeasurement } from "@/lib/bodyweight";
 import { db } from "@/lib/db/schema";
 import { useFriends } from "@/lib/friends/use-friends";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
@@ -39,7 +39,10 @@ export function useCardExtras({ routineId, sessionId, on }: CardExtrasKey): Card
   const dayMs = on.getTime();
   return useMemo(() => {
     if (!color || !measurements) return undefined;
-    const logged = bodyweightLookup(measurements, settings.units)(new Date(dayMs));
+    const logged = bodyweightLookup(
+      measurements.filter(isOwnMeasurement),
+      settings.units,
+    )(new Date(dayMs));
     const profile = Number(settings.bodyweight);
     const fallback = Number.isFinite(profile) && profile > 0 ? profile : null;
     return {

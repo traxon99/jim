@@ -43,6 +43,14 @@ function isLive(row: BodyMeasurementRow, kind: MeasurementKind): boolean {
   return row.kind === kind && !row.deletedAt;
 }
 
+/**
+ * Not from Garmin. Anything other people can see (a shared image, badges, the
+ * profile's bodyweight) uses only these (ADR-030).
+ */
+export function isOwnMeasurement(row: Pick<BodyMeasurementRow, "deviceId">): boolean {
+  return row.deviceId !== GARMIN_DEVICE_ID;
+}
+
 export function isLiveBodyweight(
   row: BodyMeasurementRow,
 ): row is BodyMeasurementRow & { unit: WeightUnit } {

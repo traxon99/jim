@@ -255,7 +255,12 @@ export function jsonExportFromTables(tables: ExportTables, now: Date = new Date(
     customExercises: history.exercises
       .filter((exercise) => exercise.ownerId !== null)
       .map(withoutSyncFields),
-    bodyMeasurements: live(bodyMeasurements),
+    bodyMeasurements: bodyMeasurements
+      .filter((row) => !row.deletedAt)
+      .map((row) => ({
+        ...withoutSyncFields(row),
+        ...(row.deviceId === GARMIN_DEVICE_ID ? { source: garminSource(null) } : {}),
+      })),
     dprBlocks: live(dprBlocks),
     dprBlockLifts: live(dprBlockLifts.filter((lift) => liveBlockIds.has(lift.blockId))),
     gyms: live(gyms),

@@ -1014,7 +1014,7 @@ explicit consent before the data reaches an AI.
 - **Readiness is Jim's own**: a pure core function (`readinessFor`) of the last 28 days, worked out
   where it's shown and never stored. Low is two of sleep, HRV and resting heart rate a standard
   deviation off, or one two off. It preselects Go light on the start sheet and changes nothing else.
-- **It stays with the user.** Garmin data never reaches friends, posts, shared images, Strava or
+- **It stays with the user.** Garmin data never reaches friends, posts, shared images, badges, Strava or
   leaderboards; a Garmin weigh-in therefore doesn't update `users.bodyweight`, which leaderboards
   and Claude read.
 - **Claude needs consent.** "Share Garmin data with Claude" is off by default and can only be turned

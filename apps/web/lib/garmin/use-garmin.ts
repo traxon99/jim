@@ -30,19 +30,21 @@ const LOADING = { status: "loading" } as const;
  */
 function sharedStore<T>(fetcher: () => Promise<Result<T>>) {
   let state: Load<T> = LOADING;
-  let running: Promise<void> | null = null;
+  let running: Promise<boolean> | null = null;
   const listeners = new Set<() => void>();
 
   function set(next: Load<T>) {
     state = next;
     for (const listener of listeners) listener();
   }
-  // Single-flight (#532): several screens and the foreground can ask at once.
-  function refresh(): Promise<void> {
+  // Single-flight (#532): several screens and the foreground can ask at once. Resolves to whether
+  // it worked, for the button that asked.
+  function refresh(): Promise<boolean> {
     running ??= fetcher()
       .then((result) => {
         if (result.ok) set({ status: "ready", value: result.value });
         else if (state.status !== "ready") set({ status: "error", error: result.error });
+        return result.ok;
       })
       .finally(() => {
         running = null;

@@ -1,4 +1,4 @@
-import { bodyweightOnDate, bodyweightSeries } from "@/lib/bodyweight/series";
+import { bodyweightOnDate, bodyweightSeries, isOwnMeasurement } from "@/lib/bodyweight/series";
 import type {
   BodyMeasurementRow,
   ExerciseRow,
@@ -140,7 +140,9 @@ export function buildAchievementData(
     units: settings.units,
     bodyweight: bodyweight != null && Number.isFinite(bodyweight) ? bodyweight : null,
     strengthProfile: strengthProfileFromSettings(settings, now),
-    bodyweightOn: bodyweightOnDate(bodyweightSeries(tables.bodyMeasurements ?? [], settings.units)),
+    bodyweightOn: bodyweightOnDate(
+      bodyweightSeries((tables.bodyMeasurements ?? []).filter(isOwnMeasurement), settings.units),
+    ),
     strengthRecords,
     cardioSets,
   });

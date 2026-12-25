@@ -12,7 +12,7 @@ import {
   getGarminConnection,
   listGarminActivities,
 } from "@jim/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 /**
@@ -84,6 +84,8 @@ export async function DELETE(request: Request) {
       }
     }
     await db.transaction(async (tx) => {
+      // The weigh-ins it tombstones sync, so take the user's lock as a push would (#488).
+      await tx.execute(sql`select pg_advisory_xact_lock_shared(hashtextextended(${userId}, 0))`);
       await tx.delete(garminConnections).where(eq(garminConnections.userId, userId));
       if (deleteData) await deleteGarminData(tx, userId);
     });

@@ -417,7 +417,7 @@ function PickActivitySheet({
             </div>
             <SheetClose onClick={close} />
           </div>
-          <ul className="flex min-h-0 flex-col divide-y divide-zinc-900/[0.08] overflow-y-auto overscroll-contain rounded-[20px] bg-zinc-100 dark:divide-white/[0.1] dark:bg-zinc-800">
+          <ul className="flex min-h-0 flex-col divide-y divide-zinc-900/[0.08] overflow-y-auto overscroll-contain rounded-row bg-zinc-100 dark:divide-white/[0.1] dark:bg-zinc-800">
             {candidates.map((item) => (
               <li key={item.id}>
                 <button

@@ -137,18 +137,28 @@ export function AddLiftsButton({
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   async function add() {
     if (busy) return;
     setBusy(true);
+    setFailed(false);
     try {
       router.push(`/history/${await createWorkoutFromActivity(userId, activity)}?edit=1`);
     } catch {
+      setFailed(true);
       setBusy(false);
     }
   }
   return (
-    <button type="button" onClick={() => void add()} disabled={busy} className={className}>
-      Add lifts
-    </button>
+    <div className="flex shrink-0 flex-col items-stretch gap-1">
+      <button type="button" onClick={() => void add()} disabled={busy} className={className}>
+        Add lifts
+      </button>
+      {failed && (
+        <p role="alert" className="text-center text-xs text-red-600 dark:text-red-400">
+          Couldn’t add
+        </p>
+      )}
+    </div>
   );
 }

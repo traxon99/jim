@@ -128,6 +128,7 @@ function DeviceCard({
             {title}
           </h2>
           <p
+            aria-live="polite"
             className={`text-sm ${
               warning
                 ? "font-semibold text-orange-700 dark:text-orange-300"
@@ -144,13 +145,15 @@ function DeviceCard({
   );
 }
 
-function RefreshButton() {
+function RefreshButton({ onResult }: { onResult: (ok: boolean) => void }) {
   const [busy, setBusy] = useState(false);
   async function refresh() {
     if (busy) return;
     setBusy(true);
     try {
-      await refreshGarminConnection();
+      onResult(await refreshGarminConnection());
+    } catch {
+      onResult(false);
     } finally {
       setBusy(false);
     }
@@ -304,12 +307,20 @@ function ConnectOffer() {
 function Connected({ connection }: { connection: GarminConnectionInfo }) {
   const { error, save } = useSwitches(connection);
   const cardio = connection.cardioKinds.length;
+  const [refreshed, setRefreshed] = useState(true);
   return (
     <>
       <DeviceCard
         title={connection.deviceName ? garminSource(connection.deviceName) : "Garmin Connect"}
-        sub={connection.lastDataAt ? `Synced ${timeAgo(connection.lastDataAt)}` : "Connected"}
-        end={<RefreshButton />}
+        sub={
+          refreshed
+            ? connection.lastDataAt
+              ? `Synced ${timeAgo(connection.lastDataAt)}`
+              : "Connected"
+            : "Couldn’t refresh"
+        }
+        warning={!refreshed}
+        end={<RefreshButton onResult={setRefreshed} />}
       />
       <div className={SETTINGS_GROUP}>
         <SwitchRow
