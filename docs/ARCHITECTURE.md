@@ -168,8 +168,10 @@ gym_cards          id, user_id, gym_id?, name, format, code, color, position
 
 sync_mutations     id (mutation_id), user_id, applied_at         -- idempotency ledger
 
-garmin_connections user_id, garmin_user_id, tokens (sealed), switches, claude_consent_at?,
-                   last_data_at?, signed_out_at?           -- server-only (ADR-030)
+garmin_connections user_id, garmin_user_id, tokens (sealed), api_key (sealed)?, switches,
+                   claude_consent_at?, last_data_at?, pull_started_at?, pulled_at?, signed_out_at?
+                   -- server-only (ADR-030). A personal API key (#972) has "personal:…" as its id
+garmin_key_attempts user_id, window_started_at, attempts   -- tries at a key this hour; server-only
 garmin_activities  id, user_id, activity_id, kind, started_at, duration_seconds, heart rate,
                    calories, distance, samples (JSONB), session_id?, matched_by_user, removed_at?
                                                            -- server-only (ADR-030)

@@ -76,7 +76,21 @@ export function ConnectionsList() {
             ? garminSource(garmin.value.deviceName)
             : null
         }
-        value={signedOut ? "Reconnect" : connectLabel(garmin)}
+        value={
+          signedOut
+            ? "Reconnect"
+            : connectLabel(
+                garmin.status === "ready"
+                  ? {
+                      status: "ready",
+                      value: {
+                        configured: garmin.value.configured || garmin.value.keyAvailable,
+                        connected: garmin.value.connected,
+                      },
+                    }
+                  : garmin,
+              )
+        }
       />
     </ul>
   );

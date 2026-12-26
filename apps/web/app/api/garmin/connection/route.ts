@@ -3,6 +3,7 @@ import { serviceDb } from "@/lib/db/user-scoped";
 import { deleteRegistration } from "@/lib/garmin/client";
 import { garminConfig } from "@/lib/garmin/config";
 import { validGarminToken } from "@/lib/garmin/connection";
+import { isPersonalConnection, personalSealKey } from "@/lib/garmin/personal";
 import { parseGarminSettings } from "@/lib/garmin/settings";
 import { requireUserId } from "@/lib/strava/auth";
 import {
@@ -27,6 +28,8 @@ export async function GET() {
     const connection = await getGarminConnection(db, userId);
     return NextResponse.json({
       configured: garminConfig() !== null,
+      keyAvailable: personalSealKey() !== null,
+      viaKey: connection !== null && isPersonalConnection(connection.garminUserId),
       connected: connection !== null && connection.signedOutAt === null,
       signedOutAt: connection?.signedOutAt?.toISOString() ?? null,
       deviceName: await garminDeviceName(db, userId),
@@ -50,9 +53,13 @@ export async function PATCH(request: Request) {
   if (!settings) return NextResponse.json({ error: "Unknown Garmin setting" }, { status: 400 });
   try {
     const userId = await requireUserId();
+    // With a personal key (#972) nothing arrives by itself: a switch turned on
+    // needs its history, so the next pull starts over.
+    const { claudeConsentAt: _, ...data } = settings;
+    const startOver = Object.keys(data).length > 0 ? { pulledAt: null, pullStartedAt: null } : {};
     const rows = await serviceDb()
       .update(garminConnections)
-      .set(settings)
+      .set({ ...settings, ...startOver })
       .where(eq(garminConnections.userId, userId))
       .returning({ userId: garminConnections.userId });
     if (rows.length === 0) {

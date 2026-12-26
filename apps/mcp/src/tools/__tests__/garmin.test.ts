@@ -168,11 +168,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Garmin tools (#966)", () => {
     const preview = await updateGarminSettings(context, { readiness: false, dryRun: true });
     expect(preview).toMatchObject({ dryRun: true, readiness: false });
     expect(await getGarminStatus(context)).toMatchObject({ readiness: true });
+    // A personal key's next pull starts over, for the history of what was turned on (#972).
+    await admin`UPDATE garmin_connections SET pulled_at = now()`;
     await updateGarminSettings(context, { cardioTypes: ["walk", "run"], shareWithClaude: false });
     expect(await getGarminStatus(context)).toMatchObject({
       cardioTypes: ["run", "walk"],
       sharedWithClaude: false,
     });
+    expect(await admin`SELECT pulled_at FROM garmin_connections`).toEqual([{ pulled_at: null }]);
     await expect(updateGarminSettings(context, {})).rejects.toThrow(/Nothing to change/);
   });
 

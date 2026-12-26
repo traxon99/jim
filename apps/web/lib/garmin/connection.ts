@@ -38,7 +38,8 @@ export async function saveGarminConnection(
     );
   if (other) return false;
   const previous = await getGarminConnection(db, userId);
-  const values = { garminUserId, ...sealed(tokens, config) };
+  // A sign-in replaces a personal API key (#972).
+  const values = { garminUserId, ...sealed(tokens, config), apiKeyEnc: null };
   // Reconnecting keeps the switches. The Claude consent was for that Garmin
   // account's data, so another account starts without it.
   await db

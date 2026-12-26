@@ -103,7 +103,8 @@ The apps' own variables (including the host-neutral `JIM_DEPLOY_ENV`, `JIM_APP_U
 - **Strava.** Create an app at strava.com/settings/api with callback domain `JIM_APP_HOST`, fill
   in the three variables, then create the webhook subscription as ADR-024 describes, with
   callback `https://JIM_APP_HOST/api/strava/webhook`.
-- **Garmin.** Create an app in Garmin's Connect Developer Program with redirect URL
+- **Garmin.** `GARMIN_TOKEN_KEY` is enough to connect with your own Garmin personal API key. For
+  Garmin's sign-in, create an app in Garmin's Connect Developer Program with redirect URL
   `https://JIM_APP_HOST/api/garmin/callback` and set its endpoints as ADR-030 describes, all to
   `https://JIM_APP_HOST/api/garmin/webhook/GARMIN_WEBHOOK_SECRET`. Stacks made before #966 need
   `GARMIN_TOKEN_KEY` and `GARMIN_WEBHOOK_SECRET` added to `.env`.

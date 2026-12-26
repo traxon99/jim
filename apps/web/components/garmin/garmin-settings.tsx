@@ -2,6 +2,7 @@
 
 import { CARDIO_SPORT_ICON } from "@/components/cardio/cardio-sport";
 import { FloatingCard } from "@/components/floating-card";
+import { PersonalKeyCard } from "@/components/garmin/personal-key-card";
 import { SheetClose } from "@/components/garmin/sheet-close";
 import {
   ChevronRight,
@@ -29,7 +30,9 @@ import {
   refreshGarminActivities,
   refreshGarminConnection,
   refreshGarminReadiness,
+  syncGarmin,
   useGarminConnection,
+  useGarminSyncing,
 } from "@/lib/garmin/use-garmin";
 import { GARMIN_CARDIO_KINDS, GARMIN_KIND_LABELS, garminSource } from "@jim/core";
 import Link from "next/link";
@@ -44,6 +47,10 @@ const RESULT_MESSAGES: Record<string, string> = {
 
 const PAGE_BUTTON =
   "press flex min-h-13 w-full items-center justify-center rounded-full bg-accent px-4 text-[17px] font-semibold text-accent-foreground";
+
+/** The one action on a signed-out device card. */
+const CARD_BUTTON =
+  "press flex min-h-11 items-center justify-center rounded-control bg-accent px-4 text-[15px] font-semibold text-accent-foreground";
 
 function ErrorText({ children }: { children: ReactNode }) {
   return (
@@ -66,7 +73,10 @@ function useSwitches(connection: GarminConnectionInfo) {
     if (!saved.ok) {
       patchGarminConnection(before);
       setError(saved.error);
-    } else if (next.readiness) void refreshGarminReadiness();
+    } else {
+      if (next.readiness) void refreshGarminReadiness();
+      if (connection.viaKey) void syncGarmin();
+    }
   }
   return { error, save };
 }
@@ -145,13 +155,15 @@ function DeviceCard({
   );
 }
 
-function RefreshButton({ onResult }: { onResult: (ok: boolean) => void }) {
-  const [busy, setBusy] = useState(false);
+function RefreshButton({ viaKey, onResult }: { viaKey: boolean; onResult: (ok: boolean) => void }) {
+  const [refreshing, setBusy] = useState(false);
+  const syncing = useGarminSyncing();
+  const busy = refreshing || syncing;
   async function refresh() {
     if (busy) return;
     setBusy(true);
     try {
-      onResult(await refreshGarminConnection());
+      onResult(await (viaKey ? syncGarmin(true) : refreshGarminConnection()));
     } catch {
       onResult(false);
     } finally {
@@ -277,8 +289,28 @@ const OFFERS: readonly { icon: IconComponent; tile: string; title: string; sub: 
   },
 ];
 
-/** Before connecting: what Garmin sends, then Garmin's own sign-in. */
-function ConnectOffer() {
+/** Opens the card that takes a personal API key. */
+function KeyButton({ label, className }: { label: string; className: string }) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className={className}>
+        {label}
+      </button>
+      {open && <PersonalKeyCard onClose={close} />}
+    </>
+  );
+}
+
+const PAGE_BUTTON_QUIET =
+  "press min-h-13 w-full rounded-full bg-zinc-900/[0.07] px-4 text-[17px] font-semibold dark:bg-white/[0.12]";
+
+/**
+ * Before connecting: what Garmin sends, then the ways in: Garmin's own
+ * sign-in once this server has a Garmin app, and a personal API key (#972).
+ */
+function ConnectOffer({ connection }: { connection: GarminConnectionInfo }) {
   return (
     <>
       <section className="flex w-full flex-col gap-2">
@@ -297,9 +329,19 @@ function ConnectOffer() {
           ))}
         </ul>
       </section>
-      <a href="/api/garmin/connect" data-ripple className={PAGE_BUTTON}>
-        Continue to Garmin Connect
-      </a>
+      <div className="flex w-full flex-col gap-2.5">
+        {connection.configured && (
+          <a href="/api/garmin/connect" data-ripple className={PAGE_BUTTON}>
+            Continue to Garmin Connect
+          </a>
+        )}
+        {connection.keyAvailable && (
+          <KeyButton
+            label="Use a personal API key"
+            className={connection.configured ? PAGE_BUTTON_QUIET : PAGE_BUTTON}
+          />
+        )}
+      </div>
     </>
   );
 }
@@ -308,6 +350,7 @@ function Connected({ connection }: { connection: GarminConnectionInfo }) {
   const { error, save } = useSwitches(connection);
   const cardio = connection.cardioKinds.length;
   const [refreshed, setRefreshed] = useState(true);
+  const syncing = useGarminSyncing();
   return (
     <>
       <DeviceCard
@@ -316,11 +359,13 @@ function Connected({ connection }: { connection: GarminConnectionInfo }) {
           refreshed
             ? connection.lastDataAt
               ? `Synced ${timeAgo(connection.lastDataAt)}`
-              : "Connected"
+              : syncing
+                ? "Syncing…"
+                : "Connected"
             : "Couldn’t refresh"
         }
         warning={!refreshed}
-        end={<RefreshButton onResult={setRefreshed} />}
+        end={<RefreshButton viaKey={connection.viaKey} onResult={setRefreshed} />}
       />
       <div className={SETTINGS_GROUP}>
         <SwitchRow
@@ -407,7 +452,7 @@ export function GarminSettings() {
   const connection = load.value;
   if (connection.connected) return <Connected connection={connection} />;
   const failure = result ? RESULT_MESSAGES[result] : undefined;
-  if (!connection.configured && !connection.signedOutAt) {
+  if (!connection.configured && !connection.keyAvailable && !connection.signedOutAt) {
     return (
       <p className="w-full px-1 text-[15px] text-zinc-600 dark:text-zinc-400">
         Garmin Connect isn't set up for this version of Jim yet.
@@ -426,18 +471,20 @@ export function GarminSettings() {
             })}`}
             warning
           >
-            <a
-              href="/api/garmin/connect"
-              data-ripple
-              className="press flex min-h-11 items-center justify-center rounded-control bg-accent px-4 text-[15px] font-semibold text-accent-foreground"
-            >
-              Reconnect
-            </a>
+            {connection.viaKey ? (
+              connection.keyAvailable && (
+                <KeyButton label="Enter a new key" className={CARD_BUTTON} />
+              )
+            ) : (
+              <a href="/api/garmin/connect" data-ripple className={CARD_BUTTON}>
+                Reconnect
+              </a>
+            )}
           </DeviceCard>
           <DisconnectRow />
         </>
       ) : (
-        <ConnectOffer />
+        <ConnectOffer connection={connection} />
       )}
       {failure && <ErrorText>{failure}</ErrorText>}
     </>
@@ -449,7 +496,7 @@ export function GarminCardioSettings() {
   const load = useGarminConnection();
   if (load.status === "loading") return <SettingsSkeleton />;
   if (load.status === "error") return <LoadError error={load.error} />;
-  if (!load.value.connected) return <ConnectOffer />;
+  if (!load.value.connected) return <ConnectOffer connection={load.value} />;
   return <CardioSwitches connection={load.value} />;
 }
 

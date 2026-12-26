@@ -129,7 +129,8 @@ export async function pullGarmin(pulls: readonly GarminPull[]): Promise<void> {
   }
 }
 
-async function ingestFor(
+/** Stores one user's items, from a push or a pull (#972), keeping what they switched on. */
+export async function ingestFor(
   connection: Connection,
   entries: readonly { list: string; item: Record<string, unknown> }[],
 ): Promise<void> {
@@ -164,14 +165,20 @@ async function saveActivity(connection: Connection, raw: unknown): Promise<boole
       ? connection.workoutHeartRate
       : connection.cardioKinds.includes(activity.kind);
   if (!wanted) return false;
-  const { activityId, samples, ...summary } = activity;
+  const { activityId, samples, deviceName, ...summary } = activity;
+  // Not every message names the device or carries samples, and they arrive in
+  // any order, so what's missing never clears what's there.
+  const set = {
+    ...summary,
+    ...(deviceName ? { deviceName } : {}),
+    ...(samples ? { samples } : {}),
+  };
   await serviceDb()
     .insert(garminActivities)
-    .values({ userId: connection.userId, activityId, samples, ...summary })
+    .values({ userId: connection.userId, activityId, samples, deviceName, ...summary })
     .onConflictDoUpdate({
       target: [garminActivities.userId, garminActivities.activityId],
-      // The summary and the details arrive separately, in either order.
-      set: samples ? { ...summary, samples } : summary,
+      set,
       setWhere: isNull(garminActivities.removedAt),
     });
   return true;

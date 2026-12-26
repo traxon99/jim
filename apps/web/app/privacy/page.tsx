@@ -68,8 +68,8 @@ export default function PrivacyPage() {
             </li>
             <li>Friends, posts, comments and reactions.</li>
             <li>
-              Data from services you connect, such as Garmin Connect, and the sign-in tokens for
-              them, which are encrypted.
+              Data from services you connect, such as Garmin Connect, and the sign-in tokens or keys
+              for them, which are encrypted.
             </li>
             <li>
               Technical data: the days you open the app, its version, errors and loading times.
@@ -82,8 +82,9 @@ export default function PrivacyPage() {
           <p>
             If you connect Garmin Connect, Garmin sends Jim your activities (with heart rate,
             calories, distance and time), sleep, heart rate variability, resting heart rate, Body
-            Battery and weigh-ins. Jim uses it to show your heart rate on workouts, your cardio in
-            History, your bodyweight and a daily readiness estimate.
+            Battery and weigh-ins. With a Garmin personal API key, Jim asks Garmin for the same
+            data, starting with the last 30 days. Jim uses it to show your heart rate on workouts,
+            your cardio in History, your bodyweight and a daily readiness estimate.
           </p>
           <ul className={LIST}>
             <li>It is shown only to you. It is not put in posts, leaderboards or Strava.</li>

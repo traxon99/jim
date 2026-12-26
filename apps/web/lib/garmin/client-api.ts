@@ -9,6 +9,10 @@ import type { GarminActivitySummary } from "@jim/db";
 export interface GarminConnectionInfo {
   /** False when this server has no Garmin credentials. */
   configured: boolean;
+  /** Whether this server can keep a personal API key (#972). */
+  keyAvailable: boolean;
+  /** Connected with a personal API key: Jim has to ask Garmin for data. */
+  viaKey: boolean;
   connected: boolean;
   /** When Garmin ended a link that was working, so it needs signing in to again. */
   signedOutAt: string | null;
@@ -74,6 +78,25 @@ export function fetchGarminConnection() {
     "/api/garmin/connection",
     undefined,
     "Couldn't load Garmin Connect",
+    fetch,
+  );
+}
+
+export function connectGarminKey(key: string) {
+  return apiRequest<{ connected: true }>(
+    "/api/garmin/key",
+    { method: "POST", body: JSON.stringify({ key }) },
+    "Couldn't connect Garmin. Try again.",
+    fetch,
+  );
+}
+
+/** Has Jim ask Garmin for new data. "skipped" when it asked moments ago. */
+export function pullGarminData(forced: boolean) {
+  return apiRequest<{ result: "pulled" | "skipped" | "signedOut" | "failed" }>(
+    "/api/garmin/pull",
+    { method: "POST", body: JSON.stringify({ forced }) },
+    "Couldn't refresh",
     fetch,
   );
 }
