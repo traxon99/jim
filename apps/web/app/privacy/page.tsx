@@ -1,5 +1,5 @@
+import { SitePage } from "@/components/site/site-page";
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { ReactNode } from "react";
 
 export const metadata: Metadata = {
@@ -12,11 +12,18 @@ const UPDATED = "December 25, 2026";
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-lg font-semibold tracking-[-0.01em]">{title}</h2>
+      <h2 className="text-[23px] leading-tight font-bold tracking-[-0.015em]">{title}</h2>
       {children}
     </section>
   );
 }
+
+const GLANCE = [
+  ["Ads", "None"],
+  ["Selling your data", "Never"],
+  ["Sharing with Claude", "Off until you connect it"],
+  ["Your data", "Export or delete it"],
+] as const;
 
 const LIST = "flex list-disc flex-col gap-1.5 pl-5";
 
@@ -28,19 +35,22 @@ const LIST = "flex list-disc flex-col gap-1.5 pl-5";
  */
 export default function PrivacyPage() {
   return (
-    <main className="min-h-0 flex-1 overflow-y-auto">
-      <article
-        className="allow-pwa-select mx-auto flex w-full max-w-2xl flex-col gap-7 px-5 pt-8 text-[15px] leading-relaxed text-zinc-700 dark:text-zinc-300 [&_h1]:text-zinc-950 [&_h2]:text-zinc-950 dark:[&_h1]:text-zinc-50 dark:[&_h2]:text-zinc-50"
-        style={{ paddingBottom: "max(2.5rem, env(safe-area-inset-bottom))" }}
-      >
+    <SitePage>
+      <article className="mx-auto flex w-full max-w-[680px] flex-col gap-8 pt-6 pb-16 text-[17px] leading-relaxed md:pt-11 md:pb-20">
         <header>
-          <h1 className="text-3xl font-bold tracking-[-0.02em]">Privacy policy</h1>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">Updated {UPDATED}</p>
+          <h1 className="text-[44px] leading-[1.02] font-extrabold tracking-[-0.045em] md:text-6xl">
+            Privacy policy
+          </h1>
+          <p className="mt-3 text-zinc-500 dark:text-zinc-400">Updated {UPDATED}</p>
         </header>
-        <p>
-          Jim is a strength training app made and run by one independent developer. It has no ads,
-          and your data is never sold.
-        </p>
+        <dl className="surface divide-y divide-zinc-900/[0.09] px-5 dark:divide-white/10">
+          {GLANCE.map(([name, answer]) => (
+            <div key={name} className="flex justify-between gap-5 py-3.5">
+              <dt className="font-semibold">{name}</dt>
+              <dd className="text-right text-zinc-500 dark:text-zinc-400">{answer}</dd>
+            </div>
+          ))}
+        </dl>
 
         <Section title="What Jim stores">
           <ul className={LIST}>
@@ -123,21 +133,16 @@ export default function PrivacyPage() {
           <p>
             Reach the developer through{" "}
             <a
-              href="https://github.com/traxon99"
+              href="https://github.com/traxon99/jim/issues/new"
               className="font-medium underline underline-offset-4"
             >
               GitHub
             </a>
-            . If this policy changes, the date at the top changes with it.
+            . Messages there are public, so leave out anything private. If this policy changes, the
+            date at the top changes with it.
           </p>
         </Section>
-
-        <p>
-          <Link href="/login" className="font-medium underline underline-offset-4">
-            Jim
-          </Link>
-        </p>
       </article>
-    </main>
+    </SitePage>
   );
 }

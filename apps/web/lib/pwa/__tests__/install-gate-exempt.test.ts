@@ -13,8 +13,9 @@ describe("isInstallGateExempt", () => {
     expect(isInstallGateExempt("/auth/confirmed", "next=%2F")).toBe(true);
   });
 
-  it("lets any browser read the privacy policy", () => {
+  it("lets any browser read the landing page and privacy policy", () => {
     expect(isInstallGateExempt("/privacy", "")).toBe(true);
+    expect(isInstallGateExempt("/welcome", "")).toBe(true);
     expect(isInstallGateExempt("/privacy-other", "")).toBe(false);
   });
 
