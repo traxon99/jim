@@ -91,11 +91,23 @@ export function connectGarminKey(key: string) {
   );
 }
 
+export type GarminPullResult = "pulled" | "skipped" | "signedOut" | "failed";
+
+/** Past the route's own 60 seconds. A request iOS never settles would block every later pull (#684). */
+const PULL_TIMEOUT_MS = 65_000;
+
 /** Has Jim ask Garmin for new data. "skipped" when it asked moments ago. */
 export function pullGarminData(forced: boolean) {
-  return apiRequest<{ result: "pulled" | "skipped" | "signedOut" | "failed" }>(
+  return apiRequest<{ result: GarminPullResult }>(
     "/api/garmin/pull",
-    { method: "POST", body: JSON.stringify({ forced }) },
+    {
+      method: "POST",
+      body: JSON.stringify({ forced }),
+      signal:
+        typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(PULL_TIMEOUT_MS)
+          : undefined,
+    },
     "Couldn't refresh",
     fetch,
   );

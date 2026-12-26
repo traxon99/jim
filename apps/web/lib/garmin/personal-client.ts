@@ -32,12 +32,21 @@ function tokenExpiry(token: string): number | null {
   }
 }
 
+/** The whole body. A connection that drops halfway is a failure, never an empty answer. */
+async function readText(response: Response): Promise<string> {
+  try {
+    return (await response.text()).trim();
+  } catch {
+    throw new GarminApiError(0, "Garmin is unreachable");
+  }
+}
+
 export async function personalToken(key: string): Promise<PersonalToken> {
   const response = await call(`${API}${TOKEN_PATH}`, {
     method: "POST",
     headers: { accept: "*/*", authorization: `ApiKey ${key}` },
   });
-  const accessToken = (await response.text()).trim();
+  const accessToken = await readText(response);
   const expiry = tokenExpiry(accessToken);
   if (!expiry) throw new GarminApiError(502, "Garmin sent an unexpected token response");
   return { accessToken, expiresAt: new Date(expiry - EXPIRY_MARGIN_MS) };
@@ -45,12 +54,18 @@ export async function personalToken(key: string): Promise<PersonalToken> {
 
 const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
 
-/** One JSON read; null when Garmin has nothing for it (a 204). */
+/** One JSON read; null when Garmin has nothing for it (a 204, or an empty body). */
 export async function personalGet(token: string, path: string): Promise<unknown> {
   const response = await call(`${API}${path}`, {
     headers: { ...bearer(token), accept: "application/json" },
   });
-  return response.json().catch(() => null);
+  const body = await readText(response);
+  if (!body) return null;
+  try {
+    return JSON.parse(body);
+  } catch {
+    throw new GarminApiError(502, "Garmin sent something other than JSON");
+  }
 }
 
 /** An activity's original file, zipped. */
@@ -59,5 +74,9 @@ export async function personalFile(token: string, activityId: string): Promise<U
     `${API}/download-service/files/activity/${encodeURIComponent(activityId)}`,
     { headers: { ...bearer(token), accept: "*/*" } },
   );
-  return new Uint8Array(await response.arrayBuffer());
+  try {
+    return new Uint8Array(await response.arrayBuffer());
+  } catch {
+    throw new GarminApiError(0, "Garmin is unreachable");
+  }
 }

@@ -1025,8 +1025,8 @@ explicit consent before the data reaches an AI.
   Garmin app takes Garmin's approval; a personal key is made by the account's owner in a minute and
   reads only their account. It's checked with Garmin, sealed, and never sent back. Garmin pushes
   nothing for it, so opening the app asks (`POST /api/garmin/pull`, at most every five minutes per
-  user, kept in Postgres): 30 days the first time or after a switch changes, then from two days
-  before the last full pull. `packages/core/src/garmin/personal.ts` rewrites its JSON as push items,
+  user, or 15 seconds when asked by hand, kept in Postgres): 30 days the first time or after data is
+  switched on, then from two days before the last full pull. `packages/core/src/garmin/personal.ts` rewrites its JSON as push items,
   so both ways share the parsers, storage and matching. A workout's heart rate only exists in the
   activity's FIT file there, which `lib/garmin/fit.ts` reads. Garmin's sign-in replaces a key.
   Keys last a year at most; one that stopped working shows as signed out.

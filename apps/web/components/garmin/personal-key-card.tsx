@@ -18,6 +18,8 @@ export function PersonalKeyCard({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   // State lands a render late; a ref stops a double tap sending two (#491).
   const running = useRef(false);
+  /** The key is saved; only showing the connection is left (#530). */
+  const saved = useRef(false);
 
   async function connect(close: () => void) {
     if (running.current) return;
@@ -25,14 +27,17 @@ export function PersonalKeyCard({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const connected = await connectGarminKey(key.trim());
-      if (!connected.ok) {
-        setError(connected.error);
-        return;
+      if (!saved.current) {
+        const connected = await connectGarminKey(key.trim());
+        if (!connected.ok) {
+          setError(connected.error);
+          return;
+        }
+        saved.current = true;
       }
       // The first pull starts by itself once the connection shows (use-garmin.ts).
-      await refreshGarminConnection();
-      close();
+      if (await refreshGarminConnection()) close();
+      else setError("Connected, but couldn’t load it. Try again.");
     } finally {
       running.current = false;
       setBusy(false);
@@ -66,6 +71,7 @@ export function PersonalKeyCard({ onClose }: { onClose: () => void }) {
             value={key}
             onChange={(event) => {
               setKey(event.target.value);
+              saved.current = false;
               setError(null);
             }}
             placeholder="Paste key"

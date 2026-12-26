@@ -18,6 +18,7 @@ import {
   exercises,
   garminConnections,
   garminDeviceName,
+  garminStartOver,
   getGarminActivity,
   getGarminConnection,
   listGarminActivities,
@@ -223,13 +224,10 @@ export async function updateGarminSettings(context: UserContext, input: UpdateGa
     ...(shareWithClaude === false ? { claudeConsentAt: null } : {}),
   };
   if (Object.keys(patch).length === 0) throw new Error("Nothing to change.");
-  // With a personal API key (#972) the next pull starts over, for the history of what was turned on.
-  const dataChanged = Object.keys(patch).some((name) => name !== "claudeConsentAt");
-  const startOver = dataChanged ? { pulledAt: null, pullStartedAt: null } : {};
   return serverWrite(context, dryRun ?? false, async (tx) => {
     const [row] = await tx
       .update(garminConnections)
-      .set({ ...patch, ...startOver })
+      .set({ ...patch, ...garminStartOver(patch) })
       .where(eq(garminConnections.userId, context.userId))
       .returning();
     if (!row) throw new Error(NOT_CONNECTED);

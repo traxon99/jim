@@ -19,7 +19,7 @@ import {
   getGarminConnection,
   users,
 } from "@jim/db";
-import { and, desc, eq, gte, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { GarminApiError } from "./client";
 import { fitFromZip, readFit } from "./fit";
 import { ingestFor } from "./ingest";
@@ -31,8 +31,8 @@ import { type PersonalToken, personalFile, personalGet, personalToken } from "./
 // Callers verify the signed-in user first; the key never leaves the server.
 
 const DAY_MS = 86_400_000;
-/** The first pull's reach: what readiness compares with, and Garmin's limit per request. */
-const HISTORY_DAYS = 30;
+/** The first pull's reach before today: enough for readiness, within Garmin's 31 days a request. */
+const HISTORY_DAYS = 29;
 /** Later pulls look back this far: Garmin rewrites a night or a day after late syncs. */
 const OVERLAP_DAYS = 2;
 /** Between pulls the app starts by itself, and ones the user asks for. */
@@ -88,12 +88,12 @@ export async function savePersonalKey(userId: string, key: string, sealKey: stri
     token.accessToken,
     "/userprofile-service/userprofile/settings",
   )) as { displayName?: unknown } | null;
+  if (typeof settings?.displayName !== "string" || !settings.displayName) {
+    throw new GarminApiError(502, "Garmin sent no account name");
+  }
   // Garmin gives no account id here. A fingerprint of the account's name is
   // enough to notice a key for a different account.
-  const account = createHash("sha256")
-    .update(String(settings?.displayName ?? ""))
-    .digest("hex")
-    .slice(0, 16);
+  const account = createHash("sha256").update(settings.displayName).digest("hex").slice(0, 16);
   const garminUserId = `personal:${userId}:${account}`;
   const db = serviceDb();
   const previous = await getGarminConnection(db, userId);
@@ -205,19 +205,35 @@ export async function pullPersonal(
         .where(stillThis(connection));
     }
     if (results.length > 0 && failures.length === results.length) return "failed";
-    // Disconnected while Garmin was answering: keep nothing.
-    if (!(await isStillConnected(connection))) return "skipped";
-    await ingestFor(
-      connection,
-      results.flatMap((result) => (result.status === "fulfilled" ? result.value : [])),
-    );
-    await pullFiles(connection, token, new Date(earliest), startedAt.getTime() + FILES_UNTIL_MS);
+    const items = results.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
+    const current = await db.transaction(async (tx) => {
+      // Disconnecting deletes this row, and waits for the lock: "delete data"
+      // then removes all of this instead of racing it. Read again because the
+      // user may have disconnected or changed a switch while Garmin answered.
+      const [row] = await tx
+        .select()
+        .from(garminConnections)
+        .where(stillThis(connection))
+        .for("key share");
+      if (row) await ingestFor(row, items);
+      return row;
+    });
+    if (!current) return "skipped";
+    await pullFiles(current, token, new Date(earliest), startedAt.getTime() + FILES_UNTIL_MS);
     if (failures.length === 0) {
       await db
         .update(garminConnections)
         .set({ pulledAt: startedAt })
-        // A switch turned on meanwhile cleared this so its history gets fetched.
-        .where(and(stillThis(connection), eq(garminConnections.pullStartedAt, startedAt)));
+        // Data switched on after this pull chose what to ask for still needs its history.
+        .where(
+          and(
+            stillThis(connection),
+            eq(garminConnections.workoutHeartRate, connection.workoutHeartRate),
+            eq(garminConnections.readiness, connection.readiness),
+            eq(garminConnections.bodyweight, connection.bodyweight),
+            eq(garminConnections.cardioKinds, connection.cardioKinds),
+          ),
+        );
     }
     return "pulled";
   } catch (error) {
@@ -233,14 +249,6 @@ const stillThis = (connection: Connection) =>
     eq(garminConnections.garminUserId, connection.garminUserId),
     isNotNull(garminConnections.apiKeyEnc),
   );
-
-async function isStillConnected(connection: Connection): Promise<boolean> {
-  const rows = await serviceDb()
-    .select({ userId: garminConnections.userId })
-    .from(garminConnections)
-    .where(stillThis(connection));
-  return rows.length > 0;
-}
 
 /** The requests the user's switches call for, and nothing they turned off. */
 function reads(
@@ -292,6 +300,11 @@ async function pullFiles(
   until: number,
 ): Promise<void> {
   const db = serviceDb();
+  const kinds = [
+    ...connection.cardioKinds,
+    ...(connection.workoutHeartRate ? ["strength", "gym"] : []),
+  ];
+  if (kinds.length === 0) return;
   const waiting = await db
     .select({
       id: garminActivities.id,
@@ -302,6 +315,7 @@ async function pullFiles(
     .where(
       and(
         eq(garminActivities.userId, connection.userId),
+        inArray(garminActivities.kind, kinds),
         isNull(garminActivities.samples),
         isNull(garminActivities.removedAt),
         gte(garminActivities.startedAt, since),
@@ -322,10 +336,13 @@ async function pullFiles(
           .where(and(eq(garminActivities.id, activity.id), isNull(garminActivities.removedAt)));
       }),
     );
-    const failed = files.find((file) => file.status === "rejected");
-    if (failed) {
-      // Busy or unreachable: the summaries are in, and the next pull tries these again.
-      console.error("[garmin] fetching an activity file failed:", failed.reason);
+    const errors = files.flatMap((file) =>
+      file.status === "rejected" ? [file.reason as unknown] : [],
+    );
+    for (const error of errors) console.error("[garmin] fetching an activity file failed:", error);
+    // Busy, unreachable or signed out: no use asking for more now, and the
+    // next pull tries again. One file Garmin can't give holds up no others.
+    if (errors.some((e) => !(e instanceof GarminApiError) || [0, 401, 429].includes(e.status))) {
       return;
     }
   }
@@ -337,7 +354,7 @@ async function readActivityFile(token: string, activityId: string) {
     if (fit) return readFit(fit);
   } catch (error) {
     // Typed in by hand, or its file was deleted: there is nothing to come back for.
-    if (!(error instanceof GarminApiError) || error.status !== 404) throw error;
+    if (!(error instanceof GarminApiError) || ![404, 410].includes(error.status)) throw error;
   }
   return { records: [], deviceName: null };
 }

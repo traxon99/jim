@@ -10,6 +10,7 @@ import {
   deleteGarminData,
   garminConnections,
   garminDeviceName,
+  garminStartOver,
   getGarminConnection,
   listGarminActivities,
 } from "@jim/db";
@@ -53,13 +54,9 @@ export async function PATCH(request: Request) {
   if (!settings) return NextResponse.json({ error: "Unknown Garmin setting" }, { status: 400 });
   try {
     const userId = await requireUserId();
-    // With a personal key (#972) nothing arrives by itself: a switch turned on
-    // needs its history, so the next pull starts over.
-    const { claudeConsentAt: _, ...data } = settings;
-    const startOver = Object.keys(data).length > 0 ? { pulledAt: null, pullStartedAt: null } : {};
     const rows = await serviceDb()
       .update(garminConnections)
-      .set({ ...settings, ...startOver })
+      .set({ ...settings, ...garminStartOver(settings) })
       .where(eq(garminConnections.userId, userId))
       .returning({ userId: garminConnections.userId });
     if (rows.length === 0) {

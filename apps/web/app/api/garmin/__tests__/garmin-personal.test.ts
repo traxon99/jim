@@ -237,7 +237,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Garmin personal API key (#972)"
       );
     };
     await pull();
-    expect(span()).toBe(30);
+    expect(span()).toBe(29);
     const calls = garmin.calls.length;
     expect(await pull()).toBe("skipped");
     expect(await pull(true)).toBe("skipped");
@@ -258,11 +258,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Garmin personal API key (#972)"
     await patchSettings({ readiness: false, bodyweight: false });
     await pull();
     expect(paths().some((path) => /sleep|hrv|dailysummaries|weight/.test(path))).toBe(false);
+    // A switch doesn't get around the wait between pulls.
     await patchSettings({ readiness: true });
+    expect(await pull(true)).toBe("skipped");
+    await later();
     expect(await pull()).toBe("pulled");
     const sleep = garmin.calls.findLast((c) => c.url.pathname.includes("sleep"));
     expect(Date.parse(today()) - Date.parse(sleep?.url.searchParams.get("startDate") ?? "")).toBe(
-      30 * 86_400_000,
+      29 * 86_400_000,
     );
   });
 
@@ -281,6 +284,47 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Garmin personal API key (#972)"
     await later();
     expect(await pull()).toBe("failed");
     expect((await info()).connected).toBe(true);
+  });
+
+  it("treats a cut-off answer as a failure, not as nothing to report", async () => {
+    await connect();
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) =>
+      String(input).includes("/search/activities")
+        ? new Response('[{"activityId":')
+        : fakeFetch(input, init),
+    );
+    expect(await pull()).toBe("pulled");
+    expect(await admin`SELECT pulled_at FROM garmin_connections`).toEqual([{ pulled_at: null }]);
+  });
+
+  it("goes by the switches as they are once Garmin has answered", async () => {
+    await connect();
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      const response = await fakeFetch(input, init);
+      if (String(input).includes("weight")) {
+        await patchSettings({ readiness: false, workoutHeartRate: false, cardioKinds: ["walk"] });
+      }
+      return response;
+    });
+    await pull();
+    expect(await admin`SELECT 1 FROM garmin_days`).toHaveLength(0);
+    expect((await admin`SELECT kind FROM garmin_activities`).every((a) => a.kind === "walk")).toBe(
+      true,
+    );
+    expect(await admin`SELECT pulled_at FROM garmin_connections`).toEqual([{ pulled_at: null }]);
+  });
+
+  it("gets past a file Garmin can't give, and leaves those of kinds switched off", async () => {
+    await connect();
+    await patchSettings({ cardioKinds: ["walk"] });
+    garmin.fail = { "/activity/9001": 500 };
+    await admin`INSERT INTO garmin_activities (user_id, activity_id, kind, started_at, duration_seconds)
+      SELECT ${USER}, 'old-' || n, CASE n WHEN 9 THEN 'run' ELSE 'walk' END, now() - interval '20 days' - n * interval '1 minute', 600
+      FROM generate_series(1, 9) n`;
+    await pull();
+    const without =
+      await admin`SELECT activity_id FROM garmin_activities WHERE samples IS NULL ORDER BY 1`;
+    expect(without.map((row) => row.activity_id)).toEqual(["9001", "old-9"]);
   });
 
   it("asks for a new token when Garmin ends one early, and signs out when the key is gone", async () => {

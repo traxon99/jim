@@ -31,6 +31,7 @@ import {
   refreshGarminConnection,
   refreshGarminReadiness,
   syncGarmin,
+  syncGarminAfterChange,
   useGarminConnection,
   useGarminSyncing,
 } from "@/lib/garmin/use-garmin";
@@ -75,7 +76,7 @@ function useSwitches(connection: GarminConnectionInfo) {
       setError(saved.error);
     } else {
       if (next.readiness) void refreshGarminReadiness();
-      if (connection.viaKey) void syncGarmin();
+      if (connection.viaKey) void syncGarminAfterChange();
     }
   }
   return { error, save };
@@ -163,7 +164,7 @@ function RefreshButton({ viaKey, onResult }: { viaKey: boolean; onResult: (ok: b
     if (busy) return;
     setBusy(true);
     try {
-      onResult(await (viaKey ? syncGarmin(true) : refreshGarminConnection()));
+      onResult(viaKey ? (await syncGarmin(true)) !== "failed" : await refreshGarminConnection());
     } catch {
       onResult(false);
     } finally {

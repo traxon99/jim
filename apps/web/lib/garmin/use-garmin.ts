@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import {
   type GarminActivityItem,
   type GarminConnectionInfo,
+  type GarminPullResult,
   type GarminReadinessData,
   type GarminWorkoutData,
   fetchGarminActivities,
@@ -87,7 +88,7 @@ const activitiesStore = sharedStore<GarminActivityItem[]>(fetchGarminActivities)
 
 /** Counts syncs that brought data, for screens that load something of their own. */
 let syncs = 0;
-let syncing: Promise<boolean> | null = null;
+let syncing: Promise<GarminPullResult> | null = null;
 const syncListeners = new Set<() => void>();
 const onSync = (listener: () => void) => {
   syncListeners.add(listener);
@@ -102,9 +103,9 @@ function announce() {
 /**
  * Has Jim fetch new data with the user's personal key, then reloads what
  * shows it. Single-flight, and the server spaces requests out, so every
- * screen can ask. Resolves to whether Garmin could be reached.
+ * screen can ask.
  */
-export function syncGarmin(forced = false): Promise<boolean> {
+export function syncGarmin(forced = false): Promise<GarminPullResult> {
   syncing ??= pullGarminData(forced)
     .then(async (pull) => {
       const result = pull.ok ? pull.value.result : "failed";
@@ -117,7 +118,7 @@ export function syncGarmin(forced = false): Promise<boolean> {
         ]);
         syncs++;
       }
-      return result !== "failed";
+      return result;
     })
     .finally(() => {
       syncing = null;
@@ -125,6 +126,20 @@ export function syncGarmin(forced = false): Promise<boolean> {
     });
   announce();
   return syncing;
+}
+
+/** How long the server makes a forced pull wait after the last one, and a little more. */
+const FORCED_WAIT_MS = 16_000;
+
+/**
+ * After a switch changed: a pull already running asked with the old switches,
+ * and the server may say it's too soon, so this waits for its own turn.
+ */
+export async function syncGarminAfterChange(): Promise<void> {
+  await syncing;
+  if ((await syncGarmin(true)) !== "skipped") return;
+  await new Promise((resolve) => setTimeout(resolve, FORCED_WAIT_MS));
+  await syncGarmin(true);
 }
 
 /** Whether Jim is asking Garmin for data right now. */
