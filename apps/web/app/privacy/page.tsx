@@ -138,22 +138,21 @@ export default function PrivacyPage() {
             after 30 days. You can export your training, body entries and photos from the app.
             Entries you delete disappear from the app. Deleted photos are gone for good; a hidden
             copy of other entries stays in the database until your account is deleted. To delete
-            your account and everything in it, ask in Settings → Feedback. The developer can match
-            that to your account, so you don’t need to give your name or email.
+            your account and everything in it, email the developer from the address you sign in
+            with.
           </p>
         </Section>
 
         <Section title="Contact">
           <p>
-            Use Settings → Feedback in the app, or{" "}
+            Email{" "}
             <a
-              href="https://github.com/traxon99/jim/issues/new"
+              href="mailto:me@jacksonyanek.com"
               className="font-medium underline underline-offset-4"
             >
-              GitHub
+              me@jacksonyanek.com
             </a>
-            . Messages in both places are public, so leave out anything private. If this policy
-            changes, the date at the top changes with it.
+            . If this policy changes, the date at the top changes with it.
           </p>
         </Section>
       </article>
