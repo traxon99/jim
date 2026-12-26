@@ -1425,3 +1425,106 @@ body.pwa .allow-pwa-select {
     opacity: 0;
   }
 }
+
+/* The landing page's chat with Claude (/welcome): messages arrive one by one, then start over. */
+@media (prefers-reduced-motion: no-preference) {
+  .chat-play > * {
+    animation: 11s cubic-bezier(0.23, 1, 0.32, 1) infinite both;
+  }
+
+  .chat-play > :nth-child(1) {
+    animation-name: chat-play-1;
+  }
+
+  .chat-play > :nth-child(2) {
+    animation-name: chat-play-2;
+  }
+
+  .chat-play > :nth-child(3) {
+    animation-name: chat-play-3;
+  }
+
+  .chat-play > :nth-child(4) {
+    animation-name: chat-play-4;
+  }
+}
+
+@keyframes chat-play-1 {
+  0%,
+  3% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  7%,
+  94% {
+    opacity: 1;
+    transform: none;
+  }
+
+  98%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+
+@keyframes chat-play-2 {
+  0%,
+  14% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  18%,
+  94% {
+    opacity: 1;
+    transform: none;
+  }
+
+  98%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+
+@keyframes chat-play-3 {
+  0%,
+  38% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  42%,
+  94% {
+    opacity: 1;
+    transform: none;
+  }
+
+  98%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+
+@keyframes chat-play-4 {
+  0%,
+  50% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  54%,
+  94% {
+    opacity: 1;
+    transform: none;
+  }
+
+  98%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}

@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowRight, ArrowUp } from "@/components/icons/solar";
 import { InstalledAppRedirect } from "@/components/site/installed-app-redirect";
+import { ScreenClip } from "@/components/site/screen-clip";
 import { GET_JIM_CLASS, SitePage } from "@/components/site/site-page";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -15,23 +16,16 @@ const HEADING = "text-[38px] leading-[1.04] font-extrabold tracking-[-0.035em] m
 const LEAD = "text-lg leading-[1.45] text-zinc-500 dark:text-zinc-400";
 const PANEL = "rounded-card bg-zinc-900/[0.06] dark:bg-white/[0.09]";
 
-/** A real screen of the app. Only the current theme's image is downloaded. */
-function Phone({ screen, alt }: { screen: "start" | "active" | "history"; alt: string }) {
-  const image = "h-auto w-full rounded-[38px] lg:rounded-[44px]";
-  const size = { width: 680, height: 1474, loading: "lazy" } as const;
+/** A real screen of the app, moving. */
+function Phone({ clip, alt, small = false }: { clip: string; alt: string; small?: boolean }) {
   return (
-    <div className="w-[300px] shrink-0 rounded-[48px] bg-zinc-900 p-2.5 shadow-[0_30px_70px_-30px_rgb(0_0_0/0.45)] lg:w-[340px] lg:rounded-[54px] dark:bg-zinc-700">
-      <img
-        {...size}
-        src={`/landing/${screen}-light.webp`}
+    <div
+      className={`shrink-0 rounded-[48px] bg-zinc-900 p-2.5 shadow-[0_30px_70px_-30px_rgb(0_0_0/0.45)] dark:bg-zinc-700 ${small ? "w-[264px] md:w-[300px]" : "w-[300px] lg:w-[340px] lg:rounded-[54px]"}`}
+    >
+      <ScreenClip
+        clip={clip}
         alt={alt}
-        className={`${image} dark:hidden`}
-      />
-      <img
-        {...size}
-        src={`/landing/${screen}-dark.webp`}
-        alt={alt}
-        className={`${image} hidden dark:block`}
+        className={small ? "rounded-[38px]" : "rounded-[38px] lg:rounded-[44px]"}
       />
     </div>
   );
@@ -43,7 +37,7 @@ function Feature({
   flip = false,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   lead: string;
   flip?: boolean;
   children: ReactNode;
@@ -59,13 +53,10 @@ function Feature({
   );
 }
 
-/** The top of a screen, cut off by the panel's edge. */
-function CroppedPhone(props: Parameters<typeof Phone>[0]) {
+function PhonePanel(props: { clip: string; alt: string }) {
   return (
-    <div
-      className={`${PANEL} flex h-[440px] justify-center overflow-hidden pt-8 md:h-[560px] md:pt-11`}
-    >
-      <Phone {...props} />
+    <div className={`${PANEL} flex justify-center py-7 md:py-11`}>
+      <Phone small {...props} />
     </div>
   );
 }
@@ -124,8 +115,8 @@ export default function WelcomePage() {
         </div>
         <div className="flex justify-center">
           <Phone
-            screen="start"
-            alt="Starting Push Day: bench press goes up to 195 lb, incline press stays at 62.5 lb"
+            clip="push"
+            alt="Starting Push Day: the weights change with the effort you pick, Go light, Maintain or Push"
           />
         </div>
       </section>
@@ -149,20 +140,38 @@ export default function WelcomePage() {
         title="One tap per set."
         lead="The weight is filled in and the rest timer starts itself. It all works without a signal."
       >
-        <CroppedPhone screen="active" alt="A workout in progress with two bench press sets done" />
+        <PhonePanel
+          clip="log"
+          alt="Bench press sets are logged with one tap each and the rest timer starts"
+        />
       </Feature>
       <Feature
         flip
-        title="Every week on one page."
-        lead="See the days you trained, the weeks you hit your target and each record you set."
+        title={
+          <>
+            No plan today? <br />
+            Tap Smart.
+          </>
+        }
+        lead="Jim builds the workout from what you’ve trained lately, weights included."
       >
-        <CroppedPhone screen="history" alt="History: a month calendar above this week's workouts" />
+        <PhonePanel clip="smart" alt="Tapping Smart on the Lift tab builds a full workout" />
       </Feature>
       <Feature
+        title="Every record, ready to share."
+        lead="Open any workout for its sets and records, then turn it into an image."
+      >
+        <PhonePanel
+          clip="history"
+          alt="A workout opens from History, shows its records and becomes a share image"
+        />
+      </Feature>
+      <Feature
+        flip
         title="Ask Claude about your training."
         lead="Connect Claude to read your log and write your routines. It’s off until you connect it."
       >
-        <div className={`${PANEL} flex flex-col gap-3 p-[18px] text-[17px] md:p-9`}>
+        <div className={`${PANEL} chat-play flex flex-col gap-3 p-[18px] text-[17px] md:p-9`}>
           <p className={MINE}>How’s my bench going?</p>
           <div className={THEIRS}>
             <p>Up 2.5 lb since last Friday, for the same reps.</p>

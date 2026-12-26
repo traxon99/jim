@@ -11,7 +11,7 @@ export const GET_JIM_CLASS =
 /** Header and footer of the public pages (/welcome, /privacy), readable without Jim installed. */
 export function SitePage({ children }: { children: ReactNode }) {
   return (
-    <div className="allow-pwa-select min-h-0 flex-1 overflow-y-auto">
+    <div data-site-scroller className="allow-pwa-select min-h-0 flex-1 overflow-y-auto">
       <div
         className="mx-auto w-full max-w-[1120px] px-5 md:px-6"
         style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}

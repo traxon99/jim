@@ -9,7 +9,7 @@ export const config = {
   matcher: [
     /*
      * Every path except static assets and the PWA files that must load
-     * before/without auth: manifest, icons, splash screens, service worker. So do the landing page's images.
+     * before/without auth: manifest, icons, splash screens, service worker. So do the landing page's stills and clips.
      */
     "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icon|apple-icon|icons|splash|landing/|sw.js|vendor).*)",
   ],
