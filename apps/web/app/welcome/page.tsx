@@ -112,7 +112,11 @@ export default function WelcomePage() {
             Jim is a strength training log that picks your next weight from the sets you just did.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3 font-medium">
-            <Link href="/signup" className={`${GET_JIM_CLASS} min-h-13 px-7 text-[17px]`}>
+            <Link
+              href="/signup"
+              data-ripple
+              className={`${GET_JIM_CLASS} min-h-13 px-7 text-[17px]`}
+            >
               Get Jim
             </Link>
             <span>Free on iPhone and Android</span>
@@ -186,7 +190,11 @@ export default function WelcomePage() {
         <h2 className="text-[44px] leading-[1.04] font-extrabold tracking-[-0.035em] md:text-[64px]">
           Start with your next workout.
         </h2>
-        <Link href="/signup" className={`${GET_JIM_CLASS} mt-8 min-h-13 px-7 text-[17px]`}>
+        <Link
+          href="/signup"
+          data-ripple
+          className={`${GET_JIM_CLASS} mt-8 min-h-13 px-7 text-[17px]`}
+        >
           Get Jim
         </Link>
       </section>

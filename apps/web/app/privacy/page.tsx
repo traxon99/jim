@@ -54,12 +54,16 @@ export default function PrivacyPage() {
 
         <Section title="What Jim stores">
           <ul className={LIST}>
-            <li>Your account: email address, password (hashed), username and settings.</li>
             <li>
-              Your training: workouts, sets, routines, programs, records, notes, gyms and gym cards.
+              Your account: email address, password (hashed), username, name, bio, profile picture,
+              time zone and settings.
             </li>
             <li>
-              What you choose to log about your body: weight, measurements, sex, birth date,
+              Your training: workouts, sets, routines, programs, records, notes, gyms and gym cards.
+              In partner mode, also your partner’s name and sets.
+            </li>
+            <li>
+              What you choose to log about your body: weight, height, measurements, sex, birth date,
               injuries, sick days and progress photos.
             </li>
             <li>Friends, posts, comments and reactions.</li>
@@ -91,7 +95,7 @@ export default function PrivacyPage() {
             <li>Jim does not use it to train AI models.</li>
             <li>
               You can disconnect in Settings → Connections → Garmin Connect, and choose there to
-              delete everything Garmin sent.
+              delete everything Garmin sent. Weigh-ins you edited stay as your own entries.
             </li>
           </ul>
         </Section>
@@ -100,46 +104,56 @@ export default function PrivacyPage() {
           <ul className={LIST}>
             <li>Vercel hosts the app.</li>
             <li>Supabase hosts the database, sign-in and photos.</li>
-            <li>Fly.io hosts the server that lets Claude and other tools you allow read Jim.</li>
+            <li>
+              Fly.io hosts the server that lets Claude and other tools you allow read and change
+              your Jim data. You sign in to Jim on that server when you connect them.
+            </li>
             <li>Upstash schedules notifications such as the rest timer.</li>
             <li>Apple, Google, Mozilla or Microsoft deliver notifications to your device.</li>
             <li>OpenStreetMap supplies the map when you open a map of your gyms.</li>
+            <li>Photon, run by komoot, looks up the gym addresses you type.</li>
             <li>Strava receives your finished workouts, if you connect it.</li>
             <li>Claude receives what it asks Jim for, if you connect it.</li>
             <li>
-              GitHub receives feedback you send from the app. It is published there without your
-              name or email, so leave out anything private.
+              GitHub supplies exercise pictures and receives feedback you send from the app.
+              Feedback is published there with a code in place of your name and email, the same code
+              each time, so leave out anything private.
             </li>
           </ul>
         </Section>
 
         <Section title="Who can see it">
           <p>
-            Friends you accept can see your finished workouts and what you post. Anyone with a share
-            link can see what you shared with it. The developer can access stored data to run and
-            fix Jim and to help you.
+            Friends you accept can see your profile, home gym, finished workouts, records,
+            leaderboard results and what you post. Your profile and totals show even with workout
+            sharing off. Friends of friends can be shown your username, picture and a gym you share.
+            You can change sharing in Settings. Anyone with a share link can see what you shared
+            with it. The developer can access stored data to run and fix Jim and to help you.
           </p>
         </Section>
 
         <Section title="Keeping and deleting it">
           <p>
             Your data is kept while you have an account. Error and loading time records are deleted
-            after 30 days. You can export your data and delete individual entries in the app. To
-            delete your account and everything in it, contact the developer.
+            after 30 days. You can export your training, body entries and photos from the app.
+            Entries you delete disappear from the app. Deleted photos are gone for good; a hidden
+            copy of other entries stays in the database until your account is deleted. To delete
+            your account and everything in it, ask in Settings → Feedback. The developer can match
+            that to your account, so you don’t need to give your name or email.
           </p>
         </Section>
 
         <Section title="Contact">
           <p>
-            Reach the developer through{" "}
+            Use Settings → Feedback in the app, or{" "}
             <a
               href="https://github.com/traxon99/jim/issues/new"
               className="font-medium underline underline-offset-4"
             >
               GitHub
             </a>
-            . Messages there are public, so leave out anything private. If this policy changes, the
-            date at the top changes with it.
+            . Messages in both places are public, so leave out anything private. If this policy
+            changes, the date at the top changes with it.
           </p>
         </Section>
       </article>

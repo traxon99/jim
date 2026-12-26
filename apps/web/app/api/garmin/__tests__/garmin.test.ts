@@ -305,6 +305,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("Garmin routes (#966)", () => {
       await connect();
       await disconnect("?data=delete");
       expect(await live()).toEqual([{ device_id: "phone" }]);
+      // The deleted row still reaches phones, but the weight itself is gone.
+      const [gone] = await admin`SELECT value FROM body_measurements WHERE device_id = 'garmin'`;
+      expect(Number(gone?.value)).toBe(0);
     });
 
     it("renews an expired token once and stores the replacement", async () => {

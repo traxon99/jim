@@ -30,7 +30,11 @@ export function SitePage({ children }: { children: ReactNode }) {
             <Link href={SIGN_IN} className={LINK}>
               Sign in
             </Link>
-            <Link href="/signup" className={`${GET_JIM_CLASS} min-h-11 px-[18px] text-[15px]`}>
+            <Link
+              href="/signup"
+              data-ripple
+              className={`${GET_JIM_CLASS} min-h-11 px-[18px] text-[15px]`}
+            >
               Get Jim
             </Link>
           </nav>

@@ -277,9 +277,10 @@ export async function deleteGarminData(db: DbOrTx, userId: string): Promise<void
   await db.delete(garminActivities).where(eq(garminActivities.userId, userId));
   await db.delete(garminDays).where(eq(garminDays.userId, userId));
   const now = new Date();
+  // The row stays so phones learn of the deletion, but the weight itself goes.
   await db
     .update(bodyMeasurements)
-    .set({ deletedAt: now, updatedAt: now, serverSeq: sql`nextval('sync_seq')` })
+    .set({ value: "0", deletedAt: now, updatedAt: now, serverSeq: sql`nextval('sync_seq')` })
     .where(
       and(
         eq(bodyMeasurements.userId, userId),

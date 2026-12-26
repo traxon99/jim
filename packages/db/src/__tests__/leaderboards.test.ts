@@ -195,6 +195,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("friend leaderboards", () => {
     for (const row of rows) {
       expect(Object.keys(row).some((k) => k.includes("bodyweight"))).toBe(false);
     }
+
+    // A newer Garmin weigh-in changes nothing for friends (ADR-030), only for its owner.
+    await admin`INSERT INTO body_measurements (user_id, kind, value, unit, measured_at, device_id)
+      VALUES (${B}, 'bodyweight', 60, 'kg', ${t(29)}, 'garmin')`;
+    const seenBy = async (viewer: string) =>
+      (await board(viewer, "bench-press")).find((r) => r.username === "bob")?.relative_strength;
+    expect(await seenBy(A)).toBe("1.46");
+    expect(await seenBy(B)).toBe("1.94");
+    await admin`DELETE FROM body_measurements WHERE device_id = 'garmin'`;
   });
 
   it("matches a machine exercise only on make, model and a nearby gym", async () => {
