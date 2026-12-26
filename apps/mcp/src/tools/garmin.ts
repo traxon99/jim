@@ -18,6 +18,7 @@ import {
   exercises,
   garminConnections,
   garminDeviceName,
+  garminStartOver,
   getGarminActivity,
   getGarminConnection,
   listGarminActivities,
@@ -226,7 +227,7 @@ export async function updateGarminSettings(context: UserContext, input: UpdateGa
   return serverWrite(context, dryRun ?? false, async (tx) => {
     const [row] = await tx
       .update(garminConnections)
-      .set(patch)
+      .set({ ...patch, ...garminStartOver(patch) })
       .where(eq(garminConnections.userId, context.userId))
       .returning();
     if (!row) throw new Error(NOT_CONNECTED);

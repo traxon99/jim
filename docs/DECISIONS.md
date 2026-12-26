@@ -1021,13 +1021,23 @@ explicit consent before the data reaches an AI.
   on in the app. Without it every MCP read of Garmin data refuses, and `get_body_measurements` and
   `/v1/body-measurements` leave Garmin weigh-ins out.
 
+- **A personal API key is the other way in** (#972), offered whenever `GARMIN_TOKEN_KEY` is set. A
+  Garmin app takes Garmin's approval; a personal key is made by the account's owner in a minute and
+  reads only their account. It's checked with Garmin, sealed, and never sent back. Garmin pushes
+  nothing for it, so opening the app asks (`POST /api/garmin/pull`, at most every five minutes per
+  user, or 15 seconds when asked by hand, kept in Postgres): 30 days the first time or after data is
+  switched on, then from two days before the last full pull. `packages/core/src/garmin/personal.ts` rewrites its JSON as push items,
+  so both ways share the parsers, storage and matching. A workout's heart rate only exists in the
+  activity's FIT file there, which `lib/garmin/fit.ts` reads. Garmin's sign-in replaces a key.
+  Keys last a year at most; one that stopped working shows as signed out.
+
 **Rejected: syncing Garmin data to IndexedDB.** Heart rate samples are large, server-written and
 never edited, so they'd cost storage and sync time to make a chart work offline.
 
 **Rejected: an unofficial Garmin Connect login.** It works without approval, but it means holding
 Garmin passwords, breaks without notice, and is against Garmin's terms.
 
-**Setting it up.** Apply at developer.garmin.com/gc-developer-program, then create an app with
+**Setting it up.** `GARMIN_TOKEN_KEY` alone turns on personal keys. For Garmin's sign-in, apply at developer.garmin.com/gc-developer-program, then create an app with
 redirect URL `https://<app>/api/garmin/callback`. In the portal's endpoint configuration, enable
 `activities`, `manuallyUpdatedActivities`, `sleeps`, `hrv`, `dailies`, `stressDetails`, `bodyComps`,
 `deregistrations` and `activityDetails` as **push**, all at the webhook address above. Starter only

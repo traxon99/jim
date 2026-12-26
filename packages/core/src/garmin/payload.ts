@@ -93,7 +93,7 @@ function calendarDate(item: Json): string | null {
 }
 
 /** Thins samples to at most MAX_SAMPLES: heart rate averaged, distance the furthest, per slice. */
-function readSamples(raw: unknown, start: number): GarminSample[] | null {
+export function garminSamples(raw: unknown, start: number): GarminSample[] | null {
   if (!Array.isArray(raw)) return null;
   const all: GarminSample[] = [];
   for (const entry of raw) {
@@ -152,7 +152,7 @@ export function parseGarminActivity(raw: unknown): GarminActivityData | null {
     calories: whole(summary.activeKilocalories, 0, 50_000),
     distanceMeters: number(summary.distanceInMeters, 0.1, 10_000_000),
     deviceName: typeof device === "string" && device.trim() ? device.trim().slice(0, 60) : null,
-    samples: readSamples(item.samples, start),
+    samples: garminSamples(item.samples, start),
   };
 }
 

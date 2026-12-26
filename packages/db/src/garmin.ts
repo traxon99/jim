@@ -260,6 +260,25 @@ export async function listGarminDays(
     .orderBy(garminDays.day);
 }
 
+/**
+ * What a switch change does to a personal API key's pulls (#972): nothing
+ * arrives by itself there, so data switched on needs its history, and the
+ * next pull starts over. When it may ask again (`pull_started_at`) stays.
+ */
+export function garminStartOver(change: {
+  workoutHeartRate?: boolean;
+  readiness?: boolean;
+  bodyweight?: boolean;
+  cardioKinds?: readonly string[];
+}): { pulledAt?: null } {
+  const on =
+    change.workoutHeartRate ||
+    change.readiness ||
+    change.bodyweight ||
+    (change.cardioKinds?.length ?? 0) > 0;
+  return on ? { pulledAt: null } : {};
+}
+
 export async function getGarminConnection(db: DbOrTx, userId: string) {
   const [row] = await db
     .select()

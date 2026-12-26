@@ -1930,6 +1930,17 @@ export const garminConnections = pgTable("garmin_connections", {
   refreshTokenEnc: text("refresh_token_enc"),
   expiresAt: timestamp("expires_at", { withTimezone: true }),
   refreshExpiresAt: timestamp("refresh_expires_at", { withTimezone: true }),
+  /**
+   * The user's own Garmin personal API key, sealed (issue #972), when that's
+   * how they connected. Garmin pushes nothing for these; Jim asks for the
+   * data. `garmin_user_id` then starts with "personal:", which also tells a
+   * key that stopped working from a sign-in that did.
+   */
+  apiKeyEnc: text("api_key_enc"),
+  /** When Jim last started asking, which is what spaces the requests out. */
+  pullStartedAt: timestamp("pull_started_at", { withTimezone: true }),
+  /** When it last got everything; the next pull starts a little before it. */
+  pulledAt: timestamp("pulled_at", { withTimezone: true }),
   workoutHeartRate: boolean("workout_heart_rate").notNull().default(true),
   readiness: boolean("readiness").notNull().default(true),
   cardioKinds: text("cardio_kinds")
@@ -1945,6 +1956,18 @@ export const garminConnections = pgTable("garmin_connections", {
   lastDataAt: timestamp("last_data_at", { withTimezone: true }),
   signedOutAt: timestamp("signed_out_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}).enableRLS();
+
+// ---------------------------------------------------------------------------
+// garmin_key_attempts — personal API keys tried this hour, per user (issue
+// #972): each try is a request to Garmin (#504). Server-only.
+// ---------------------------------------------------------------------------
+export const garminKeyAttempts = pgTable("garmin_key_attempts", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  windowStartedAt: timestamp("window_started_at", { withTimezone: true }).notNull().defaultNow(),
+  attempts: integer("attempts").notNull().default(1),
 }).enableRLS();
 
 // ---------------------------------------------------------------------------

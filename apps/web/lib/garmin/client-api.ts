@@ -9,6 +9,10 @@ import type { GarminActivitySummary } from "@jim/db";
 export interface GarminConnectionInfo {
   /** False when this server has no Garmin credentials. */
   configured: boolean;
+  /** Whether this server can keep a personal API key (#972). */
+  keyAvailable: boolean;
+  /** Connected with a personal API key: Jim has to ask Garmin for data. */
+  viaKey: boolean;
   connected: boolean;
   /** When Garmin ended a link that was working, so it needs signing in to again. */
   signedOutAt: string | null;
@@ -74,6 +78,37 @@ export function fetchGarminConnection() {
     "/api/garmin/connection",
     undefined,
     "Couldn't load Garmin Connect",
+    fetch,
+  );
+}
+
+export function connectGarminKey(key: string) {
+  return apiRequest<{ connected: true }>(
+    "/api/garmin/key",
+    { method: "POST", body: JSON.stringify({ key }) },
+    "Couldn't connect Garmin. Try again.",
+    fetch,
+  );
+}
+
+export type GarminPullResult = "pulled" | "skipped" | "signedOut" | "failed";
+
+/** Past the route's own 60 seconds. A request iOS never settles would block every later pull (#684). */
+const PULL_TIMEOUT_MS = 65_000;
+
+/** Has Jim ask Garmin for new data. "skipped" when it asked moments ago. */
+export function pullGarminData(forced: boolean) {
+  return apiRequest<{ result: GarminPullResult }>(
+    "/api/garmin/pull",
+    {
+      method: "POST",
+      body: JSON.stringify({ forced }),
+      signal:
+        typeof AbortSignal.timeout === "function"
+          ? AbortSignal.timeout(PULL_TIMEOUT_MS)
+          : undefined,
+    },
+    "Couldn't refresh",
     fetch,
   );
 }

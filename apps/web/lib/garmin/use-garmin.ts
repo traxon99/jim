@@ -7,12 +7,14 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import {
   type GarminActivityItem,
   type GarminConnectionInfo,
+  type GarminPullResult,
   type GarminReadinessData,
   type GarminWorkoutData,
   fetchGarminActivities,
   fetchGarminConnection,
   fetchGarminReadiness,
   fetchGarminWorkout,
+  pullGarminData,
 } from "./client-api";
 
 export type Load<T> =
@@ -75,9 +77,79 @@ function sharedStore<T>(fetcher: () => Promise<Result<T>>) {
   };
 }
 
-const connectionStore = sharedStore<GarminConnectionInfo>(fetchGarminConnection);
+const connectionStore = sharedStore<GarminConnectionInfo>(async () => {
+  const result = await fetchGarminConnection();
+  // A personal key's data only comes when asked for, so opening the app asks (#972).
+  if (result.ok && result.value.viaKey && result.value.connected) void syncGarmin();
+  return result;
+});
 const readinessStore = sharedStore<GarminReadinessData>(fetchGarminReadiness);
 const activitiesStore = sharedStore<GarminActivityItem[]>(fetchGarminActivities);
+
+/** Counts syncs that brought data, for screens that load something of their own. */
+let syncs = 0;
+let syncing: Promise<GarminPullResult> | null = null;
+const syncListeners = new Set<() => void>();
+const onSync = (listener: () => void) => {
+  syncListeners.add(listener);
+  return () => {
+    syncListeners.delete(listener);
+  };
+};
+function announce() {
+  for (const listener of syncListeners) listener();
+}
+
+/**
+ * Has Jim fetch new data with the user's personal key, then reloads what
+ * shows it. Single-flight, and the server spaces requests out, so every
+ * screen can ask.
+ */
+export function syncGarmin(forced = false): Promise<GarminPullResult> {
+  syncing ??= pullGarminData(forced)
+    .then(async (pull) => {
+      const result = pull.ok ? pull.value.result : "failed";
+      if (result === "pulled" || result === "signedOut") {
+        // Asking for these again starts no second sync: this one is still running.
+        await Promise.all([
+          connectionStore.refresh(),
+          readinessStore.refresh(),
+          activitiesStore.refresh(),
+        ]);
+        syncs++;
+      }
+      return result;
+    })
+    .finally(() => {
+      syncing = null;
+      announce();
+    });
+  announce();
+  return syncing;
+}
+
+/** How long the server makes a forced pull wait after the last one, and a little more. */
+const FORCED_WAIT_MS = 16_000;
+
+/**
+ * After a switch changed: a pull already running asked with the old switches,
+ * and the server may say it's too soon, so this waits for its own turn.
+ */
+export async function syncGarminAfterChange(): Promise<void> {
+  await syncing;
+  if ((await syncGarmin(true)) !== "skipped") return;
+  await new Promise((resolve) => setTimeout(resolve, FORCED_WAIT_MS));
+  await syncGarmin(true);
+}
+
+/** Whether Jim is asking Garmin for data right now. */
+export function useGarminSyncing(): boolean {
+  return useSyncExternalStore(
+    onSync,
+    () => syncing !== null,
+    () => false,
+  );
+}
 
 const loading = () => LOADING;
 const idle = () => () => {};
@@ -151,6 +223,11 @@ export function useGarminWorkout(
   enabled: boolean,
 ): { load: Load<GarminWorkoutData>; refresh: () => Promise<void> } {
   const [load, setLoad] = useState<Load<GarminWorkoutData>>(LOADING);
+  const synced = useSyncExternalStore(
+    onSync,
+    () => syncs,
+    () => 0,
+  );
   const refresh = useCallback(async () => {
     const result = await fetchGarminWorkout(sessionId);
     setLoad((current) =>
@@ -161,8 +238,9 @@ export function useGarminWorkout(
           : { status: "error", error: result.error },
     );
   }, [sessionId]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a sync that brought data loads it again.
   useEffect(() => {
     if (enabled) void refresh();
-  }, [enabled, refresh]);
+  }, [enabled, refresh, synced]);
   return { load, refresh };
 }

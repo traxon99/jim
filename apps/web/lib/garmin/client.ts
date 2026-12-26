@@ -35,7 +35,8 @@ export class GarminApiError extends Error {
   }
 }
 
-async function call(url: string, init: RequestInit): Promise<Response> {
+/** A request to Garmin, throwing GarminApiError for anything but success. */
+export async function call(url: string, init: RequestInit): Promise<Response> {
   let response: Response;
   try {
     // A redirect could lead off Garmin's hosts, so none is followed.
