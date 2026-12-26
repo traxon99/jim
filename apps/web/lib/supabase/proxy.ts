@@ -8,6 +8,8 @@ const PUBLIC_PATHS = [
   "/login",
   "/signup",
   "/forgot-password",
+  "/privacy",
+  "/welcome",
   "/auth/confirm",
   "/auth/confirmed",
   "/auth/auth-code-error",
@@ -81,6 +83,10 @@ export async function updateSession(request: NextRequest) {
     // as a 200 HTML page that fails to parse as JSON (#487).
     if (request.nextUrl.pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
+    }
+    // A first visit sees what Jim is; any other page wants a sign-in.
+    if (request.nextUrl.pathname === "/") {
+      return NextResponse.redirect(new URL("/welcome", request.url));
     }
     const redirectUrl = new URL("/login", request.url);
     redirectUrl.searchParams.set("next", request.nextUrl.pathname);

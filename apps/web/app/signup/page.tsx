@@ -1,4 +1,5 @@
 import { safeNextPath } from "@/lib/pwa/install-gate-exempt";
+import Link from "next/link";
 import { SignupForm } from "./signup-form";
 
 export default async function SignupPage(props: PageProps<"/signup">) {
@@ -12,6 +13,12 @@ export default async function SignupPage(props: PageProps<"/signup">) {
         <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">Create an account.</p>
       </div>
       <SignupForm next={next} />
+      <Link
+        href="/privacy"
+        className="text-sm text-zinc-600 underline underline-offset-4 dark:text-zinc-400"
+      >
+        Privacy policy
+      </Link>
     </main>
   );
 }

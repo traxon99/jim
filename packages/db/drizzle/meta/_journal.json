@@ -694,6 +694,13 @@
       "when": 1798239079050,
       "tag": "0098_garmin",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1798244695062,
+      "tag": "0099_garmin_leaderboard_weigh_ins",
+      "breakpoints": true
     }
   ]
 }

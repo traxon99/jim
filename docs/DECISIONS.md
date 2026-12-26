@@ -1029,6 +1029,8 @@ Garmin passwords, breaks without notice, and is against Garmin's terms.
 
 **Setting it up.** Apply at developer.garmin.com/gc-developer-program, then create an app with
 redirect URL `https://<app>/api/garmin/callback`. In the portal's endpoint configuration, enable
-`activities`, `manuallyUpdatedActivities`, `sleeps`, `hrv`, `dailies`, `stressDetails`, `bodyComps`
-and `deregistrations` as **push** and `activityDetails` as **ping** (its pushes can be larger than
-Vercel accepts), all at the webhook address above. Set the four `GARMIN_*` variables.
+`activities`, `manuallyUpdatedActivities`, `sleeps`, `hrv`, `dailies`, `stressDetails`, `bodyComps`,
+`deregistrations` and `activityDetails` as **push**, all at the webhook address above. Starter only
+offers push. The route also takes pings, which suit `activityDetails` better on the Enterprise tier:
+a very long activity's push can be larger than Vercel accepts, and then its heart rate is missing.
+Set the four `GARMIN_*` variables.
