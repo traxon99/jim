@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
-const DARK = "(prefers-color-scheme: dark)";
 
 /**
  * A silent looping recording of the app, laid over its first frame. The clip
@@ -25,13 +24,13 @@ export function ScreenClip({
     const node = box.current;
     if (!node) return;
     const reduced = window.matchMedia(REDUCED);
-    const dark = window.matchMedia(DARK);
+    const page = document.documentElement;
     let near = false;
     const update = () => {
       if (reduced.matches) {
         setSrc(null);
       } else if (near) {
-        setSrc(`/landing/${clip}-${dark.matches ? "dark" : "light"}.mp4`);
+        setSrc(`/landing/${clip}-${page.classList.contains("dark") ? "dark" : "light"}.mp4`);
         // Refused in Low Power Mode, where the still is what shows.
         video.current?.play().catch(() => {});
       } else {
@@ -43,15 +42,18 @@ export function ScreenClip({
         near = entry?.isIntersecting ?? false;
         update();
       },
-      { rootMargin: "200px 0px" },
+      // The page scrolls inside SitePage, and a margin only reaches past the root itself.
+      { root: node.closest("[data-site-scroller]"), rootMargin: "200px 0px" },
     );
     observer.observe(node);
     reduced.addEventListener("change", update);
-    dark.addEventListener("change", update);
+    // Jim's own Light or Dark choice wins over the system's, and both set this class.
+    const theme = new MutationObserver(update);
+    theme.observe(page, { attributes: true, attributeFilter: ["class"] });
     return () => {
       observer.disconnect();
       reduced.removeEventListener("change", update);
-      dark.removeEventListener("change", update);
+      theme.disconnect();
     };
   }, [clip]);
 
