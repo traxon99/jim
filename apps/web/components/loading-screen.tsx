@@ -4,8 +4,6 @@ import { startBootGate } from "@/lib/boot/gate";
 import { useBootReady } from "@/lib/boot/use-boot-ready";
 import { useEffect, useState } from "react";
 
-/** How long the cold-open intro plays before the splash may lift, from page start. */
-const COLD_INTRO_MS = 1400;
 /** Matches the exit transition in globals.css (.loading-screen[data-loaded]). */
 const COLD_EXIT_MS = 400;
 const WARM_EXIT_MS = 200;
@@ -17,21 +15,19 @@ const WARM_EXIT_MS = 200;
  *
  * On a cold open (first load of a session, lib/boot/cold-open.ts) it draws
  * the wordmark: the "J" rises in, then "im" slides out from behind it while
- * the word eases to center, and it holds there until the app is ready. Warm
- * reloads just breathe the "J", then fade.
+ * the word eases to center. Warm reloads just breathe the "J", then fade.
  *
- * Either way it doesn't lift until the boot gate (lib/boot/gate.ts) says the
- * app has fully loaded and settled; components/app-reveal.tsx uses the same
- * signal so the two crossfade.
+ * Either way it lifts the moment the boot gate (lib/boot/gate.ts) says the
+ * app has loaded and settled, wherever the animation has got to: the intro
+ * plays while Jim loads, never in place of a ready app (#974).
+ * components/app-reveal.tsx uses the same signal so the two crossfade.
  */
 export function LoadingScreen() {
   const ready = useBootReady();
   const [mounted, setMounted] = useState(true);
 
   useEffect(() => {
-    const cold = document.documentElement.dataset.boot !== "warm";
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    startBootGate({ minVisibleMs: cold && !reducedMotion ? COLD_INTRO_MS : 0 });
+    startBootGate();
   }, []);
 
   useEffect(() => {

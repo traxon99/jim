@@ -172,6 +172,9 @@ Answer each one that your diff touches. If you can't verify one from here, say s
 - [ ] The service worker never stores a redirected response; it caches the page a navigation lands
       on (by final URL) and falls back to `/workout`. Check an offline cold start. An update reload
       waits until the user has left the app (#506, #507, #661).
+- [ ] A launch on a tab opens on the cached shell without waiting on the network; only `SHELL_PAGES`
+      do, never a page whose HTML carries per-request data. A refresh that lands on `/login` drops
+      the cached tabs.
 - [ ] An unreachable server (thrown fetch, timeout) is `offline`, shown neutral; red is for 5xx and
       rejected rows. Every sync request has a timeout (#665, #684).
 - [ ] Keep `app/error.tsx` and `app/global-error.tsx` on the shared `ErrorScreen` (#664).

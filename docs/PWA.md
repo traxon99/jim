@@ -342,7 +342,8 @@ the exact same in-memory JS, React state included, indefinitely.
   query counts as a boot task automatically (`lib/boot/dexie-boot-middleware.ts`). A new loading
   state that waits on the network should render `LoadingText` or call `useBootTask(pending)`, or
   the app can be revealed with it still loading. The gate latches: later loading never brings the
-  splash back. A cold open (first load of a session, `lib/boot/cold-open.ts`) plays the intro.
+  splash back. A cold open (first load of a session, `lib/boot/cold-open.ts`) plays the intro
+  while it loads, but the intro never holds a ready app: the splash lifts mid-animation (#974).
 - **Wake lock:** Safari releases it whenever the page is hidden, so `lib/wake-lock.ts` requests it
   again on every `visibilitychange` back to visible.
 - **No Background Sync on iOS.** Sync is foreground-driven only (ARCHITECTURE constraint 1).
@@ -362,8 +363,12 @@ the exact same in-memory JS, React state included, indefinitely.
   new kind of push needs its own column and a check in its send path, not a ride on another's.
 - **The service worker caches static assets and page HTML only.** Cache-first is limited to
   `/_next/static/`, icons, splash screens and the manifest (`isStaticAsset` in the template). Page
-  HTML is network-first, kept in `jim-pages-<build>` for offline launches, and deleted on sign-out
-  (#661). Never cache `/api/*` or RSC (`?_rsc=`) responses: they are per-user, and a cached
+  HTML is kept in `jim-pages-<build>` and deleted on sign-out (#661). A launch on a tab (`/`, or a
+  tab path with no query, `SHELL_PAGES`) opens on that cached shell straight away and refreshes it
+  from the network behind it; every screen reads IndexedDB, so the server copy only added a round
+  trip to every cold open. A refresh that lands on `/login` drops the cached tabs, so the next
+  launch asks the server. Every other page is network-first, with the cache as the offline
+  fallback. Never cache `/api/*` or RSC (`?_rsc=`) responses: they are per-user, and a cached
   `/api/sync/pull?since=0` served the previous account's rows to the next account signed in on the
   device (#289).
 - **A notification tap routes the running app.** If Jim is already open (or suspended), the worker

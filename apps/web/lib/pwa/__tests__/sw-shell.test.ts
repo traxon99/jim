@@ -41,6 +41,7 @@ function loadWorker(network: (url: string) => Promise<Response>) {
           store(name).set(url, response);
         },
         match: async (url: string) => store(name).get(url)?.clone(),
+        delete: async (url: string) => store(name).delete(url),
       }),
     },
     fetch: vi.fn(async (input: string | { url: string }) =>
@@ -52,18 +53,20 @@ function loadWorker(network: (url: string) => Promise<Response>) {
   };
   runInNewContext(TEMPLATE, context);
 
+  /** Resolves with what the worker answered (respondWith), else what it waited on. */
   async function dispatch(type: string, event: Record<string, unknown>) {
-    let pending: Promise<unknown> = Promise.resolve();
+    let response: Promise<unknown> | undefined;
+    let waited: Promise<unknown> = Promise.resolve();
     handlers.get(type)?.({
       ...event,
       waitUntil: (promise: Promise<unknown>) => {
-        pending = promise;
+        waited = promise;
       },
       respondWith: (promise: Promise<unknown>) => {
-        pending = promise;
+        response = promise;
       },
     });
-    return pending;
+    return response ?? waited;
   }
 
   return {
@@ -144,5 +147,75 @@ describe("service worker offline shell", () => {
     await worker.navigate("/export");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(worker.pages.size).toBe(0);
+  });
+
+  it("opens a tab launch on the cached page without waiting on the network", async () => {
+    let answer: (response: Response) => void = () => {};
+    const worker = loadWorker(
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    worker.pages.set("/workout", page("cached workout", "/workout"));
+    worker.pages.set("/history", page("cached history", "/history"));
+    expect(await (await worker.navigate("/"))?.text()).toBe("cached workout");
+    expect(await (await worker.navigate("/history"))?.text()).toBe("cached history");
+    // The network copy still lands behind it, for the next launch.
+    answer(page("fresh history", "/history"));
+    await vi.waitFor(async () =>
+      expect(await worker.pages.get("/history")?.text()).toBe("fresh history"),
+    );
+  });
+
+  it("asks the network for a tab it has no copy of", async () => {
+    const worker = loadWorker(async (url) => page(`fresh ${url}`, url));
+    worker.pages.set("/workout", page("cached workout", "/workout"));
+    expect(await (await worker.navigate("/routines"))?.text()).toBe("fresh /routines");
+  });
+
+  it("keeps other pages network-first", async () => {
+    const worker = loadWorker(async (url) => page(`fresh ${url}`, url));
+    worker.pages.set("/workout", page("cached workout", "/workout"));
+    expect(await (await worker.navigate("/workout/abc"))?.text()).toBe("fresh /workout/abc");
+    expect(await (await worker.navigate("/routines?view=programs"))?.text()).toBe(
+      "fresh /routines",
+    );
+  });
+
+  it("forgets the cached tabs once the server sends the launch to the login page", async () => {
+    const worker = loadWorker(async () => page("login", "/login", { redirected: true }));
+    worker.pages.set("/workout", page("cached workout", "/workout"));
+    worker.pages.set("/history", page("cached history", "/history"));
+    expect(await (await worker.navigate("/workout"))?.text()).toBe("cached workout");
+    await vi.waitFor(() => expect(worker.pages.has("/workout")).toBe(false));
+    expect(worker.pages.has("/history")).toBe(false);
+    expect(await worker.pages.get("/login")?.text()).toBe("login");
+  });
+
+  it("forgets the cached tabs when a tab's refresh comes back as a redirect", async () => {
+    const worker = loadWorker(async () => {
+      const response = new Response(null);
+      Object.defineProperty(response, "type", { value: "opaqueredirect" });
+      Object.defineProperty(response, "url", { value: `${ORIGIN}/history` });
+      return response;
+    });
+    worker.pages.set("/workout", page("cached workout", "/workout"));
+    worker.pages.set("/history", page("cached history", "/history"));
+    expect(await (await worker.navigate("/history"))?.text()).toBe("cached history");
+    await vi.waitFor(() => expect(worker.pages.size).toBe(0));
+  });
+
+  it("keeps the cached tabs when '/' redirects to the Workout tab", async () => {
+    const worker = loadWorker(async () => {
+      const response = new Response(null);
+      Object.defineProperty(response, "type", { value: "opaqueredirect" });
+      Object.defineProperty(response, "url", { value: `${ORIGIN}/` });
+      return response;
+    });
+    worker.pages.set("/workout", page("cached workout", "/workout"));
+    expect(await (await worker.navigate("/"))?.text()).toBe("cached workout");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(worker.pages.has("/workout")).toBe(true);
   });
 });
