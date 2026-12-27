@@ -342,7 +342,8 @@ the exact same in-memory JS, React state included, indefinitely.
   query counts as a boot task automatically (`lib/boot/dexie-boot-middleware.ts`). A new loading
   state that waits on the network should render `LoadingText` or call `useBootTask(pending)`, or
   the app can be revealed with it still loading. The gate latches: later loading never brings the
-  splash back. A cold open (first load of a session, `lib/boot/cold-open.ts`) plays the intro.
+  splash back. A cold open (first load of a session, `lib/boot/cold-open.ts`) plays the intro
+  while it loads, but the intro never holds a ready app: the splash lifts mid-animation (#974).
 - **Wake lock:** Safari releases it whenever the page is hidden, so `lib/wake-lock.ts` requests it
   again on every `visibilitychange` back to visible.
 - **No Background Sync on iOS.** Sync is foreground-driven only (ARCHITECTURE constraint 1).

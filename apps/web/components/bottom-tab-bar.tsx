@@ -126,6 +126,9 @@ export function BottomTabBar({ syncStatus }: { syncStatus?: ReactNode }) {
               <Link
                 key={href}
                 href={href}
+                // On a tab, switching is a pushState (below), so prefetching
+                // each tab's page only cost a server render per tab at boot.
+                prefetch={isBaseTabPath(pathname) ? false : undefined}
                 aria-current={active ? "page" : undefined}
                 // A finger on Friends starts its request before the tap lands.
                 onPointerDown={
