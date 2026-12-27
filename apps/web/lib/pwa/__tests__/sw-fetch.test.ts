@@ -21,7 +21,11 @@ function loadFetchHandler() {
     },
     caches: {
       match: vi.fn(async () => cached),
-      open: vi.fn(async () => ({ put: vi.fn() })),
+      open: vi.fn(async () => ({
+        put: vi.fn(),
+        match: vi.fn(async () => undefined),
+        delete: vi.fn(),
+      })),
     },
     fetch: vi.fn(async () => new Response("network")),
     URL,
@@ -38,6 +42,7 @@ function intercepts(path: string, mode: RequestMode = "cors"): boolean {
   loadFetchHandler()({
     request: { method: "GET", url: `${ORIGIN}${path}`, mode },
     respondWith,
+    waitUntil: vi.fn(),
   });
   return respondWith.mock.calls.length > 0;
 }

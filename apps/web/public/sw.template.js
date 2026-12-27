@@ -203,6 +203,29 @@ function isStaticAsset(pathname) {
   return STATIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
+// The five tab pages, and "/", which only ever redirects to /workout. These
+// are what a launch from the home screen opens, and they render nothing from
+// the server but the signed-in shell, so the cached copy is as good as a
+// fresh one.
+const SHELL_PAGES = ["/workout", "/routines", "/history", "/exercises", "/home"];
+
+function isShellLaunch(url) {
+  return !url.search && (url.pathname === "/" || SHELL_PAGES.includes(url.pathname));
+}
+
+// A signed-in tab page answers 200; the proxy redirects one only to /login.
+// A navigation fetch doesn't follow redirects, so all the worker sees of it
+// is an opaque redirect. ("/" redirects either way, so it can't tell.)
+function isSignedOutTab(url, response) {
+  if (!SHELL_PAGES.includes(url.pathname)) return false;
+  return response.type === "opaqueredirect" || response.redirected;
+}
+
+function cachedShellPage(url) {
+  const key = url.pathname === "/" ? "/workout" : url.pathname;
+  return caches.open(PAGES_CACHE).then((cache) => cache.match(key));
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
@@ -211,26 +234,42 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
-    // Fresh HTML while online, kept for the next offline launch. Offline, the
-    // page itself if it was cached, else the Workout tab: the app's real
-    // landing page, since "/" only ever redirects to it (#661). Next's router
-    // corrects the address bar to the page it rendered.
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          const page = storablePage(response);
-          if (page) caches.open(PAGES_CACHE).then((cache) => cache.put(page.key, page.response));
-          return response;
-        })
-        .catch(() =>
-          caches.open(PAGES_CACHE).then((cache) =>
-            cache
-              .match(url.pathname)
-              .then((cached) => cached || cache.match("/workout"))
-              .then((cached) => cached || cache.match("/login")),
-          ),
-        ),
-    );
+    // The page from the network, stored for the next launch. Signed out,
+    // the stored shell pages go, so the next launch asks the server and
+    // lands on the login page.
+    const fresh = fetch(request).then((response) => {
+      const page = storablePage(response);
+      caches.open(PAGES_CACHE).then((cache) => {
+        if (page) cache.put(page.key, page.response);
+        if (page?.key === "/login" || isSignedOutTab(url, response)) {
+          for (const path of SHELL_PAGES) cache.delete(path);
+        }
+      });
+      return response;
+    });
+    // Offline, the page itself if it was cached, else the Workout tab: the
+    // app's real landing page, since "/" only ever redirects to it (#661).
+    // Next's router corrects the address bar to the page it rendered.
+    const offline = () =>
+      caches.open(PAGES_CACHE).then((cache) =>
+        cache
+          .match(url.pathname)
+          .then((cached) => cached || cache.match("/workout"))
+          .then((cached) => cached || cache.match("/login")),
+      );
+
+    // Opening the app on a tab: the shell this build cached, straight away,
+    // with the network copy fetched behind it for next time. Every screen
+    // reads its data from IndexedDB, so the page from the server adds
+    // nothing but the wait for it.
+    if (isShellLaunch(url)) {
+      event.respondWith(cachedShellPage(url).then((cached) => cached || fresh.catch(offline)));
+      event.waitUntil(fresh.catch(() => {}));
+      return;
+    }
+
+    // Any other page is fresh while online, cached for offline.
+    event.respondWith(fresh.catch(offline));
     return;
   }
 
