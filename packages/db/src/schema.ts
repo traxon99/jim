@@ -2034,3 +2034,105 @@ export const garminDays = pgTable(
   },
   (table) => [primaryKey({ columns: [table.userId, table.day] })],
 ).enableRLS();
+
+// ---------------------------------------------------------------------------
+// Co-op live workouts (issue #976). A host opens a group from the start sheet
+// and shares its link (`code`); friends who open it join, each lifting their
+// own workout on their own phone. Every member's phone posts a small summary
+// of its workout (`state`, @jim/core's CoopState) while the workout is open,
+// and reads everyone else's back. Sets never leave their owner's own tables:
+// the summary is all another member sees. Not synced to the phone.
+//
+// RLS lets a user create their own groups and read or update their own member
+// row. Opening a group by its code, joining it, reading the other members and
+// cheering run through migration 0101's SECURITY DEFINER functions, which
+// check the caller is a member first.
+// ---------------------------------------------------------------------------
+
+export const coopGroups = pgTable(
+  "coop_groups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // The link: 8 characters from an unambiguous alphabet (@jim/core's coop code).
+    code: text("code").notNull().unique(),
+    hostId: uuid("host_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // The host's routine frozen as @jim/core's ShareSnapshot, so a friend can
+    // start the same lifts with their own weights.
+    snapshot: jsonb("snapshot").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("coop_groups_host").on(table.hostId, table.createdAt),
+    pgPolicy("coop_groups_select_own", {
+      for: "select",
+      to: authenticatedRole,
+      using: sql`${table.hostId} = ${authUid}`,
+    }),
+    pgPolicy("coop_groups_insert_own", {
+      for: "insert",
+      to: authenticatedRole,
+      withCheck: sql`${table.hostId} = ${authUid}`,
+    }),
+  ],
+).enableRLS();
+
+export const coopMembers = pgTable(
+  "coop_members",
+  {
+    coopId: uuid("coop_id")
+      .notNull()
+      .references(() => coopGroups.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    // The member's own workout, once it has started.
+    sessionId: uuid("session_id"),
+    // @jim/core's CoopState, checked with parseCoopState on the way in.
+    state: jsonb("state"),
+    stateAt: timestamp("state_at", { withTimezone: true }),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+    leftAt: timestamp("left_at", { withTimezone: true }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.coopId, table.userId] }),
+    index("coop_members_user").on(table.userId),
+    pgPolicy("coop_members_select_own", {
+      for: "select",
+      to: authenticatedRole,
+      using: sql`${table.userId} = ${authUid}`,
+    }),
+    pgPolicy("coop_members_insert_own", {
+      for: "insert",
+      to: authenticatedRole,
+      withCheck: sql`${table.userId} = ${authUid}`,
+    }),
+    pgPolicy("coop_members_update_own", {
+      for: "update",
+      to: authenticatedRole,
+      using: sql`${table.userId} = ${authUid}`,
+      withCheck: sql`${table.userId} = ${authUid}`,
+    }),
+  ],
+).enableRLS();
+
+export const coopCheers = pgTable(
+  "coop_cheers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    coopId: uuid("coop_id")
+      .notNull()
+      .references(() => coopGroups.id, { onDelete: "cascade" }),
+    fromId: uuid("from_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    toId: uuid("to_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    emoji: text("emoji").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("coop_cheers_to").on(table.coopId, table.toId, table.createdAt)],
+).enableRLS();

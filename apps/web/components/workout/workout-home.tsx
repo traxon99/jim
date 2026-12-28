@@ -1,11 +1,12 @@
 "use client";
 
+import { JoinCoopCard } from "@/components/coop/join-coop-card";
 import { BlockEndCard } from "@/components/dpr/block-end-card";
 import { DprWorkoutBadge } from "@/components/dpr/dpr-workout-badge";
 import { TryDprCard } from "@/components/dpr/try-dpr-card";
 import { ReadinessRow } from "@/components/garmin/readiness-parts";
 import { useGymCardOverlays } from "@/components/gym-cards/gym-card-overlays";
-import { Barcode, Pencil, Play, Plus, TrendingUp, Zap } from "@/components/icons/solar";
+import { Barcode, Pencil, Play, Plus, TrendingUp, UsersRound, Zap } from "@/components/icons/solar";
 import { FLOATING_BUTTON, PAGE_BODY, PageHeader, SECTION_LABEL } from "@/components/page-header";
 import { ProgramWeekStrip, useProgramCycle } from "@/components/routines/program-week-strip";
 import { RoutineIconTile } from "@/components/routines/routine-icon";
@@ -82,6 +83,7 @@ export function WorkoutHome({ userId }: { userId: string }) {
   // The routine waiting on the pre-workout sheet (issue #235); opened by the
   // Start button for DPR users and by tapping a routine for everyone (#282).
   const [preview, setPreview] = useState<{ id: string; name: string } | null>(null);
+  const [joinOpen, setJoinOpen] = useState(false);
 
   const rawSessions = useLiveQuery(() => db.sessions.toArray(), []);
   const rawRoutines = useLiveQuery(() => db.routines.toArray(), []);
@@ -231,6 +233,15 @@ export function WorkoutHome({ userId }: { userId: string }) {
                 <Barcode className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
               </button>
             )}
+            {/* Join a friend's live workout by its code (issue #976). */}
+            <button
+              type="button"
+              onClick={() => setJoinOpen(true)}
+              aria-label="Join a friend"
+              className={FLOATING_BUTTON}
+            >
+              <UsersRound className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
+            </button>
             {/* PRP Progress moved here from History's shortcuts (#783). */}
             <Link href="/progression" aria-label="Progress" data-ripple className={FLOATING_BUTTON}>
               <TrendingUp className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
@@ -397,6 +408,7 @@ export function WorkoutHome({ userId }: { userId: string }) {
 
         <TryDprCard completedSessionCount={completedSessionCount} />
 
+        {joinOpen && <JoinCoopCard onClose={() => setJoinOpen(false)} />}
         {preview && (
           <PreWorkoutSheet
             userId={userId}

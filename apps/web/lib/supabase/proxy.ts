@@ -1,3 +1,4 @@
+import { isCoopPagePath } from "@/lib/coop/link";
 import { isCrossOriginMutation } from "@/lib/security/csrf";
 import { isPublicSharePath } from "@/lib/sharing/public-share";
 import { createServerClient } from "@supabase/ssr";
@@ -75,7 +76,9 @@ export async function updateSession(request: NextRequest) {
   });
   const isPublicPath =
     PUBLIC_PATHS.some((path) => request.nextUrl.pathname.startsWith(path)) ||
-    isPublicSharePath(request.nextUrl.pathname);
+    isPublicSharePath(request.nextUrl.pathname) ||
+    // Signed out, a co-op link (#976) still shows its code to enter in Jim.
+    isCoopPagePath(request.nextUrl.pathname);
 
   if (!claims?.data?.claims && !isPublicPath) {
     // API callers (the sync engine, fetch clients) need a status they can

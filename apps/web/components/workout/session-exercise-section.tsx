@@ -95,7 +95,7 @@ import {
   warmupRamp,
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { RestDialog, StickyNoteDialog, TempoDialog, formatRest } from "./exercise-settings-dialogs";
 import { SessionSetTable } from "./session-set-table";
 import {
@@ -161,6 +161,8 @@ interface Props {
   injury?: ExerciseInjury | null;
   /** Opens Replace exercise filtered to spare the injured area; absent once sets are logged. */
   onInjurySwap?: () => void;
+  /** Co-op friends' sets on this lift (issue #976), under the "Last" line. */
+  coopLines?: ReactNode;
 }
 
 /** Rest choices in the ⋯ menu's Update Rest Timers; 0 turns it off. */
@@ -185,6 +187,7 @@ export function SessionExerciseSection({
   onNameLongPress,
   injury = null,
   onInjurySwap,
+  coopLines = null,
 }: Props) {
   const nameLongPress = useLongPress(onNameLongPress);
   const sizes = sessionSetTableSizes(large);
@@ -931,6 +934,11 @@ export function SessionExerciseSection({
         <p className={`${sizes.meta} -mt-4 tabular-nums`}>
           Last {lastTimeLine(previousSets.working)}
         </p>
+      )}
+      {coopLines && (
+        <div className={`${sizes.meta} ${lastTimeLine(previousSets.working) ? "-mt-3" : "-mt-4"}`}>
+          {coopLines}
+        </div>
       )}
 
       {stickyNote && (

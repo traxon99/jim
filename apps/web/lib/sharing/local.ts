@@ -69,6 +69,11 @@ export async function addSharedSnapshot(
   userId: string,
   snapshot: ShareSnapshot,
   database: JimDatabase = db,
+  /**
+   * A one-off copy (until done, issue #798) kept out of Plan: a co-op friend's
+   * routine started for one workout together (issue #976).
+   */
+  options: { oneOff?: boolean } = {},
 ): Promise<AddedShare> {
   const [settings, existingExercises, existingRoutineCount, existingProgramCount, deviceId] =
     await Promise.all([
@@ -120,14 +125,14 @@ export async function addSharedSnapshot(
     const routineId = routineIds[index] as string;
     const routine: RoutineRow = {
       id: routineId,
-      oneOff: false,
+      oneOff: options.oneOff === true,
       oneOffExpiresAt: null,
       oneOffDay: null,
       userId,
       name: shared.name,
       notes: shared.notes,
       position: existingRoutineCount + index,
-      folder,
+      folder: options.oneOff ? null : folder,
       kind: shared.kind,
       warmupRoutineId:
         shared.warmupRoutine === null ? null : (routineIds[shared.warmupRoutine] ?? null),
