@@ -1,5 +1,11 @@
 import type { ExerciseRow, PersonalRecordRow, SessionExerciseRow, SetRow } from "@/lib/db/schema";
-import { type CoopLift, type CoopPr, type CoopState, coopLiftKey } from "@jim/core";
+import {
+  type CoopLift,
+  type CoopPr,
+  type CoopState,
+  coopLiftKey,
+  exerciseDisplayName,
+} from "@jim/core";
 
 // Builds this phone's co-op summary (issue #976) from the workout on screen:
 // working sets only, the plan the workout screen itself counts against.
@@ -43,7 +49,7 @@ export function buildCoopState(input: CoopStateInput): CoopState {
   let firstOpen: string | null = null;
   for (const item of input.items) {
     const exercise = input.exerciseById.get(item.exerciseId);
-    const name = exercise?.name ?? "Exercise";
+    const name = exercise ? exerciseDisplayName(exercise) : "Exercise";
     const key = coopLiftKey({ slug: exercise?.slug ?? null, name });
     keyById.set(item.id, key);
     nameById.set(item.id, name);

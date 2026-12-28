@@ -170,6 +170,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("/api/coop (issue #976)", () => 
     expect(
       (await cheer.POST(postJson("http://localhost", { to: HOST, emoji: "💩" }), ctx(code))).status,
     ).toBe(400);
+    // A second cheer straight away is dropped, not stored.
+    expect(
+      (await cheer.POST(postJson("http://localhost", { to: HOST, emoji: "🔥" }), ctx(code))).status,
+    ).toBe(200);
 
     signInAs(HOST, "alice@example.com");
     const hostView = await (await open(code)).json();
@@ -195,6 +199,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("/api/coop (issue #976)", () => 
     const view = await (await open(code)).json();
     expect(view.isMember).toBe(false);
     expect(view.members.every((m: { state: unknown }) => m.state === null)).toBe(true);
+
+    signInAs(HOST, "alice@example.com");
+    const hostView = await (await open(code)).json();
+    const bob = hostView.members.find((m: { username: string }) => m.username === "bob");
+    expect(bob).toMatchObject({ left: true, state: null, stateAt: null });
   });
 
   it("closes a day after it opened", async () => {

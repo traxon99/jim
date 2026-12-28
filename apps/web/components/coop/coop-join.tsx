@@ -15,7 +15,7 @@ import { COOP_AWAY_MS, matchShareExercises } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface LiftRow {
   key: string;
@@ -73,6 +73,7 @@ export function CoopJoin({ code, userId }: { code: string; userId: string | null
     { ok: true; view: CoopView } | { ok: false; error: string } | null
   >(null);
   const [joining, setJoining] = useState(false);
+  const joiningRef = useRef(false);
   const [joinError, setJoinError] = useState<string | null>(null);
   const units = useLiveQuery(async () => (await getCachedSettings()).units, []) ?? "lb";
 
@@ -99,7 +100,7 @@ export function CoopJoin({ code, userId }: { code: string; userId: string | null
         <h1 className="text-2xl font-bold tracking-[-0.025em]">Lift together</h1>
         <p className="allow-pwa-select font-mono text-4xl font-semibold tracking-[0.2em]">{code}</p>
         <p className="max-w-xs text-[15px] text-zinc-500 dark:text-zinc-400">
-          Open Jim, tap Join on the Lift tab and enter this code.
+          Open Jim, tap the friends button on Lift and enter this code.
         </p>
       </main>
     );
@@ -136,7 +137,8 @@ export function CoopJoin({ code, userId }: { code: string; userId: string | null
   const others = view.members.filter((member) => !member.left && !member.isMe);
 
   async function handleJoin() {
-    if (!view || !userId) return;
+    if (!view || !userId || joiningRef.current) return;
+    joiningRef.current = true;
     setJoining(true);
     setJoinError(null);
     try {
@@ -152,11 +154,17 @@ export function CoopJoin({ code, userId }: { code: string; userId: string | null
         return;
       }
       const added = await addSharedSnapshot(userId, view.snapshot, db, { oneOff: true });
-      if (added.kind !== "routine") return;
+      if (added.kind !== "routine") {
+        setJoinError("Couldn't copy this workout. Try again.");
+        return;
+      }
       const sessionId = await startSessionFromRoutineId(userId, added.routineId);
       setActiveCoop({ code, sessionId, routineId: added.routineId });
       router.replace(`/workout/${sessionId}`);
+    } catch {
+      setJoinError("Couldn't join. Try again.");
     } finally {
+      joiningRef.current = false;
       setJoining(false);
     }
   }
@@ -189,7 +197,7 @@ export function CoopJoin({ code, userId }: { code: string; userId: string | null
           </div>
         </div>
 
-        <ul className="divide-y divide-zinc-900/[0.08] rounded-[20px] bg-zinc-100 px-4 dark:divide-white/[0.1] dark:bg-zinc-800">
+        <ul className="divide-y divide-zinc-900/[0.08] rounded-tile bg-zinc-100 px-4 dark:divide-white/[0.1] dark:bg-zinc-800">
           {(rows ?? []).map((row) => (
             <li
               key={row.key}

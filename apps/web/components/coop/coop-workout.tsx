@@ -20,7 +20,7 @@ import {
   coopProgress,
   coopStatus,
 } from "@jim/core";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CoopRingAvatar } from "./coop-avatar";
 import { CoopQr } from "./coop-qr";
@@ -38,6 +38,30 @@ const STATUS_LABEL: Record<CoopStatus, string> = {
 };
 
 /** The other members still in, in the order they joined. */
+/** A value that shows for `ms` then clears, with its timer cleared on unmount. */
+function useFlash<T>(ms: number): [T | null, (value: T) => void] {
+  const [value, setValue] = useState<T | null>(null);
+  const timer = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    },
+    [],
+  );
+  const flash = useCallback(
+    (next: T) => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      setValue(next);
+      timer.current = window.setTimeout(() => {
+        timer.current = null;
+        setValue(null);
+      }, ms);
+    },
+    [ms],
+  );
+  return [value, flash];
+}
+
 export function coopFriends(view: CoopView | null): CoopMember[] {
   return (view?.members ?? []).filter((member) => !member.isMe && !member.left);
 }
@@ -214,7 +238,7 @@ function LiftChips({
             <span
               // biome-ignore lint/suspicious/noArrayIndexKey: one chip per set slot
               key={i}
-              className="rounded-[10px] bg-done/15 px-2 py-1 text-sm font-semibold tabular-nums"
+              className="rounded-control bg-done/15 px-2 py-1 text-sm font-semibold tabular-nums"
             >
               {set.weight ?? "—"}×{set.reps ?? "—"}
             </span>
@@ -225,7 +249,7 @@ function LiftChips({
           <span
             // biome-ignore lint/suspicious/noArrayIndexKey: one chip per set slot
             key={i}
-            className={`rounded-[10px] px-2 py-1 text-sm tabular-nums ring-1 ring-inset ${
+            className={`rounded-control px-2 py-1 text-sm tabular-nums ring-1 ring-inset ${
               now
                 ? "font-semibold text-done ring-2 ring-done"
                 : "text-zinc-400 ring-zinc-900/10 dark:text-zinc-500 dark:ring-white/15"
@@ -268,7 +292,7 @@ export function CoopCrewSheet({
   const meMember = view.members.find((member) => member.isMe);
   const people = meMember ? [{ ...meMember, state: me ?? meMember.state }, ...friends] : friends;
   const [cheerTo, setCheerTo] = useState<string | null>(friends[0]?.userId ?? null);
-  const [sent, setSent] = useState<string | null>(null);
+  const [sent, flashSent] = useFlash<string>(900);
   const [qrOpen, setQrOpen] = useState(false);
   const url = coopUrl(view.code);
   const live = friends.some((member) => {
@@ -349,7 +373,7 @@ export function CoopCrewSheet({
             {liftKey && liftName && (
               <>
                 <h3 className={`${SECTION_LABEL} mt-4 mb-2 px-1`}>{liftName}</h3>
-                <ul className="flex flex-col divide-y divide-zinc-900/[0.08] rounded-[20px] bg-zinc-100 px-3.5 dark:divide-white/[0.1] dark:bg-zinc-800">
+                <ul className="flex flex-col divide-y divide-zinc-900/[0.08] rounded-tile bg-zinc-100 px-3.5 dark:divide-white/[0.1] dark:bg-zinc-800">
                   {people.map((person) => (
                     <li key={person.userId} className="flex items-center gap-3 py-2.5">
                       <Avatar
@@ -406,8 +430,7 @@ export function CoopCrewSheet({
                       onClick={() => {
                         if (!cheerTo) return;
                         onCheer(cheerTo, emoji);
-                        setSent(emoji);
-                        window.setTimeout(() => setSent(null), 900);
+                        flashSent(emoji);
                       }}
                       className={`press flex h-[52px] items-center justify-center rounded-full bg-zinc-900/[0.06] text-2xl dark:bg-white/[0.1] ${
                         sent === emoji ? "coop-cheer-sent" : ""
@@ -450,13 +473,14 @@ export function CoopLinkRow({
   title: string;
   onQr: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copiedFlag, flashCopied] = useFlash<true>(1500);
+  const copied = copiedFlag !== null;
   // The code, not the link: an installed iPhone app can't open links, so
   // that friend types it in (Join a friend on the Lift tab).
   const shown = url.slice(url.lastIndexOf("/") + 1);
   return (
     <div className="mt-4 flex gap-2">
-      <div className="flex h-[52px] min-w-0 flex-1 items-center gap-2 rounded-2xl bg-zinc-100 pr-2 pl-4 dark:bg-zinc-800">
+      <div className="flex h-[52px] min-w-0 flex-1 items-center gap-2 rounded-seg bg-zinc-100 pr-2 pl-4 dark:bg-zinc-800">
         <span className="allow-pwa-select min-w-0 flex-1 truncate font-mono text-[17px] font-semibold tracking-[0.12em]">
           {shown}
         </span>
@@ -465,8 +489,7 @@ export function CoopLinkRow({
           aria-label={copied ? "Copied" : "Copy link"}
           onClick={() => {
             void navigator.clipboard?.writeText(url).then(() => {
-              setCopied(true);
-              window.setTimeout(() => setCopied(false), 1500);
+              flashCopied(true);
             });
           }}
           className="press flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-control bg-white shadow-sm dark:bg-zinc-900"
@@ -478,7 +501,7 @@ export function CoopLinkRow({
         type="button"
         aria-label="QR code"
         onClick={onQr}
-        className="press flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl bg-zinc-100 dark:bg-zinc-800"
+        className="press flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-seg bg-zinc-100 dark:bg-zinc-800"
       >
         <QrCode className="h-[23px] w-[23px]" aria-hidden="true" />
       </button>
@@ -486,7 +509,7 @@ export function CoopLinkRow({
         type="button"
         aria-label="Share link"
         onClick={() => void shareUrl(title, url)}
-        className="press flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl bg-zinc-100 dark:bg-zinc-800"
+        className="press flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-seg bg-zinc-100 dark:bg-zinc-800"
       >
         <Share className="h-[22px] w-[22px]" aria-hidden="true" />
       </button>

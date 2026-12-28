@@ -86,8 +86,8 @@ AS $$
         'isMe', u.id = auth.uid(),
         'joinedAt', m.joined_at,
         'left', m.left_at IS NOT NULL,
-        'state', CASE WHEN me.is_member THEN m.state END,
-        'stateAt', CASE WHEN me.is_member THEN m.state_at END
+        'state', CASE WHEN me.is_member AND m.left_at IS NULL THEN m.state END,
+        'stateAt', CASE WHEN me.is_member AND m.left_at IS NULL THEN m.state_at END
       ) ORDER BY m.joined_at)
       FROM coop_members m
       JOIN users u ON u.id = m.user_id
@@ -144,7 +144,8 @@ REVOKE ALL ON FUNCTION public.join_coop(text) FROM PUBLIC;
 --> statement-breakpoint
 GRANT EXECUTE ON FUNCTION public.join_coop(text) TO authenticated;
 --> statement-breakpoint
--- A cheer from one member to another of the same open group.
+-- A cheer from one member to another of the same open group. false: not
+-- both in it; NULL: dropped, one went to them under 2 seconds ago.
 CREATE FUNCTION public.send_coop_cheer(p_code text, p_to uuid, p_emoji text)
 RETURNS boolean
 LANGUAGE plpgsql
@@ -172,6 +173,15 @@ BEGIN
     );
   IF v_id IS NULL THEN
     RETURN false;
+  END IF;
+  -- One cheer per sender and friend every 2 seconds, so a script can't
+  -- flood a friend's phone with capsules.
+  IF EXISTS (
+    SELECT 1 FROM coop_cheers c
+    WHERE c.coop_id = v_id AND c.from_id = auth.uid() AND c.to_id = p_to
+      AND c.created_at > now() - interval '2 seconds'
+  ) THEN
+    RETURN NULL;
   END IF;
   INSERT INTO coop_cheers (coop_id, from_id, to_id, emoji)
   VALUES (v_id, auth.uid(), p_to, p_emoji);

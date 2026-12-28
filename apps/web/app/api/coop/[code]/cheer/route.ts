@@ -14,10 +14,11 @@ export async function POST(request: Request, context: RouteContext<"/api/coop/[c
   const { to, emoji } = body;
   try {
     const sent = await withUserDb(async (tx) => {
-      const [row] = await tx.execute<{ ok: boolean }>(
+      const [row] = await tx.execute<{ ok: boolean | null }>(
         sql`SELECT send_coop_cheer(${code}, ${to}::uuid, ${emoji}) AS ok`,
       );
-      return row?.ok === true;
+      // null: one a moment ago already went to them, so this one is dropped.
+      return row?.ok !== false;
     });
     if (!sent) return NextResponse.json({ error: "They've left" }, { status: 404 });
     return NextResponse.json({ ok: true });

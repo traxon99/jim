@@ -102,7 +102,8 @@ export function useCoopLive(sessionId: string, routineId: string | null, state: 
       const fresh = newCoopEvents(result.value, seenRef.current, now);
       saveSeen(seenRef.current);
       setView(result.value);
-      if (fresh.length > 0) setEvents((queue) => [...queue, ...fresh]);
+      // At most a few waiting: a burst of cheers shouldn't hold capsules for a minute.
+      if (fresh.length > 0) setEvents((queue) => [...queue, ...fresh].slice(-3));
       // Finished and told the group: this phone's part is over.
       if (body.state?.finished) setActiveCoop(null);
     } finally {
