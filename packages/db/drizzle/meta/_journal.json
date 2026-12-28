@@ -708,6 +708,13 @@
       "when": 1798247998084,
       "tag": "0100_garmin_personal_key",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1798494627927,
+      "tag": "0101_coop",
+      "breakpoints": true
     }
   ]
 }

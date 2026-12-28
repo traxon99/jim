@@ -1,5 +1,13 @@
 "use client";
 
+import {
+  CoopBarMarks,
+  CoopCrewSheet,
+  CoopEventToast,
+  CoopLiftLines,
+  CoopProgressBar,
+  coopFriends,
+} from "@/components/coop/coop-workout";
 import { prpRotationActions } from "@/components/dpr/rotation-actions";
 import { ExercisePicker } from "@/components/exercise-picker";
 import { Bandage, Focus, UsersRound } from "@/components/icons/solar";
@@ -20,6 +28,9 @@ import {
 import { SupersetPickerCard } from "@/components/supersets/superset-picker-card";
 import { CardioExerciseSection } from "@/components/workout/cardio-exercise-section";
 import { primeRestAlertAudio } from "@/lib/audio/rest-alert";
+import { coopBelongsTo, useActiveCoop } from "@/lib/coop/active";
+import { buildCoopState } from "@/lib/coop/state";
+import { useCoopLive } from "@/lib/coop/use-coop-live";
 import { mutate } from "@/lib/db/mutate";
 import {
   type ExerciseRow,
@@ -70,6 +81,7 @@ import {
   SET_READY_SECONDS,
   type SupersetChange,
   type Tempo,
+  coopLiftKey,
   exerciseDisplayName,
   exerciseInjuryGuidance,
   formSuperset,
@@ -535,6 +547,74 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   const paceExerciseIds = useMemo(() => mainItems.map((se) => se.exerciseId), [mainItems]);
   const paceCalibration = usePaceCalibration(session, paceExerciseIds);
 
+  // Co-op (issue #976): this workout's summary for the group, built only
+  // while it's in one, and everyone else's back.
+  const activeCoop = useActiveCoop();
+  const inCoop = coopBelongsTo(activeCoop, id, session?.routineId ?? null);
+  const liveSetIds = useMemo(
+    () =>
+      resolveCurrentRows(rawSets ?? [])
+        .filter((set) => !set.deletedAt)
+        .map((set) => set.id),
+    [rawSets],
+  );
+  const coopRecords = useLiveQuery(async () => {
+    if (!inCoop || liveSetIds.length === 0) return [];
+    const setIds = new Set(liveSetIds);
+    const rows = await db.personalRecords
+      .where("exerciseId")
+      .anyOf(mainItems.map((se) => se.exerciseId))
+      .toArray();
+    return rows.filter((row) => row.setId !== null && setIds.has(row.setId));
+  }, [inCoop, liveSetIds.join(","), mainItems]);
+  const coopState = useMemo(() => {
+    if (!inCoop || !session) return null;
+    const plannedById = new Map(focusCandidates.map((c) => [c.id, c.targetSetCount]));
+    const itemById = new Map(mainItems.map((se) => [se.id, se]));
+    return buildCoopState({
+      units: settings.units,
+      items: mainItems.filter((se) => {
+        const exercise = exerciseById.get(se.exerciseId);
+        return !exercise || !isCardioExercise(exercise);
+      }),
+      exerciseById,
+      sets: resolveCurrentRows(rawSets ?? []).filter((set) => !set.deletedAt),
+      plannedById,
+      restSecondsFor: (sessionExerciseId) => {
+        const se = itemById.get(sessionExerciseId);
+        return (
+          se?.restSeconds ??
+          (se ? targetByExerciseId.get(se.exerciseId)?.targetRestSeconds : null) ??
+          defaultRestSeconds
+        );
+      },
+      finished: session.endedAt != null,
+      records: coopRecords ?? [],
+    });
+  }, [
+    inCoop,
+    session,
+    focusCandidates,
+    mainItems,
+    settings.units,
+    exerciseById,
+    rawSets,
+    targetByExerciseId,
+    defaultRestSeconds,
+    coopRecords,
+  ]);
+  const coop = useCoopLive(id, session?.routineId ?? null, coopState);
+  const coopMates = coopFriends(coop.view);
+  const [crewOpen, setCrewOpen] = useState(false);
+  const coopKeyById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const se of mainItems) {
+      const exercise = exerciseById.get(se.exerciseId);
+      if (exercise) map.set(se.id, coopLiftKey(exercise));
+    }
+    return map;
+  }, [mainItems, exerciseById]);
+
   // Issue #231: no rest after the workout's final set — there's no next set
   // to rest for. Warm-ups don't count; they have their own timer. In a
   // superset (issue #228) the rest comes after each round, not each set, and
@@ -795,6 +875,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     setCancelling(true);
     try {
       await cancelSession(session);
+      void coop.leave();
       restTimer.skip();
       setTimer.clear();
       // Replace, not push: the cancelled session's URL shouldn't stay in
@@ -977,6 +1058,16 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
         onNameLongPress={onNameLongPress}
         injury={injuryFor(exercise)}
         onInjurySwap={hasLogged(item.id) ? undefined : () => setReplacingId(item.id)}
+        coopLines={
+          coopMates.length > 0 && coopKeyById.has(item.id) ? (
+            <CoopLiftLines
+              friends={coopMates}
+              liftKey={coopKeyById.get(item.id) as string}
+              units={settings.units}
+              onOpen={() => setCrewOpen(true)}
+            />
+          ) : null
+        }
         actions={[
           ...(hasLogged(item.id) ? [] : [replaceExerciseAction(() => setReplacingId(item.id))]),
           // Supersets are among the main exercises only (warm-ups return above).
@@ -1074,12 +1165,23 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
         </section>
       )}
 
-      {showsPaceTracker(settings) && (
+      {showsPaceTracker(settings) ? (
         <PaceTracker
           startedAt={session.startedAt}
           exercises={paceExercises}
           calibration={paceCalibration}
+          marks={coopMates.length > 0 ? <CoopBarMarks friends={coopMates} /> : null}
+          onMarksTap={coopMates.length > 0 ? () => setCrewOpen(true) : undefined}
         />
+      ) : (
+        coopMates.length > 0 && (
+          <CoopProgressBar
+            done={coopState?.setsDone ?? 0}
+            planned={coopState?.setsPlanned ?? null}
+            friends={coopMates}
+            onOpen={() => setCrewOpen(true)}
+          />
+        )
       )}
 
       {partnerName && (
@@ -1351,6 +1453,26 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
       )}
 
       {(viewingPartner || !(focusMode && focusedItem)) && timerBar(true)}
+      {crewOpen && coop.view && (
+        <CoopCrewSheet
+          view={coop.view}
+          me={coopState}
+          units={settings.units}
+          liftKey={coopState?.current ?? null}
+          liftName={coopState?.lifts.find((lift) => lift.key === coopState.current)?.name ?? null}
+          onCheer={(to, emoji) => void coop.cheer(to, emoji)}
+          onLeave={() => void coop.leave()}
+          onClose={() => setCrewOpen(false)}
+        />
+      )}
+      {coop.event && (
+        <CoopEventToast
+          event={coop.event}
+          units={settings.units}
+          onBump={(to) => void coop.cheer(to, "👊")}
+          onDone={coop.dismissEvent}
+        />
+      )}
     </main>
   );
 }

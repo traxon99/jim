@@ -1,3 +1,4 @@
+import { isCoopPagePath } from "@/lib/coop/link";
 import { isSharePagePath } from "@/lib/sharing/public-share";
 
 export const PORTAL_PATH = "/portal";
@@ -40,6 +41,8 @@ export function isInstallGateExempt(pathname: string, search: string): boolean {
   // A share link's page only reads the link (#638). Adding it to your
   // routines, the one part that writes to IndexedDB, stays in the installed app.
   if (isSharePagePath(pathname)) return true;
+  // A co-op link (#976) opened in Safari shows its code to enter in Jim.
+  if (isCoopPagePath(pathname)) return true;
   if (pathname === "/login" || pathname === "/signup") {
     const next = new URLSearchParams(search).get("next");
     return next != null && inWebArea(next);

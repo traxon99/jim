@@ -117,6 +117,13 @@ it from the disc size variable (`--day-disc` in `.calendar-week`), never from ro
   friends' screens and Strava.
 - **Outside services live on Settings → Connections** (#966), one row each with its own page, not in
   Account.
+- **Co-op stays out of the lifter's way** (#976). Friends lifting with you are tiny avatars riding
+  the workout's progress bar, plus one line per lift under "Last" with what they did; everything
+  else (each person, set-by-set compare, cheers, the link) waits in the crew sheet those open. A
+  friend's PR or cheer is a short capsule at the top, never a modal. The invite is the round
+  button beside Start on the start sheet; joining by code is "Join a friend" on the Lift header,
+  because an installed iPhone app can't be opened from a link, so the lobby shows the code, not
+  the URL. Co-op is in both Simple and Advanced: nothing shows until you invite or join.
 - **Advanced features hide in Simple mode.** A new setting or power-user feature gets a
   Simple-mode decision, Advanced (off) by default, with its switch on Settings → Advanced
   (#465, #641). Optional modes such as partner mode default off (#891).

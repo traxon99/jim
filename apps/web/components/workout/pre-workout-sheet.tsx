@@ -1,5 +1,6 @@
 "use client";
 
+import { CoopInvite } from "@/components/coop/coop-invite";
 import { CallMark } from "@/components/dpr/call-mark";
 import { ExerciseNameButton } from "@/components/exercises/exercise-name-button";
 import { FloatingCard } from "@/components/floating-card";
@@ -12,11 +13,13 @@ import {
   type IconComponent,
   MapPin,
   Play,
+  UserPlus,
   X,
 } from "@/components/icons/solar";
 import { PainCheckin } from "@/components/injuries/pain-checkin";
 import { SEGMENTED_TRACK, segmentClass } from "@/components/routines/plan-nav";
 import { RoutineIconTile } from "@/components/routines/routine-icon";
+import { getActiveCoop } from "@/lib/coop/active";
 import { db } from "@/lib/db/schema";
 import { type DprContext, dprBadge } from "@/lib/dpr/calls";
 import { useReadiness } from "@/lib/garmin/use-garmin";
@@ -90,6 +93,11 @@ export function PreWorkoutSheet({
     readiness.value.readiness.level === "low";
   const intensity = pickedIntensity ?? (lowToday ? "light" : DEFAULT_SESSION_INTENSITY);
   const [showAll, setShowAll] = useState(false);
+  // Co-op (issue #976): the invite button opens the lobby in place.
+  const [inviting, setInviting] = useState(() => {
+    const pending = getActiveCoop();
+    return pending?.sessionId === null && pending.routineId === routineId;
+  });
   const gyms = useGyms();
   const injuryData = useInjuries();
   const today = useTodayKey();
@@ -193,6 +201,8 @@ export function PreWorkoutSheet({
             </button>
           </div>
 
+          {inviting && <CoopInvite routineId={routineId} routineName={routineName} />}
+
           <div className="mx-[18px] mt-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] bg-zinc-100 dark:bg-zinc-800">
             <ul className="allow-pwa-select flex min-h-0 flex-1 flex-col divide-y divide-zinc-900/[0.08] overflow-y-auto overscroll-contain pl-3.5 dark:divide-white/[0.1]">
               {shownRows.map((row) => {
@@ -277,15 +287,27 @@ export function PreWorkoutSheet({
                 })}
               </fieldset>
             )}
-            <button
-              type="button"
-              onClick={() => onStart(context ? intensity : null, gymId)}
-              disabled={starting}
-              className="tinted-action press flex min-h-14 items-center justify-center gap-2 rounded-full bg-accent px-4 text-[17px] font-semibold text-accent-foreground disabled:opacity-50"
-            >
-              <Play className="h-[18px] w-[18px]" fill="currentColor" aria-hidden="true" />
-              Start workout
-            </button>
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => onStart(context ? intensity : null, gymId)}
+                disabled={starting}
+                className="tinted-action press flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full bg-accent px-4 text-[17px] font-semibold text-accent-foreground disabled:opacity-50"
+              >
+                <Play className="h-[18px] w-[18px]" fill="currentColor" aria-hidden="true" />
+                Start workout
+              </button>
+              {!inviting && (
+                <button
+                  type="button"
+                  aria-label="Lift together"
+                  onClick={() => setInviting(true)}
+                  className="press flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-zinc-900/[0.07] dark:bg-white/[0.12]"
+                >
+                  <UserPlus className="h-[26px] w-[26px]" aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
         </>
       )}

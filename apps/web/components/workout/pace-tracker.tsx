@@ -8,7 +8,7 @@ import {
   type PaceStatus,
   computePace,
 } from "@jim/core";
-import { useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 
 const WIDTH = 320;
 const HEIGHT = 112;
@@ -96,11 +96,17 @@ export function PaceTracker({
   startedAt,
   exercises,
   calibration = null,
+  marks = null,
+  onMarksTap,
 }: {
   startedAt: Date;
   exercises: readonly PaceExercise[];
   /** The plan learned from past workouts of this routine (issue #853). */
   calibration?: PaceCalibration | null;
+  /** Co-op friends riding the bar (issue #976), each `data-coop-mark`. */
+  marks?: ReactNode;
+  /** A tap on a friend's mark opens the crew sheet instead of the chart. */
+  onMarksTap?: () => void;
 }) {
   const now = useNow(TICK_MS);
   const gradientId = useId();
@@ -166,12 +172,15 @@ export function PaceTracker({
     <section aria-label="Workout pace" className="flex flex-col gap-2">
       <button
         type="button"
-        onClick={() => setExpanded((v) => !v)}
+        onClick={(event) => {
+          if (onMarksTap && (event.target as Element).closest("[data-coop-mark]")) onMarksTap();
+          else setExpanded((v) => !v);
+        }}
         aria-expanded={expanded}
         aria-controls={summaryId}
         className="flex min-h-11 flex-col justify-center gap-1.5 text-left"
       >
-        <span className={`flex h-1.5 w-full gap-0.5 ${style.tone}`} aria-hidden="true">
+        <span className={`relative flex h-1.5 w-full gap-0.5 ${style.tone}`} aria-hidden="true">
           {pace.setsPlanned <= MAX_SEGMENTS ? (
             Array.from({ length: pace.setsPlanned }, (_, i) => (
               <span
@@ -190,6 +199,7 @@ export function PaceTracker({
               />
             </span>
           )}
+          {marks}
         </span>
         <span className="flex items-center justify-between gap-2 text-sm tabular-nums">
           <span className={`font-semibold ${style.tone}`}>
