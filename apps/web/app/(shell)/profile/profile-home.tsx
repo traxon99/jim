@@ -2,7 +2,7 @@
 
 import { Avatar } from "@/components/friends/avatar";
 import { Lock, Pencil, Send, Settings, UserPlus } from "@/components/icons/solar";
-import { BackLink, FLOATING_BUTTON } from "@/components/page-header";
+import { FLOATING_BUTTON, PageHeader } from "@/components/page-header";
 import { ProfileBodyTab } from "@/components/profile/profile-body-tab";
 import { ProfileLiftHighlights } from "@/components/profile/profile-lift-highlights";
 import { ProfilePostCards } from "@/components/profile/profile-post-cards";
@@ -35,7 +35,7 @@ export function ProfileHome() {
   const [profile, setProfile] = useState<ProfilePayload | null>(null);
   const [lifts, setLifts] = useState<ProfileLiftHighlight[]>([]);
   const [shareOpen, setShareOpen] = useState(false);
-  const [posts, setPosts] = useState<OwnPost[] | null>(null);
+  const [posts, setPosts] = useState<OwnPost[] | { error: string } | null>(null);
 
   useEffect(() => {
     if (searchParams.get("share") === "1") setShareOpen(true);
@@ -51,8 +51,9 @@ export function ProfileHome() {
   }, [header.settings.units, today]);
 
   const loadPosts = useCallback(() => {
+    setPosts(null);
     void fetchOwnPosts().then((result) => {
-      if (result.ok) setPosts(result.value);
+      setPosts(result.ok ? result.value : { error: result.error });
     });
   }, []);
   useEffect(() => loadPosts(), [loadPosts]);
@@ -66,54 +67,53 @@ export function ProfileHome() {
 
   return (
     <main className="flex min-w-0 w-full flex-1 flex-col">
-      {/* Back, then the profile's actions in the top bar (#978): no title, the
-          name sits centered under the avatar below. */}
-      <header className="sticky top-(--top-inset) z-10 isolate flex w-full items-center gap-1 px-4 pt-3 pb-3">
-        <div aria-hidden="true" className="floating-header-backdrop" />
-        <BackLink href="/home" label="Friends" />
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
-          {header.sharePrivate && (
-            <span
-              className="flex min-h-11 min-w-9 items-center justify-center"
-              aria-label="Private profile"
+      <PageHeader
+        back={{ href: "/home", label: "Friends" }}
+        actions={
+          <>
+            {header.sharePrivate && (
+              <span
+                className="flex min-h-11 min-w-9 items-center justify-center"
+                aria-label="Private profile"
+              >
+                <Lock
+                  className="h-5 w-5 text-zinc-500 dark:text-zinc-400"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              </span>
+            )}
+            <Link href="/friends" aria-label="Add friend" data-ripple className={FLOATING_BUTTON}>
+              <UserPlus className={ICON} strokeWidth={1.75} aria-hidden="true" />
+            </Link>
+            <button
+              type="button"
+              aria-label="Share profile"
+              data-ripple
+              className={FLOATING_BUTTON}
+              onClick={() => setShareOpen(true)}
             >
-              <Lock
-                className="h-5 w-5 text-zinc-500 dark:text-zinc-400"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-            </span>
-          )}
-          <Link href="/friends" aria-label="Add friend" data-ripple className={FLOATING_BUTTON}>
-            <UserPlus className={ICON} strokeWidth={1.75} aria-hidden="true" />
-          </Link>
-          <button
-            type="button"
-            aria-label="Share profile"
-            data-ripple
-            className={FLOATING_BUTTON}
-            onClick={() => setShareOpen(true)}
-          >
-            <Send className={ICON} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-          <Link
-            href="/profile/settings/account"
-            aria-label="Edit profile"
-            data-ripple
-            className={FLOATING_BUTTON}
-          >
-            <Pencil className={ICON} strokeWidth={1.75} aria-hidden="true" />
-          </Link>
-          <Link
-            href="/profile/settings?from=profile"
-            aria-label="Settings"
-            data-ripple
-            className={FLOATING_BUTTON}
-          >
-            <Settings className={ICON} strokeWidth={1.75} aria-hidden="true" />
-          </Link>
-        </div>
-      </header>
+              <Send className={ICON} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+            <Link
+              href="/profile/settings/account"
+              aria-label="Edit profile"
+              data-ripple
+              className={FLOATING_BUTTON}
+            >
+              <Pencil className={ICON} strokeWidth={1.75} aria-hidden="true" />
+            </Link>
+            <Link
+              href="/profile/settings?from=profile"
+              aria-label="Settings"
+              data-ripple
+              className={FLOATING_BUTTON}
+            >
+              <Settings className={ICON} strokeWidth={1.75} aria-hidden="true" />
+            </Link>
+          </>
+        }
+      />
 
       <div className="flex w-full flex-col gap-3 px-4 pt-1">
         <div className="flex flex-col items-center gap-1 text-center">
@@ -150,7 +150,9 @@ export function ProfileHome() {
         <ProfileSegments active={tab} onChange={setTab} />
       </div>
       <div className="flex flex-1 flex-col pt-3 pb-6">
-        {tab === "posts" && <ProfilePostCards posts={posts} onPosted={loadPosts} />}
+        {tab === "posts" && (
+          <ProfilePostCards posts={posts} onPosted={loadPosts} onRetry={loadPosts} />
+        )}
         {tab === "records" && <ProfileRecordsTab mode="own" />}
         {tab === "body" && <ProfileBodyTab />}
       </div>

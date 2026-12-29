@@ -130,8 +130,9 @@ it from the disc size variable (`--day-disc` in `.calendar-week`), never from ro
   today ringed), and Workouts · Streak · Friends in one card. The tabs are a labelled segmented
   control. Posts are one card each; before the first post, the last workout waits as a dashed
   card with a "Share with friends" pill (friends' avatars, round send button) inside it, so an
-  unposted workout never looks like a posted one. Body sections are cards with a Log / Add pill
-  on the row when empty, never a "No … yet" line.
+  unposted workout never looks like a posted one; that pill is a capsule inside a card, an
+  exception to §2 Jackson picked. Body is one grouped list, a row per section with a Log / Add
+  pill on it when empty, never a "No … yet" line.
 - **Advanced features hide in Simple mode.** A new setting or power-user feature gets a
   Simple-mode decision, Advanced (off) by default, with its switch on Settings → Advanced
   (#465, #641). Optional modes such as partner mode default off (#891).

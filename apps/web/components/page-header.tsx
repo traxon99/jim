@@ -50,7 +50,8 @@ export function PageHeader({
   back,
   actions,
 }: {
-  title: string;
+  /** Left out on a screen that names itself in its body, like your Profile (#978). */
+  title?: string;
   /** A small line above the title, like today's date on Lift (#787). */
   eyebrow?: string;
   /** Where the back button leads, shown as a pill before the title. */
@@ -64,10 +65,12 @@ export function PageHeader({
       {back && <BackLink href={back.href} label={back.label} />}
       {/* Beside actions the title keeps its width and they shrink; alone, a
           long title wraps rather than running off the edge (issue #327). */}
-      <div className={`${actions ? "shrink-0" : "min-w-0"} flex flex-col`}>
-        {eyebrow && <span className={SECTION_LABEL}>{eyebrow}</span>}
-        <h1 className="text-[34px] leading-[1.06] font-bold tracking-[-0.028em]">{title}</h1>
-      </div>
+      {title !== undefined && (
+        <div className={`${actions ? "shrink-0" : "min-w-0"} flex flex-col`}>
+          {eyebrow && <span className={SECTION_LABEL}>{eyebrow}</span>}
+          <h1 className="text-[34px] leading-[1.06] font-bold tracking-[-0.028em]">{title}</h1>
+        </div>
+      )}
       {actions && (
         <div className="flex min-w-0 flex-1 items-center justify-end gap-2">{actions}</div>
       )}

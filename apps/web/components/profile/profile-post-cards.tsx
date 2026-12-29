@@ -98,16 +98,33 @@ function Stat({ label, unit, children }: { label: string; unit?: string; childre
 export function ProfilePostCards({
   posts,
   onPosted,
+  onRetry,
 }: {
-  /** Null while loading. */
-  posts: readonly OwnPost[] | null;
+  /** Null while loading; an error when the load failed. */
+  posts: readonly OwnPost[] | { error: string } | null;
   onPosted: () => void;
+  onRetry: () => void;
 }) {
   const list = useSessionList();
   const settings = useLiveQuery(() => db.settings.get("me"), []) ?? DEFAULT_SETTINGS;
   const routines = useLiveQuery(() => db.routines.toArray(), []);
   const { load } = useFriends();
 
+  if (posts !== null && "error" in posts) {
+    return (
+      <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
+        <p className="text-sm text-zinc-500 dark:text-zinc-500">{posts.error}</p>
+        <button
+          type="button"
+          data-ripple
+          onClick={onRetry}
+          className="press flex min-h-11 items-center rounded-full bg-accent px-5 text-sm font-semibold text-accent-foreground"
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
   if (posts === null || !list) return null;
 
   const entryById = new Map(list.entries.map((entry) => [entry.id, entry]));
