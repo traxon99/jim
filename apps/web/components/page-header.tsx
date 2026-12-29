@@ -30,9 +30,24 @@ export const PAGE_BODY = "flex w-full flex-1 flex-col gap-5 px-4 pt-2 pb-6";
  * pushed page has a way out in the installed PWA, which has no browser
  * chrome or swipe-back.
  */
-export function BackLink({ href, label }: { href: string; label: string }) {
+export function BackLink({
+  href,
+  label,
+  onClick,
+}: {
+  href: string;
+  label: string;
+  /** Handles the tap itself, e.g. a view switched in place with pushState (#980). */
+  onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
+}) {
   return (
-    <Link href={href} aria-label={`Back to ${label}`} data-ripple className={FLOATING_BUTTON}>
+    <Link
+      href={href}
+      onClick={onClick}
+      aria-label={`Back to ${label}`}
+      data-ripple
+      className={FLOATING_BUTTON}
+    >
       <ChevronLeft className="h-6 w-6" strokeWidth={1.75} aria-hidden="true" />
     </Link>
   );
@@ -55,14 +70,18 @@ export function PageHeader({
   /** A small line above the title, like today's date on Lift (#787). */
   eyebrow?: string;
   /** Where the back button leads, shown as a pill before the title. */
-  back?: { href: string; label: string };
+  back?: {
+    href: string;
+    label: string;
+    onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
+  };
   /** Buttons pinned to the right; style them with FLOATING_BUTTON. */
   actions?: React.ReactNode;
 }) {
   return (
     <header className="sticky top-(--top-inset) z-10 isolate flex w-full items-center gap-3 px-4 pt-3 pb-3 text-left">
       <div aria-hidden="true" className="floating-header-backdrop" />
-      {back && <BackLink href={back.href} label={back.label} />}
+      {back && <BackLink href={back.href} label={back.label} onClick={back.onClick} />}
       {/* Beside actions the title keeps its width and they shrink; alone, a
           long title wraps rather than running off the edge (issue #327). */}
       {title !== undefined && (

@@ -13,6 +13,7 @@ import {
   dprWhyLine,
   formatLogEntry,
 } from "@/lib/dpr/calls";
+import { rotationWord } from "@/lib/dpr/overview";
 import {
   activePlateauStep,
   e1rmSeries,
@@ -60,6 +61,10 @@ export function LiftCard({
     (p) => p.date >= new Date(context.block.startedAt.getTime() - 28 * 24 * 60 * 60 * 1000),
   );
   const prediction = predictedE1rm(context.snapshot.history, lift.exerciseId, context.now);
+  // The rotation's own pick, not the call's `held` flag, which only an UP call sets (#980).
+  const rotation = context.rotation?.rotating
+    ? rotationWord(context.rotation.lifts.find((entry) => entry.exerciseId === lift.exerciseId))
+    : null;
   const log = liftDecisionLog({
     snapshot: context.snapshot,
     exerciseId: lift.exerciseId,
@@ -85,9 +90,9 @@ export function LiftCard({
           )}
         </h3>
         <div className="flex shrink-0 items-center gap-1.5">
-          {context.rotation?.rotating && !call?.deloadWeek && (
+          {rotation && !call?.deloadWeek && (
             <span className="rounded-full border border-zinc-300 px-2 py-0.5 text-xs font-medium text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
-              {call?.held ? "Held" : "Pushed"}
+              {rotation}
             </span>
           )}
           {progress.status && <StatusPill status={progress.status} />}

@@ -28,7 +28,7 @@ export const NOTIFICATION_BADGE_URL = "/icons/badge";
  * `shouldSendReleasePush`).
  */
 export const LATEST_RELEASE_NOTE =
-  "A cleaner Profile: your week at a glance, posts as cards, and share your last workout right from it.";
+  "A cleaner Progression page: your week at a glance, one row per lift, and every setting in one sheet.";
 
 /** At most one "What's new" push per this long (issue #668). */
 export const RELEASE_PUSH_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;
