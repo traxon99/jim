@@ -3,6 +3,7 @@
 import { AchievementBadge } from "@/components/achievements/achievement-badge";
 import { PR_KIND_LABELS, formatPrValue } from "@/components/history/pr-badges";
 import { PrList } from "@/components/history/pr-list";
+import { SECTION_LABEL } from "@/components/page-header";
 import { AchievementShareButton } from "@/components/share-card/achievement-share-button";
 import type { FriendRecordRow } from "@/lib/friends/types";
 import { useAchievements } from "@/lib/history/use-achievements";
@@ -45,20 +46,24 @@ function OwnRecordsTab() {
   }
 
   return (
-    <div className="flex flex-col gap-5 px-4 py-4">
+    <div className="flex flex-col gap-5 px-4 pb-4">
       {earned.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold text-zinc-500 dark:text-zinc-500">Achievements</h3>
-          <ul className="grid grid-cols-4 gap-2">
+          <h3 className={`flex items-baseline justify-between px-1 ${SECTION_LABEL}`}>
+            Achievements
+            <span className="normal-case tracking-normal font-medium">{earned.length}</span>
+          </h3>
+          {/* One sideways strip of earned badges (#978), newest first. */}
+          <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {earned.map((achievement) => (
-              <li key={achievement.id}>
+              <li key={achievement.id} className="w-[66px] shrink-0">
                 {/* Tapping an earned badge opens its share image (issue #838). */}
                 <AchievementShareButton
                   achievement={achievement}
                   className="flex w-full flex-col items-center gap-1 rounded-lg"
                 >
-                  <AchievementBadge achievement={achievement} size="md" />
-                  <span className="line-clamp-2 text-center text-[10px] leading-tight">
+                  <AchievementBadge achievement={achievement} size="lg" />
+                  <span className="line-clamp-2 text-center text-xs font-semibold leading-tight">
                     {achievement.title}
                   </span>
                 </AchievementShareButton>
@@ -69,7 +74,7 @@ function OwnRecordsTab() {
       )}
       {cardio.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h3 className="text-sm font-semibold text-zinc-500 dark:text-zinc-500">Cardio</h3>
+          <h3 className={`px-1 ${SECTION_LABEL}`}>Cardio</h3>
           <ul className="grid grid-cols-4 gap-x-2 gap-y-3">
             {cardio.map((achievement) => (
               <li key={achievement.id}>

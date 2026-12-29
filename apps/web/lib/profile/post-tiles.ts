@@ -1,6 +1,6 @@
 import type { FeedItem } from "@/lib/friends/feed";
 import { RECORD_TINT, formatVolume, postTint, timeAgo } from "@/lib/friends/post-media";
-import type { FriendWorkout, OwnPost } from "@/lib/friends/types";
+import type { FriendWorkout } from "@/lib/friends/types";
 
 export interface ProfilePostTile {
   id: string;
@@ -42,16 +42,4 @@ export function profileTilesFromFeed(items: readonly FeedItem[]): ProfilePostTil
       href: null,
     };
   });
-}
-
-/** Own shared posts as tiles; workout posts link to History when we know the session. */
-export function profileTilesFromOwnPosts(posts: readonly OwnPost[]): ProfilePostTile[] {
-  return posts.map((post) => ({
-    id: post.postId,
-    title: post.title,
-    subtitle: timeAgo(post.createdAt),
-    tintClass: `bg-linear-to-br ${RECORD_TINT}`,
-    hasPr: post.kind === "record",
-    href: post.sessionId ? `/history/${post.sessionId}` : null,
-  }));
 }

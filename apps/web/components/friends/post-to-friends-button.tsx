@@ -18,12 +18,15 @@ export function PostToFriendsButton({
   label = "Post to friends",
   className,
   children,
+  onPosted,
 }: {
   draft: Shareable;
   label?: string;
   className?: string;
   /** Replaces the icon and label inside the button; `label` becomes its accessible name. */
   children?: ReactNode;
+  /** Runs once the post is live, so a list showing it can reload. */
+  onPosted?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [posted, setPosted] = useState(false);
@@ -52,7 +55,10 @@ export function PostToFriendsButton({
         <ComposePostCard
           draft={draft}
           onClose={() => setOpen(false)}
-          onPosted={() => setPosted(true)}
+          onPosted={() => {
+            setPosted(true);
+            onPosted?.();
+          }}
         />
       )}
     </>
