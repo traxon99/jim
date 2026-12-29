@@ -1,5 +1,6 @@
 "use client";
 
+import { ExerciseNameButton } from "@/components/exercises/exercise-name-button";
 import { ChevronRight } from "@/components/icons/solar";
 import { SECTION_LABEL } from "@/components/page-header";
 import type { DprBlockRow } from "@/lib/db/schema";
@@ -276,7 +277,11 @@ export function PrpForecastCard({
         {rows.map(({ view, goal, now, estimated }) => (
           <li key={view.lift.id} className="flex flex-col gap-1.5">
             <span className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="min-w-0 truncate font-semibold">{view.name}</span>
+              <span className="min-w-0 truncate font-semibold">
+                <ExerciseNameButton exerciseId={view.lift.exerciseId} userId={view.lift.userId}>
+                  {view.name}
+                </ExerciseNameButton>
+              </span>
               <span className="shrink-0 text-zinc-500 tabular-nums dark:text-zinc-400">
                 {Math.round(now)} → {Math.round(goal)} {units}
               </span>

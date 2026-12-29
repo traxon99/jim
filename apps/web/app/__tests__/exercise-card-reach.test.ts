@@ -15,6 +15,8 @@ const LISTS = [
   "components/garmin/workout-heart-rate.tsx",
   "components/dpr/lift-card.tsx",
   "components/dpr/prp-lift-detail.tsx",
+  "components/dpr/prp-overview.tsx",
+  "components/dpr/phase-settings-sheet.tsx",
   "components/dpr/block-recap.tsx",
   "components/programs/program-generator.tsx",
   "components/programs/program-progress.tsx",

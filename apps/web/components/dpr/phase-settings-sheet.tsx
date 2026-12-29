@@ -1,6 +1,7 @@
 "use client";
 
 import { ExercisePicker } from "@/components/exercise-picker";
+import { ExerciseNameButton } from "@/components/exercises/exercise-name-button";
 import { FloatingCard } from "@/components/floating-card";
 import { SheetClose } from "@/components/garmin/sheet-close";
 import { ArrowUpDown, ChevronRight, CircleMinus, Plus } from "@/components/icons/solar";
@@ -190,7 +191,12 @@ export function PhaseSettingsSheet({
                         type="button"
                         aria-label={`Remove ${name(exerciseId)}`}
                         disabled={saving || focus.length <= 1}
-                        onClick={() => void saveFocus(focus.filter((id) => id !== exerciseId))}
+                        onClick={() => {
+                          // Its baseline and goal don't come back if it's added again.
+                          if (confirm(`Remove ${name(exerciseId)} from this ${unit}?`)) {
+                            void saveFocus(focus.filter((id) => id !== exerciseId));
+                          }
+                        }}
                         className={`${ROUND_BUTTON} text-red-600 dark:text-red-500`}
                       >
                         <CircleMinus className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
@@ -201,7 +207,9 @@ export function PhaseSettingsSheet({
                         }`}
                       >
                         <span className="min-w-0 flex-1 truncate text-base">
-                          {name(exerciseId)}
+                          <ExerciseNameButton exerciseId={exerciseId} userId={block.userId}>
+                            {name(exerciseId)}
+                          </ExerciseNameButton>
                         </span>
                         {showTiers && exercise && (
                           <TierSelect
@@ -283,7 +291,7 @@ export function PhaseSettingsSheet({
                         changeRotation(settings.dprRotation, { count: null }, rotation.week),
                       )
                     }
-                    className={`press flex h-8 shrink-0 items-center rounded-full px-3 text-sm font-semibold ${
+                    className={`press flex h-8 shrink-0 items-center rounded-control px-3 text-sm font-semibold ${
                       config.count === null
                         ? "bg-accent text-accent-foreground"
                         : "bg-zinc-900/[0.07] dark:bg-white/[0.12]"

@@ -237,7 +237,7 @@ export function ProgressionHome({ userId }: { userId: string }) {
             type="button"
             disabled={busy}
             onClick={() => void run(() => completeBlock(block))}
-            className="min-h-11 rounded-full bg-accent px-4 text-sm font-medium text-accent-foreground disabled:opacity-50"
+            className="min-h-11 rounded-control bg-accent px-4 text-sm font-medium text-accent-foreground disabled:opacity-50"
           >
             Start next {unit}
           </button>
