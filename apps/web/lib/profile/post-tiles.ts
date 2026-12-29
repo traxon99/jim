@@ -43,15 +43,3 @@ export function profileTilesFromFeed(items: readonly FeedItem[]): ProfilePostTil
     };
   });
 }
-
-/** Own shared posts as tiles; workout posts link to History when we know the session. */
-export function profileTilesFromOwnPosts(posts: readonly OwnPost[]): ProfilePostTile[] {
-  return posts.map((post) => ({
-    id: post.postId,
-    title: post.title,
-    subtitle: timeAgo(post.createdAt),
-    tintClass: `bg-linear-to-br ${RECORD_TINT}`,
-    hasPr: post.kind === "record",
-    href: post.sessionId ? `/history/${post.sessionId}` : null,
-  }));
-}
