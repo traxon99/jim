@@ -412,10 +412,13 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     for (const exerciseId of freshExerciseIds ?? []) {
       const exercise = exerciseById.get(exerciseId);
       if (!exercise || isCardioExercise(exercise)) continue;
+      // A custom rule plans its own sets and reps.
+      const target = targetByExerciseId.get(exerciseId);
+      if (target && ruleOf(target) !== null) continue;
       map.set(exerciseId, starterSets(exercise, starterSetCount));
     }
     return map;
-  }, [freshExerciseIds, exerciseById, starterSetCount]);
+  }, [freshExerciseIds, exerciseById, targetByExerciseId, starterSetCount]);
 
   // A main exercise is done once its working sets are: warm-up sets, from
   // the ⋯ menu or a set switched to one, ride on top of the routine's

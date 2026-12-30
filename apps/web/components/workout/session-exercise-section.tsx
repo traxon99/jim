@@ -310,12 +310,18 @@ export function SessionExerciseSection({
   const restSeconds =
     item.restSeconds ?? target?.targetRestSeconds ?? (Number(settings.defaultRestSeconds) || 90);
 
-  // A never-done lift's rep range (issue #992), unless the routine says.
+  // A never-done lift's rep range (issue #992), unless the routine
+  // says: PRP's own range when it runs the lift.
   const starterReps =
-    target?.targetRepsLow == null && target?.targetRepsHigh == null
-      ? (starter?.reps ?? null)
+    starter?.reps && target?.targetRepsLow == null && target?.targetRepsHigh == null
+      ? (dpr?.repRange ?? starter.reps)
       : null;
 
+  const targetRepsText = starterReps
+    ? formatRepRange(starterReps.low, starterReps.high)
+    : target?.targetRepsLow != null && target.targetRepsHigh != null
+      ? formatRepRange(target.targetRepsLow, target.targetRepsHigh)
+      : (target?.targetRepsLow ?? target?.targetRepsHigh ?? null);
   // The routine's target weight is the starting point for an exercise with
   // no history yet (the weekly auto-increment it once drove is replaced by
   // DPR, issue #217).
@@ -546,7 +552,11 @@ export function SessionExerciseSection({
     setNumberLabels([...sets.map((set) => set.kind), nextDraft.kind]).at(-1) ??
     "1";
   const suggestionReps =
-    parseSetDraftNumber(nextDraft.reps) ?? previous?.reps ?? target?.targetRepsLow ?? 5;
+    parseSetDraftNumber(nextDraft.reps) ??
+    previous?.reps ??
+    target?.targetRepsLow ??
+    starterReps?.low ??
+    5;
   const barWeight = Number(settings.defaultBarWeight) || 0;
   const plates = useMemo(
     () => settings.availablePlates.map(Number).filter((plate) => plate > 0),
@@ -1037,11 +1047,7 @@ export function SessionExerciseSection({
         <p className={sizes.meta}>
           {/* "3 × 5" for a fixed rep target, like the preview (#991). */}
           Target: {target?.targetSets ?? starter?.sets ?? "—"}
-          {starterReps
-            ? ` × ${formatRepRange(starterReps.low, starterReps.high)}`
-            : target?.targetRepsLow != null && target.targetRepsHigh != null
-              ? ` × ${formatRepRange(target.targetRepsLow, target.targetRepsHigh)}`
-              : ` × ${target?.targetRepsLow ?? target?.targetRepsHigh ?? "—"}`}
+          {targetRepsText ? ` × ${targetRepsText}` : starter ? " sets" : " × —"}
         </p>
       )}
 

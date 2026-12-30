@@ -39,6 +39,7 @@ beforeEach(async () => {
   testDb = createTestDb("previous-set-lookup");
   await testDb.sessions.bulkAdd([
     { ...sync, id: "past", startedAt: T0 } as SessionRow,
+    { ...sync, id: "skipped", startedAt: new Date("2026-12-27T12:00:00Z") } as SessionRow,
     { ...sync, id: "now", startedAt: new Date("2026-12-30T12:00:00Z") } as SessionRow,
   ]);
 });
@@ -51,6 +52,8 @@ describe("exercisesWithoutHistory", () => {
   it("keeps only the lifts with no working sets from an earlier workout", async () => {
     await addLift("past", "squat", "working");
     await addLift("past", "row", "warmup");
+    // Skipped last time, but done before that.
+    await addLift("skipped", "squat", null);
     // Logging it today doesn't make it a lift with history.
     await addLift("now", "curl", "working");
     await addLift("now", "squat", null);
