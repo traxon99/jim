@@ -133,6 +133,11 @@ it from the disc size variable (`--day-disc` in `.calendar-week`), never from ro
   unposted workout never looks like a posted one; that pill is a capsule inside a card, an
   exception to §2 Jackson picked. Body is one grouped list, a row per section with a Log / Add
   pill on it when empty, never a "No … yet" line.
+- **A program is edited where it's viewed** (#1023). Its page saves as you go: the name is the title,
+  typed in place, then the status card, the schedule, Weeks and grouped settings, with Delete program as the
+  last row. New program is the same page over a draft, with one Create program button and no second
+  step. Days use Plan's row look; tapping one opens a bottom sheet with the routine, Rest, New routine
+  and dropdown rows. A choice whose list can grow (warm-ups) is a dropdown row, never chips.
 - **Advanced features hide in Simple mode.** A new setting or power-user feature gets a
   Simple-mode decision, Advanced (off) by default, with its switch on Settings → Advanced
   (#465, #641). Optional modes such as partner mode default off (#891).

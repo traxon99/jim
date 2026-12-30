@@ -4,8 +4,10 @@ import Link from "next/link";
  * An iOS segmented control (#787): a grey track with one solid thumb. Shared
  * by Plan's segments and the routine library's views.
  */
-export const SEGMENTED_TRACK =
-  "grid grid-cols-3 gap-0.5 rounded-seg bg-zinc-900/[0.07] p-1 dark:bg-white/[0.12]";
+export const SEGMENTED_TRACK_BASE =
+  "grid gap-0.5 rounded-seg bg-zinc-900/[0.07] p-1 dark:bg-white/[0.12]";
+/** The usual three segments; other counts add their own columns to the base. */
+export const SEGMENTED_TRACK = `${SEGMENTED_TRACK_BASE} grid-cols-3`;
 
 export function segmentClass(active: boolean): string {
   return `flex min-h-11 items-center justify-center rounded-control text-sm tracking-[-0.01em] ${

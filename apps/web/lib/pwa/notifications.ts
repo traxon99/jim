@@ -28,7 +28,7 @@ export const NOTIFICATION_BADGE_URL = "/icons/badge";
  * `shouldSendReleasePush`).
  */
 export const LATEST_RELEASE_NOTE =
-  "New lifts start with sets and a rep range ready to go, and you can pick your default set count in Workout settings.";
+  "Building a program takes one page now: tap a day to pick its routine and warm-up, and edit any program right where you view it.";
 
 /** At most one "What's new" push per this long (issue #668). */
 export const RELEASE_PUSH_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;
