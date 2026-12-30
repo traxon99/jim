@@ -559,7 +559,28 @@ export function SessionExerciseSection({
   const logGuard = useLogGuard(sets);
 
   function logRow(index: number) {
+    // Checked before the log guard, so a refused row never holds it (#985).
+    const problem = rowProblemFor(index);
+    if (problem) {
+      setRowProblem({ index, ...problem });
+      return Promise.resolve();
+    }
+    setRowProblem(null);
     return logGuard.run(() => saveRow(index)).catch(showSetValueError(index));
+  }
+
+  function resolvedRowValues(index: number) {
+    const draft = draftFor(index);
+    return {
+      weight: parseSetDraftNumber(draft.weight) ?? parseSetDraftNumber(suggestedWeightFor(index)),
+      reps: parseSetDraftNumber(draft.reps) ?? fallbackRepsFor(index),
+    };
+  }
+
+  function rowProblemFor(index: number): SetDraftProblem | null {
+    return setDraftProblem(draftFor(index), resolvedRowValues(index), {
+      requiresWeight: requiresWeight && kindAt(index) !== "warmup",
+    });
   }
 
   // A set value that can't be logged shows under the table, by its box
@@ -573,19 +594,7 @@ export function SessionExerciseSection({
 
   async function saveRow(index: number) {
     const draft = draftFor(index);
-    const weight =
-      parseSetDraftNumber(draft.weight) ?? parseSetDraftNumber(suggestedWeightFor(index));
-    const reps = parseSetDraftNumber(draft.reps) ?? fallbackRepsFor(index);
-    const problem = setDraftProblem(
-      draft,
-      { weight, reps },
-      { requiresWeight: requiresWeight && kindAt(index) !== "warmup" },
-    );
-    if (problem) {
-      setRowProblem({ index, ...problem });
-      return;
-    }
-    setRowProblem(null);
+    const { weight, reps } = resolvedRowValues(index);
     const { set, prs } = await completeSet({
       userId,
       sessionExerciseId: item.id,

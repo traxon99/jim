@@ -126,14 +126,14 @@ import { usePaceCalibration } from "./use-pace-calibration";
 import { WarmupBlock } from "./warmup-block";
 import { WarmupExerciseSection } from "./warmup-exercise-section";
 
+/** How long after the last keystroke session notes save (issue #987). */
+const NOTES_SAVE_DELAY_MS = 600;
+
 /**
  * How many sets an exercise plans: the routine's target plus any warm-up
  * sets added from its ⋯ menu (issue #271). Null when there's neither, and
  * with warm-ups but no target, at least one working set after them.
  */
-/** How long after the last keystroke session notes save (issue #987). */
-const NOTES_SAVE_DELAY_MS = 600;
-
 function plannedSetCountFor(
   item: SessionExerciseRow,
   target: Pick<RoutineExerciseRow, "targetSets"> | undefined,
