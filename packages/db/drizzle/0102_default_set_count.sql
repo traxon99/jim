@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "default_set_count" smallint DEFAULT 3 NOT NULL;

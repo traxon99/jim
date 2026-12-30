@@ -191,6 +191,7 @@ export type SettingsRow = Pick<
   | "defaultBarWeight"
   | "availablePlates"
   | "defaultRestSeconds"
+  | "defaultSetCount"
   | "weekStart"
   | "weeklyWorkoutGoal"
   | "colorScheme"

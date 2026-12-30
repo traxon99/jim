@@ -1,5 +1,5 @@
 import type { SettingsRow } from "@/lib/db/schema";
-import { DEFAULT_AUTO_END_MINUTES } from "@jim/core";
+import { DEFAULT_AUTO_END_MINUTES, DEFAULT_SET_COUNT } from "@jim/core";
 
 /** Mirrors packages/db's `users` table column defaults exactly. */
 export const DEFAULT_SETTINGS: SettingsRow = {
@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS: SettingsRow = {
   defaultBarWeight: "45",
   availablePlates: ["45", "35", "25", "10", "5", "2.5"],
   defaultRestSeconds: 90,
+  defaultSetCount: DEFAULT_SET_COUNT,
   weekStart: 0,
   weeklyWorkoutGoal: 3,
   colorScheme: "system",

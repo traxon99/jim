@@ -1,5 +1,6 @@
 import {
   isValidAutoEndMinutes,
+  isValidDefaultSetCount,
   isValidPlateauConfig,
   isValidRotationConfig,
   isValidTimeZone,
@@ -39,6 +40,7 @@ export interface SettingsPayload {
   defaultBarWeight: string;
   availablePlates: string[];
   defaultRestSeconds: number;
+  defaultSetCount: number;
   weekStart: number;
   weeklyWorkoutGoal: number;
   colorScheme: "system" | "light" | "dark";
@@ -97,6 +99,7 @@ export function toSettingsPayload(row: typeof users.$inferSelect): SettingsPaylo
     defaultBarWeight: row.defaultBarWeight,
     availablePlates: row.availablePlates,
     defaultRestSeconds: row.defaultRestSeconds,
+    defaultSetCount: row.defaultSetCount,
     weekStart: row.weekStart,
     weeklyWorkoutGoal: row.weeklyWorkoutGoal,
     colorScheme: row.colorScheme,
@@ -170,6 +173,9 @@ export function isValidSettingsPatch(body: unknown): body is Partial<SettingsPay
   if ("defaultRestSeconds" in candidate) {
     const n = candidate.defaultRestSeconds;
     if (typeof n !== "number" || !Number.isInteger(n) || n < 0) return false;
+  }
+  if ("defaultSetCount" in candidate && !isValidDefaultSetCount(candidate.defaultSetCount)) {
+    return false;
   }
   if ("weekStart" in candidate) {
     const n = candidate.weekStart;
@@ -365,6 +371,7 @@ export function toSettingsColumns(
     patch.availablePlates = body.availablePlates.map(String);
   }
   if (body.defaultRestSeconds !== undefined) patch.defaultRestSeconds = body.defaultRestSeconds;
+  if (body.defaultSetCount !== undefined) patch.defaultSetCount = body.defaultSetCount;
   if (body.weekStart !== undefined) patch.weekStart = body.weekStart;
   if (body.weeklyWorkoutGoal !== undefined) patch.weeklyWorkoutGoal = body.weeklyWorkoutGoal;
   if (body.timeZone !== undefined) patch.timeZone = body.timeZone;

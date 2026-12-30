@@ -55,11 +55,13 @@ import {
 import { ruleCallFor, ruleOf } from "@/lib/progression/calls";
 import { useRuleSnapshot } from "@/lib/progression/use-rule-snapshot";
 import { cancelSession, finalizeSession } from "@/lib/sessions/finalize-session";
+import { exercisesWithoutHistory } from "@/lib/sessions/previous-set-lookup";
 import { suggestExercisesFromDb } from "@/lib/sessions/smart-workout";
 import { useRestTimer } from "@/lib/sessions/use-rest-timer";
 import { useSetTimer } from "@/lib/sessions/use-set-timer";
 import {
   DEFAULT_SETTINGS,
+  defaultSetCount,
   showsInjuryHints,
   showsPaceTracker,
   showsPartnerMode,
@@ -79,6 +81,7 @@ import { useTempoCues } from "@/lib/workout/use-tempo-cues";
 import {
   type PaceExercise,
   SET_READY_SECONDS,
+  type StarterSets,
   type SupersetChange,
   type Tempo,
   coopLiftKey,
@@ -102,6 +105,7 @@ import {
   resolveCurrentRows,
   resolveFocusedExerciseIndex,
   resolveNextSetExerciseIndex,
+  starterSets,
   supersetBlocks,
   supersetFollowUp,
   supersetLabels,
@@ -395,6 +399,24 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     return map;
   }, [rawSets]);
 
+  // Starter sets (issue #992): a main lift never done before plans the
+  // default set count and a rep range where the routine gives no target.
+  const liftIdsKey = [...new Set(mainItems.map((se) => se.exerciseId))].sort().join(",");
+  const freshExerciseIds = useLiveQuery(
+    () => exercisesWithoutHistory(liftIdsKey ? liftIdsKey.split(",") : [], id),
+    [liftIdsKey, id],
+  );
+  const starterSetCount = defaultSetCount(settings);
+  const starterByExerciseId = useMemo(() => {
+    const map = new Map<string, StarterSets>();
+    for (const exerciseId of freshExerciseIds ?? []) {
+      const exercise = exerciseById.get(exerciseId);
+      if (!exercise || isCardioExercise(exercise)) continue;
+      map.set(exerciseId, starterSets(exercise, starterSetCount));
+    }
+    return map;
+  }, [freshExerciseIds, exerciseById, starterSetCount]);
+
   // A main exercise is done once its working sets are: warm-up sets, from
   // the ⋯ menu or a set switched to one, ride on top of the routine's
   // target rather than counting toward it. A warm-up block's exercises log
@@ -415,7 +437,10 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
           : (workingSetCountBySessionExerciseId.get(se.id) ?? 0),
         targetSetCount: isWarmupItem
           ? plannedSetCountFor(se, target)
-          : (dprVolumeSets(dprContext, se.exerciseId, target) ?? target?.targetSets ?? null),
+          : (dprVolumeSets(dprContext, se.exerciseId, target) ??
+            target?.targetSets ??
+            starterByExerciseId.get(se.exerciseId)?.sets ??
+            null),
       };
     });
   }, [
@@ -425,6 +450,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     setCompletedAtBySessionExerciseId,
     workingSetCountBySessionExerciseId,
     targetByExerciseId,
+    starterByExerciseId,
     dprContext,
   ]);
 
@@ -527,13 +553,14 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     () =>
       mainItems.map((se) => {
         const target = targetByExerciseId.get(se.exerciseId);
-        const volumeSets = dprVolumeSets(dprContext, se.exerciseId, target);
+        const targetSets =
+          dprVolumeSets(dprContext, se.exerciseId, target) ??
+          target?.targetSets ??
+          starterByExerciseId.get(se.exerciseId)?.sets ??
+          null;
         return {
           exerciseId: se.exerciseId,
-          targetSetCount: plannedSetCountFor(
-            se,
-            volumeSets === null ? target : { targetSets: volumeSets },
-          ),
+          targetSetCount: plannedSetCountFor(se, { targetSets }),
           restSeconds: se.restSeconds ?? target?.targetRestSeconds ?? defaultRestSeconds,
           setCompletedAt: setCompletedAtBySessionExerciseId.get(se.id) ?? [],
         };
@@ -541,6 +568,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     [
       mainItems,
       targetByExerciseId,
+      starterByExerciseId,
       setCompletedAtBySessionExerciseId,
       defaultRestSeconds,
       dprContext,
@@ -1066,6 +1094,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
             : null
         }
         volumeSets={dprVolumeSets(dprContext, item.exerciseId, target)}
+        starter={starterByExerciseId.get(item.exerciseId) ?? null}
         rule={
           ruleSnapshot
             ? ruleCallFor({

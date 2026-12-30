@@ -13,6 +13,7 @@ function toSettings(row: UserRow) {
     defaultBarWeight: Number(row.defaultBarWeight),
     availablePlates: row.availablePlates.map(Number),
     defaultRestSeconds: row.defaultRestSeconds,
+    defaultSetCount: row.defaultSetCount,
     weekStart: row.weekStart,
     weeklyWorkoutGoal: row.weeklyWorkoutGoal,
     colorScheme: row.colorScheme,

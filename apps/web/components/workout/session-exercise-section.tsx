@@ -75,6 +75,7 @@ import {
   type PreviousSet,
   type PreviousSetsByKind,
   STRENGTH_STANDARD_TIERS,
+  type StarterSets,
   WARMUP_RAMP_SET_COUNT,
   dprSuggestionFrom,
   exerciseDisplayName,
@@ -127,6 +128,8 @@ interface Props {
   volumeSets?: number | null;
   /** The routine's custom progression rule's call (issue #255); never alongside `dpr`. */
   rule?: RuleCallInfo | null;
+  /** Starter sets for a lift never done before (issue #992): what the target leaves out. */
+  starter?: StarterSets | null;
   large?: boolean;
   /** "A1"-style place in a superset (issue #228), or null. */
   supersetLabel?: string | null;
@@ -180,6 +183,7 @@ export function SessionExerciseSection({
   dpr = null,
   volumeSets = null,
   rule = null,
+  starter = null,
   large = false,
   supersetLabel = null,
   onSetLogged,
@@ -298,12 +302,19 @@ export function SessionExerciseSection({
   const workingTarget =
     (rule?.decision.targetSets ??
       volumeSets ??
-      Math.max(target?.targetSets ?? 0, previousSets.working.length, 1)) + addedSets;
+      Math.max(target?.targetSets ?? starter?.sets ?? 0, previousSets.working.length, 1)) +
+    addedSets;
 
   const loggedByIndex = useMemo(() => new Map(sets.map((set) => [set.setIndex, set])), [sets]);
   const loggedIndices = useMemo(() => new Set(loggedByIndex.keys()), [loggedByIndex]);
   const restSeconds =
     item.restSeconds ?? target?.targetRestSeconds ?? (Number(settings.defaultRestSeconds) || 90);
+
+  // A never-done lift's rep range (issue #992), unless the routine says.
+  const starterReps =
+    target?.targetRepsLow == null && target?.targetRepsHigh == null
+      ? (starter?.reps ?? null)
+      : null;
 
   // The routine's target weight is the starting point for an exercise with
   // no history yet (the weekly auto-increment it once drove is replaced by
@@ -483,19 +494,20 @@ export function SessionExerciseSection({
       dprRepsPlaceholder(dpr, draftFor(index).kind);
     if (dprReps !== null) return dprReps;
     const priorAtIndex = previousFor(index);
-    return priorAtIndex?.reps != null
-      ? String(priorAtIndex.reps)
-      : (target?.targetRepsLow?.toString() ?? "");
+    if (priorAtIndex?.reps != null) return String(priorAtIndex.reps);
+    if (starterReps) return formatRepRange(starterReps.low, starterReps.high);
+    return target?.targetRepsLow?.toString() ?? "";
   }
 
   // The reps a row logs with its box left blank: what the box suggests, or
-  // for a PRP range ("8–12") the top of it (issue #941).
+  // for a PRP or starter range ("8–12") the top of it (issues #941, #992).
   function fallbackRepsFor(index: number): number | null {
     if (kindAt(index) !== "warmup" && ruleRepsPlaceholder(rule, draftFor(index).kind) === null) {
       const calibration = calibrationTargetFor(index);
       if (calibration) return calibration.repsHigh;
       const dprReps = dprRepsFallback(dpr, draftFor(index).kind);
       if (dprReps !== null) return dprReps;
+      if (starterReps && previousFor(index)?.reps == null) return starterReps.high;
     }
     return parseSetDraftNumber(suggestedRepsFor(index));
   }
@@ -1021,13 +1033,15 @@ export function SessionExerciseSection({
         </p>
       )}
 
-      {!previous && target && (
+      {!previous && (target || starter) && (
         <p className={sizes.meta}>
           {/* "3 × 5" for a fixed rep target, like the preview (#991). */}
-          Target: {target.targetSets ?? "—"} ×{" "}
-          {target.targetRepsLow != null && target.targetRepsHigh != null
-            ? formatRepRange(target.targetRepsLow, target.targetRepsHigh)
-            : (target.targetRepsLow ?? target.targetRepsHigh ?? "—")}
+          Target: {target?.targetSets ?? starter?.sets ?? "—"}
+          {starterReps
+            ? ` × ${formatRepRange(starterReps.low, starterReps.high)}`
+            : target?.targetRepsLow != null && target.targetRepsHigh != null
+              ? ` × ${formatRepRange(target.targetRepsLow, target.targetRepsHigh)}`
+              : ` × ${target?.targetRepsLow ?? target?.targetRepsHigh ?? "—"}`}
         </p>
       )}
 

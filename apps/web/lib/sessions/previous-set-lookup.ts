@@ -56,3 +56,18 @@ export async function loadPreviousSets(
 
   return splitPreviousSets(previousSets);
 }
+
+/** Which of these exercises have no working sets to go on from last time (issue #992). */
+export async function exercisesWithoutHistory(
+  exerciseIds: readonly string[],
+  currentSessionId: string,
+  database: JimDatabase = db,
+): Promise<Set<string>> {
+  const fresh = await Promise.all(
+    exerciseIds.map(async (id) => {
+      const previous = await loadPreviousSets(id, currentSessionId, database);
+      return previous.working.length === 0 ? [id] : [];
+    }),
+  );
+  return new Set(fresh.flat());
+}

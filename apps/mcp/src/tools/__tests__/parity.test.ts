@@ -283,8 +283,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("MCP parity with the app (#435)"
     expect(preview.settings.defaultRestSeconds).toBe(120);
     expect((await getSettings(context)).defaultRestSeconds).toBe(90);
 
+    expect((await getSettings(context)).defaultSetCount).toBe(3);
+
     const result = await updateSettings(context, {
       defaultRestSeconds: 120,
+      defaultSetCount: 4,
       availablePlates: [20, 10, 5, 2.5, 1.25],
       dprEnabled: true,
       sex: "male",
@@ -294,11 +297,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("MCP parity with the app (#435)"
       "advancedFeatures",
       "availablePlates",
       "defaultRestSeconds",
+      "defaultSetCount",
       "dprEnabled",
       "sex",
     ]);
     expect(await getSettings(context)).toMatchObject({
       defaultRestSeconds: 120,
+      defaultSetCount: 4,
       availablePlates: [20, 10, 5, 2.5, 1.25],
       dprEnabled: true,
       sex: "male",
