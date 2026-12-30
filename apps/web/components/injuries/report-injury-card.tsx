@@ -2,6 +2,7 @@
 
 import { BodyMap } from "@/components/exercises/body-map";
 import { FloatingCard } from "@/components/floating-card";
+import { CloseButton } from "@/components/icon-button";
 import { INJURY_NOTE_MAX, cleanInjuryInput, reportInjury } from "@/lib/injuries";
 import { useTodayKey } from "@/lib/injuries/use-injuries";
 import {
@@ -85,9 +86,12 @@ export function ReportInjuryCard({
     <FloatingCard labelledBy="report-injury-title" onClose={onClose}>
       {(requestClose) => (
         <>
-          <h2 id="report-injury-title" className="touch-none px-4 pt-4 text-lg font-semibold">
-            Report an injury
-          </h2>
+          <div className="flex touch-none items-center justify-between gap-2 px-4 pt-4">
+            <h2 id="report-injury-title" className="text-lg font-semibold">
+              Report an injury
+            </h2>
+            <CloseButton onClick={requestClose} />
+          </div>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-3">
             <BodyMap
               shading={shading}
@@ -192,16 +196,9 @@ export function ReportInjuryCard({
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={requestClose}
-                className="min-h-11 flex-1 rounded-lg border border-zinc-300 px-4 text-base font-medium dark:border-zinc-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
                 onClick={() => void save(requestClose)}
                 disabled={saving}
-                className="min-h-11 flex-[2] rounded-lg bg-accent px-4 text-base font-medium text-accent-foreground disabled:opacity-50"
+                className="min-h-11 flex-1 rounded-lg bg-accent px-4 text-base font-medium text-accent-foreground disabled:opacity-50"
               >
                 Report injury
               </button>

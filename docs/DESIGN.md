@@ -147,6 +147,14 @@ it from the disc size variable (`--day-disc` in `.calendar-week`), never from ro
 
 ## 5. Icons
 
+- **An icon replaces a word when the icon says it alone** (#1026). Sheets, cards and dialogs close
+  with `CloseButton` (`components/icon-button.tsx`), a soft ✕ disc in the header, never a Cancel,
+  Close or Done word button; a full-screen editor or sheet finishes with `DoneButton`, the round
+  accent ✓. Timers use round play / stop / skip-next / ✕ / trash buttons, and edit, duplicate and
+  delete in a header are pencil, copy and trash. Words stay where the icon would be a guess
+  (Switch, Finish, Join, Post, Save) and in confirm pairs. Every icon-only button has an
+  `aria-label`.
+
 Every icon is Solar (CC BY 4.0, credit line in Settings), inlined in
 `apps/web/components/icons/solar.tsx` so icons work offline (#788, #800). Exports keep the Lucide
 names they replaced; `lucide-react` is gone, so don't add it back or fetch icons at runtime

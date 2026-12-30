@@ -1,7 +1,7 @@
 "use client";
 
 import { FloatingCard } from "@/components/floating-card";
-import { Check, ChevronRight, Layers, Moon } from "@/components/icons/solar";
+import { Check, ChevronRight, Layers, Moon, Pencil } from "@/components/icons/solar";
 import type { ProgramRow, RoutineRow } from "@/lib/db/schema";
 import { db } from "@/lib/db/schema";
 import { programDayRows } from "@/lib/programs/program-day-rows";
@@ -22,6 +22,10 @@ interface Props {
 
 const SECONDARY_BUTTON =
   "press flex min-h-11 items-center rounded-control bg-zinc-900/[0.06] px-3.5 text-sm font-semibold dark:bg-white/10";
+
+/** SECONDARY_BUTTON's look as a square icon button (#1026). */
+const SECONDARY_ICON_BUTTON =
+  "press flex h-11 w-11 items-center justify-center rounded-control bg-zinc-900/[0.06] dark:bg-white/10";
 
 /**
  * The active program, first thing on the Routines page (issue #655): where
@@ -116,9 +120,10 @@ export function ProgramHero({ programs, routinesById, weekStart }: Props) {
             <Link
               href={`/routines/programs/${program.id}`}
               data-ripple
-              className={SECONDARY_BUTTON}
+              aria-label="Edit program"
+              className={SECONDARY_ICON_BUTTON}
             >
-              Edit
+              <Pencil className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
             </Link>
           </div>
         </div>

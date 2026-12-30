@@ -2,6 +2,7 @@
 
 import { localDateInput } from "@/components/bodyweight/measurement-log";
 import { FloatingCard } from "@/components/floating-card";
+import { CloseButton } from "@/components/icon-button";
 import { type LinkChoices, defaultTakenOn, linkChoicesFor, saveProgressPhoto } from "@/lib/photos";
 import type { ProcessedPhoto } from "@/lib/photos/image";
 import { runSyncCycle } from "@/lib/sync/engine";
@@ -99,9 +100,12 @@ export function AddPhotoSheet({
     <FloatingCard labelledBy="add-photo-title" onClose={onClose}>
       {(close) => (
         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4">
-          <h2 id="add-photo-title" className="text-lg font-semibold">
-            Add photo
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="add-photo-title" className="text-lg font-semibold">
+              Add photo
+            </h2>
+            <CloseButton onClick={close} disabled={saving} />
+          </div>
           <div className="flex min-w-0 gap-3">
             <img
               src={preview}
@@ -182,14 +186,6 @@ export function AddPhotoSheet({
             </p>
           )}
           <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={close}
-              disabled={saving}
-              className="flex min-h-11 flex-1 items-center justify-center rounded-lg border border-zinc-300 px-4 text-sm font-medium disabled:opacity-50 dark:border-zinc-700"
-            >
-              Cancel
-            </button>
             <button
               type="button"
               onClick={() => void save(close)}

@@ -1,5 +1,6 @@
 "use client";
 
+import { CloseButton } from "@/components/icon-button";
 import { type ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -61,7 +62,10 @@ export function ExerciseDialog({ title, onClose, children }: Props) {
         aria-label={title}
         className="sheet-panel relative m-0 flex w-full max-w-sm flex-col gap-4 rounded-xl border-0 bg-white p-4 text-zinc-950 shadow-xl dark:bg-zinc-900 dark:text-zinc-50"
       >
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">{title}</h2>
+          <CloseButton onClick={onClose} />
+        </div>
         {children}
       </dialog>
     </div>,

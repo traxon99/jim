@@ -1,5 +1,6 @@
 "use client";
 
+import { DoneButton } from "@/components/icon-button";
 import { GripVertical } from "@/components/icons/solar";
 import { SupersetBadge } from "@/components/supersets/superset-badge";
 import { REORDER_ROW_PX, dropIndex, edgeScrollSpeed, moveId } from "@/lib/workout/reorder-drag";
@@ -215,13 +216,7 @@ export function ReorderExercisesSheet({ items, initialDrag, onReorder, onClose }
           <h2 className="text-base font-semibold">Reorder exercises</h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-500">Drag an exercise to move it</p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-11 shrink-0 rounded-lg bg-accent px-4 text-sm font-medium text-accent-foreground"
-        >
-          Done
-        </button>
+        <DoneButton onClick={onClose} />
       </header>
 
       <div

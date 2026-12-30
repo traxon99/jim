@@ -2,7 +2,8 @@
 
 import { ExercisePicker } from "@/components/exercise-picker";
 import { ExerciseNameButton } from "@/components/exercises/exercise-name-button";
-import { Flame, Pencil, Play, Plus } from "@/components/icons/solar";
+import { DoneButton } from "@/components/icon-button";
+import { Copy, Flame, Pencil, Play, Plus, Trash2 } from "@/components/icons/solar";
 import { LoadingText } from "@/components/loading-text";
 import { BackLink } from "@/components/page-header";
 import { ShareLinkButton } from "@/components/sharing/share-link-button";
@@ -322,17 +323,31 @@ export function RoutineDetail({
         {/* While the details form is open its Save is the way out, so Done
             can't drop unsaved name, icon or warm-up edits (#893). */}
         {editing && detailsOpen ? null : editing ? (
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(false);
-              // Drop ?edit=1 so a reload opens the preview, not the editor.
-              if (startEditing) router.replace(`/routines/${id}`, { scroll: false });
-            }}
-            className="press min-h-11 shrink-0 rounded-full bg-accent px-5 text-base font-semibold text-accent-foreground"
-          >
-            Done
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={handleDuplicate}
+              aria-label="Duplicate routine"
+              className="press flex h-11 w-11 items-center justify-center rounded-full text-zinc-700 dark:text-zinc-300"
+            >
+              <Copy className="h-[22px] w-[22px]" strokeWidth={1.75} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={handleDelete}
+              aria-label="Delete routine"
+              className="press flex h-11 w-11 items-center justify-center rounded-full text-red-600 dark:text-red-500"
+            >
+              <Trash2 className="h-[22px] w-[22px]" strokeWidth={1.75} aria-hidden="true" />
+            </button>
+            <DoneButton
+              onClick={() => {
+                setEditing(false);
+                // Drop ?edit=1 so a reload opens the preview, not the editor.
+                if (startEditing) router.replace(`/routines/${id}`, { scroll: false });
+              }}
+            />
+          </div>
         ) : (
           <div className="flex shrink-0 items-start">
             <ShareLinkButton title={routine.name} build={() => buildRoutineSnapshot(routine.id)} />
@@ -519,33 +534,14 @@ export function RoutineDetail({
       )}
 
       {editing && (
-        <>
-          <button
-            type="button"
-            onClick={() => setPickerOpen(true)}
-            className="surface press flex min-h-12 items-center gap-2 rounded-3xl px-4 text-base font-semibold text-accent"
-          >
-            <Plus className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-            Add exercise
-          </button>
-
-          <div className="mt-4 flex flex-col gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-            <button
-              type="button"
-              onClick={handleDuplicate}
-              className="rounded-lg border border-zinc-300 px-4 py-3 text-base font-medium text-zinc-950 dark:border-zinc-700 dark:text-zinc-50"
-            >
-              Duplicate
-            </button>
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="rounded-lg border border-red-300 px-4 py-3 text-base font-medium text-red-600 dark:border-red-900 dark:text-red-500"
-            >
-              Delete
-            </button>
-          </div>
-        </>
+        <button
+          type="button"
+          onClick={() => setPickerOpen(true)}
+          className="surface press flex min-h-12 items-center gap-2 rounded-3xl px-4 text-base font-semibold text-accent"
+        >
+          <Plus className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+          Add exercise
+        </button>
       )}
 
       {sheetOpen && (
