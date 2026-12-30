@@ -161,12 +161,6 @@ function assertSetValuesFit(values: SetValuesToCheck): void {
   if (problem) throw new SetValueError(problem);
 }
 
-/** Shows a `SetValueError` to the user; anything else is a real bug and keeps propagating. */
-export function alertSetValueError(error: unknown): void {
-  if (!(error instanceof SetValueError)) throw error;
-  window.alert(error.message);
-}
-
 export interface CompleteSetInput {
   userId: string;
   sessionExerciseId: string;
