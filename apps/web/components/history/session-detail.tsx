@@ -99,13 +99,14 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
 
   const groups = useMemo(
     () =>
+      // Exercises queued but never logged (skipped warm-ups) aren't part of the workout (#1029).
       buildSessionDetailExercises(
         id,
         rawSessionExercises ?? [],
         exercises ?? [],
         rawSets ?? [],
         rawPersonalRecords ?? [],
-      ),
+      ).filter((group) => group.sets.length > 0),
     [id, rawSessionExercises, exercises, rawSets, rawPersonalRecords],
   );
 

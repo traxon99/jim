@@ -10,6 +10,7 @@ docs/LESSONS-LEDGER.md`) when a code comment or checklist line cites an issue nu
 
 | Issue / PR | What broke | Cause | Rule |
 |---|---|---|---|
+| #1029 | History showed seven empty warm-up tables, counted them in "Lifts", and Plan → Exercises listed skipped warm-ups as done today | A routine's warm-up exercises are queued as session exercises up front; History, the editor and the exercise usage map treated every session exercise as performed | A queued exercise with no logged set was not performed: History, the editor and usage skip it (`buildExerciseUsage` input is filtered by logged sets) |
 | #992 | A workout with nothing logged had no Finish, so a new lifter couldn't find a way out | Finish was hidden until the first set (#156); Discard sat at the bottom of a long page | The header's Finish is always there; with nothing logged it asks to discard |
 | #991 | A fixed rep target read "Target: 3 × 5–5" in the workout but "3 × 5" in the preview | The workout's target line printed low–high without `formatRepRange` | Rep targets go through `formatRepRange` everywhere |
 | #990 | Friends lit up in the tab bar during the setup walkthrough | `/profile/*` is nested under Friends, and setup lives at `/profile/setup` | Setup lights no tab (`isTabActive`, `tabs.test.ts`) |
