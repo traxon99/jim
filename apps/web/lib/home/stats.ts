@@ -119,3 +119,47 @@ export function formatCompact(value: number): string {
   if (rounded < 1_000_000) return `${Number((rounded / 1000).toFixed(1))}k`;
   return `${Number((rounded / 1_000_000).toFixed(1))}M`;
 }
+
+/** One bar of the Insights volume chart: a day (7/30 days) or a week (90 days). */
+export interface VolumeBucket {
+  start: Date;
+  volume: number;
+  /** The bucket holding today. */
+  isCurrent: boolean;
+}
+
+/**
+ * The current period's volume split into bars, oldest first: one per day for
+ * 7 and 30 days, one per 7 days (ending today) for 90, so the chart never
+ * needs more than 30 bars.
+ */
+export function volumeBuckets(
+  sessions: readonly StatSession[],
+  range: StatRange,
+  now: Date,
+): VolumeBucket[] {
+  const size = range === 90 ? 7 : 1;
+  const count = Math.ceil(range / size);
+  const end = addDays(now, 1);
+  const from = addDays(end, -range);
+  const buckets: VolumeBucket[] = Array.from({ length: count }, (_, index) => ({
+    start: addDays(end, -(count - index) * size),
+    volume: 0,
+    isCurrent: false,
+  }));
+  const last = buckets.at(-1);
+  if (last) last.isCurrent = true;
+  for (const session of sessions) {
+    const at = session.startedAt;
+    if (at < from || at >= end) continue;
+    for (let index = buckets.length - 1; index >= 0; index--) {
+      const bucket = buckets[index];
+      if (!bucket) continue;
+      if (at >= bucket.start && at >= from && at < addDays(bucket.start, size)) {
+        bucket.volume += session.totalVolume;
+        break;
+      }
+    }
+  }
+  return buckets;
+}

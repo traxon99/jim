@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatCompact, formatMinutes, periodDelta, periodStats, weekActivity } from "../stats";
+import {
+  formatCompact,
+  formatMinutes,
+  periodDelta,
+  periodStats,
+  volumeBuckets,
+  weekActivity,
+} from "../stats";
 
 function session(start: string, minutes: number, totalVolume = 1000, prCount = 0) {
   const startedAt = new Date(start);
@@ -72,5 +79,45 @@ describe("periodDelta", () => {
     expect(periodDelta(stats, "workouts", String)).toEqual({ direction: "down", text: "2" });
     expect(periodDelta(stats, "minutes", formatMinutes)).toEqual({ direction: "up", text: "1h" });
     expect(periodDelta(stats, "prs", String)).toBeNull();
+  });
+});
+
+describe("volumeBuckets", () => {
+  const now = new Date(2026, 8, 24, 15, 0);
+
+  it("splits seven days into one bar a day, oldest first, today last", () => {
+    const sessions = [
+      session("2026-09-24T09:00", 45, 5000),
+      session("2026-09-24T18:00", 15, 1000),
+      session("2026-09-18T09:00", 60, 3000),
+      session("2026-09-17T09:00", 30, 2000),
+    ];
+    const buckets = volumeBuckets(sessions, 7, now);
+    expect(buckets.map((bucket) => bucket.volume)).toEqual([3000, 0, 0, 0, 0, 0, 6000]);
+    expect(buckets[0]?.start).toEqual(new Date(2026, 8, 18));
+    expect(buckets.map((bucket) => bucket.isCurrent)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  it("uses weekly bars for 90 days, the last ending today, ignoring older sessions", () => {
+    const sessions = [
+      session("2026-09-24T09:00", 30, 1000),
+      session("2026-09-18T09:00", 30, 500),
+      session("2026-09-17T09:00", 30, 200),
+      session("2026-06-01T09:00", 30, 9000),
+    ];
+    const buckets = volumeBuckets(sessions, 90, now);
+    expect(buckets).toHaveLength(13);
+    expect(buckets.at(-1)?.start).toEqual(new Date(2026, 8, 18));
+    expect(buckets.at(-1)?.volume).toBe(1500);
+    expect(buckets.at(-2)?.volume).toBe(200);
+    expect(buckets.reduce((sum, bucket) => sum + bucket.volume, 0)).toBe(1700);
   });
 });

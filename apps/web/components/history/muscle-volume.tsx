@@ -1,10 +1,14 @@
 "use client";
 
 import { BodyMap } from "@/components/exercises/body-map";
-import { ChevronRight } from "@/components/icons/solar";
+import { ChevronDown, ChevronRight } from "@/components/icons/solar";
 import { LoadingText } from "@/components/loading-text";
+import { SECTION_LABEL } from "@/components/page-header";
+import { SEGMENTED_TRACK, segmentClass } from "@/components/routines/plan-nav";
 import { db } from "@/lib/db/schema";
 import { buildMuscleVolumeSets } from "@/lib/history/muscle-volume-data";
+import { formatCompact } from "@/lib/home/stats";
+import { useToday } from "@/lib/pwa/use-today";
 import { DEFAULT_SETTINGS, showsMuscleDetail } from "@/lib/settings";
 import {
   type TrainingGoal,
@@ -21,7 +25,7 @@ import {
   weeklyVolumeByMuscle,
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 
 const WEEKS_SHOWN = 6;
 
@@ -322,70 +326,121 @@ export function formatRange(range: WeeklySetRange): string {
   return `${range.min}–${range.max}`;
 }
 
+const TWO_SEGMENTS = SEGMENTED_TRACK.replace("grid-cols-3", "grid-cols-2");
+
 /**
- * The most recent week as a body-map heatmap (issue #252), on the same scale
- * as the bars below, so the darkest muscles are the ones trained most.
+ * A week column of the Sets per week grid: "This" for the current week, the
+ * month and day where the month changes (and on the first column), else the day.
  */
-function LatestWeekMap({
-  week,
+function weekLabel(weekStart: Date, previous: Date | undefined, current: boolean): string {
+  if (current) return "This";
+  if (previous && previous.getMonth() === weekStart.getMonth()) return String(weekStart.getDate());
+  return weekStart.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+const CELL_TINT: Record<WeeklySetStatus, string> = {
+  under: "bg-amber-500/25 dark:bg-amber-400/25",
+  within: "bg-emerald-500/20 dark:bg-emerald-400/20",
+  over: "bg-sky-500/20 dark:bg-sky-400/20",
+};
+
+/**
+ * Sets (or volume) per muscle for the last six calendar weeks as one grid
+ * (#982): a row per muscle, a column per week, each cell colored below / in /
+ * above the goal's range. A week with no sets keeps its column.
+ */
+function WeeksGrid({
+  weeks,
   metric,
-  max,
-  current,
-  detail,
+  goal,
+  muscles,
+  currentWeekStart,
+  units,
 }: {
-  week: WeeklyMuscleVolume | undefined;
+  weeks: readonly { weekStart: Date; week: WeeklyMuscleVolume | undefined }[];
   metric: Metric;
-  max: number;
-  current: number;
-  /** Muscle detail (issue #876): shade front/side/rear delts and abs vs obliques apart. */
-  detail: boolean;
+  goal: TrainingGoal;
+  muscles: readonly string[];
+  currentWeekStart: number;
+  units: string;
 }) {
-  if (!week) return null;
-  const values = valuesFor(week, metric);
-  const trained = Object.keys(values).filter((muscle) => (values[muscle] ?? 0) > 0);
-  const isCurrent = week.weekStart.getTime() === current;
+  const max = Math.max(
+    0,
+    ...weeks.flatMap(({ week }) => (week ? Object.values(valuesFor(week, metric)) : [])),
+  );
   return (
-    <section className="flex flex-col gap-2">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-500">
-        {isCurrent
-          ? "This week at a glance"
-          : `Week of ${week.weekStart.toLocaleDateString(undefined, { month: "short", day: "numeric" })} at a glance`}
-      </h2>
-      <BodyMap
-        shading={heatmapShading(values, max)}
-        surfaceShading={
-          detail
-            ? heatmapShading(
-                metric === "sets"
-                  ? detailSurfaceValues(
-                      week.setsByTarget,
-                      week.otherSetsByTarget,
-                      week.setsByMuscle,
-                    )
-                  : detailSurfaceValues(
-                      week.volumeByTarget,
-                      week.otherVolumeByTarget,
-                      week.volumeByMuscle,
-                    ),
-                max,
-              )
-            : undefined
-        }
-        label={
-          trained.length > 0
-            ? `Muscles trained: ${trained.join(", ")}. Darker means more ${metric}.`
-            : "No muscles trained yet."
-        }
-      />
-      <p className="text-center text-xs text-zinc-500 dark:text-zinc-500">
-        Darker means more {metric === "sets" ? "sets" : "volume"}.
-      </p>
-    </section>
+    <div
+      className="grid items-center gap-x-1.5 gap-y-1"
+      style={{ gridTemplateColumns: `5.5rem repeat(${weeks.length}, minmax(0, 1fr))` }}
+    >
+      <span />
+      {weeks.map(({ weekStart }, index) => {
+        const current = weekStart.getTime() === currentWeekStart;
+        return (
+          <span
+            key={weekStart.getTime()}
+            className={`whitespace-nowrap pb-1 text-center text-[11px] font-semibold ${
+              current ? "text-zinc-950 dark:text-zinc-50" : "text-zinc-500"
+            }`}
+          >
+            {weekLabel(weekStart, weeks[index - 1]?.weekStart, current)}
+          </span>
+        );
+      })}
+      {muscles.map((muscle) => (
+        <Fragment key={muscle}>
+          <span className="truncate text-sm font-medium capitalize">{muscle}</span>
+          {weeks.map(({ weekStart, week }) => {
+            const value = week ? (valuesFor(week, metric)[muscle] ?? 0) : 0;
+            const key = `${muscle}-${weekStart.getTime()}`;
+            if (value <= 0) {
+              return (
+                <span
+                  key={key}
+                  className="flex h-[30px] items-center justify-center rounded-[9px] bg-zinc-900/[0.06] text-xs text-zinc-400 dark:bg-white/[0.08] dark:text-zinc-600"
+                >
+                  <span aria-hidden="true">–</span>
+                  <span className="sr-only">0</span>
+                </span>
+              );
+            }
+            if (metric === "volume") {
+              return (
+                <span
+                  key={key}
+                  className="relative flex h-[30px] items-center justify-center overflow-hidden rounded-[9px] text-xs font-bold tabular-nums"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-accent"
+                    style={{ opacity: 0.12 + 0.5 * (max > 0 ? value / max : 0) }}
+                  />
+                  <span className="relative">{formatCompact(value)}</span>
+                  <span className="sr-only"> {units}</span>
+                </span>
+              );
+            }
+            const status = weeklySetStatus(value, goal);
+            return (
+              <span
+                key={key}
+                className={`flex h-[30px] items-center justify-center rounded-[9px] text-[13px] font-bold tabular-nums ${CELL_TINT[status]} ${STATUS_TEXT[status]}`}
+              >
+                {formatValue(value, metric, units)}
+                <span className="sr-only">, {STATUS_LABEL[status]}</span>
+              </span>
+            );
+          })}
+        </Fragment>
+      ))}
+    </div>
   );
 }
 
 /**
- * "Weekly volume by muscle group" (STORIES.md S7). Secondary muscles count
+ * "Weekly volume by muscle group" (STORIES.md S7), redesigned in #982: this
+ * week's muscles in one card (body map, bars for what was trained, the rest
+ * folded into one row), then sets per week as a grid. Secondary muscles count
  * at half weight — see `weeklyVolumeByMuscle`'s doc comment in
  * packages/core/src/history/volume-by-muscle.ts for why.
  */
@@ -396,6 +451,7 @@ export function MuscleVolume() {
   // Read after mount so the server render and first client render match.
   const [goal, setGoal] = useState<TrainingGoal>("hypertrophy");
   useEffect(() => setGoal(readStoredGoal()), []);
+  const [showRested, setShowRested] = useState(false);
   const detail = showsMuscleDetail(settings);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => setOpenGroups(readOpenGroups()), []);
@@ -415,27 +471,59 @@ export function MuscleVolume() {
   const rawSessionExercises = useLiveQuery(() => db.sessionExercises.toArray(), []);
   const exercises = useLiveQuery(() => db.exercises.toArray(), []);
   const rawSets = useLiveQuery(() => db.sets.toArray(), []);
+  // Not a bare new Date(): the app can resume days later with this still mounted (#523).
+  const today = useToday();
 
-  const weeks = useMemo(() => {
+  const allWeeks = useMemo(() => {
     const sets = buildMuscleVolumeSets(
       rawSessions ?? [],
       rawSessionExercises ?? [],
       exercises ?? [],
       rawSets ?? [],
     );
-    return weeklyVolumeByMuscle(sets, settings.weekStart).slice(0, WEEKS_SHOWN);
+    return weeklyVolumeByMuscle(sets, settings.weekStart);
   }, [rawSessions, rawSessionExercises, exercises, rawSets, settings.weekStart]);
 
-  const trainedMuscles = useMemo(
-    () => [...new Set(weeks.flatMap((week) => Object.keys(week.setsByMuscle)))],
-    [weeks],
-  );
+  const currentWeekStart = startOfWeek(today, settings.weekStart).getTime();
+  // The last six calendar weeks, oldest first, whether or not they had sets.
+  const columns = useMemo(() => {
+    const byStart = new Map(allWeeks.map((week) => [week.weekStart.getTime(), week]));
+    const currentStart = new Date(currentWeekStart);
+    return Array.from({ length: WEEKS_SHOWN }, (_, index) => {
+      const weekStart = new Date(
+        currentStart.getFullYear(),
+        currentStart.getMonth(),
+        currentStart.getDate() - (WEEKS_SHOWN - 1 - index) * 7,
+      );
+      return { weekStart, week: byStart.get(weekStart.getTime()) };
+    });
+  }, [allWeeks, currentWeekStart]);
+  const thisWeek = columns.at(-1)?.week;
+
+  // Muscles trained in any week shown, busiest first, for the grid's rows and the rested row.
+  const muscles = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const { week } of columns) {
+      if (!week) continue;
+      for (const [muscle, value] of Object.entries(valuesFor(week, metric))) {
+        if (value > 0) totals.set(muscle, (totals.get(muscle) ?? 0) + value);
+      }
+    }
+    return [...totals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([m]) => m);
+  }, [columns, metric]);
+
+  const trained = thisWeek ? rowsFor(thisWeek, metric, []).filter(([, value]) => value > 0) : [];
+  const trainedSet = new Set(trained.map(([muscle]) => muscle));
+  const rested = muscles.filter((muscle) => !trainedSet.has(muscle));
+  const shown: [string, number][] = showRested
+    ? [...trained, ...rested.map((muscle): [string, number] => [muscle, 0])]
+    : trained;
   // In sets mode the scale also fits the whole target band.
   const max = Math.max(
     metric === "sets" ? WEEKLY_SET_TARGETS[goal].max : 0,
-    ...weeks.flatMap((week) => Object.values(valuesFor(week, metric))),
+    ...(thisWeek ? Object.values(valuesFor(thisWeek, metric)) : []),
   );
-  const currentWeekStart = startOfWeek(new Date(), settings.weekStart).getTime();
+  const mapValues = thisWeek ? valuesFor(thisWeek, metric) : {};
 
   const loading =
     rawSessions === undefined ||
@@ -452,105 +540,143 @@ export function MuscleVolume() {
   }
 
   return (
-    <section aria-labelledby="muscle-volume-title" className="flex flex-col gap-3">
-      <h2 id="muscle-volume-title" className="text-lg font-semibold tracking-[-0.01em]">
-        Volume by muscle
-      </h2>
-      <div className="flex flex-col">
-        {weeks.length === 0 ? (
-          <p className="py-8 text-center text-sm text-zinc-500 dark:text-zinc-500">
-            No workouts finished yet.
-          </p>
-        ) : (
-          <div className="flex flex-col gap-6">
-            <div className="flex flex-col gap-2">
-              <div
-                role="tablist"
-                aria-label="Measure"
-                className="grid grid-cols-2 gap-1 rounded-lg border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-800 dark:bg-zinc-900"
-              >
-                {METRICS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    role="tab"
-                    aria-selected={metric === option.value}
-                    onClick={() => setMetric(option.value)}
-                    className={`min-h-11 rounded-md text-sm font-medium ${
-                      metric === option.value
-                        ? "bg-white shadow-sm dark:bg-zinc-800"
-                        : "text-zinc-500 dark:text-zinc-500"
-                    }`}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-              {metric === "sets" && (
-                <div
-                  role="tablist"
+    <>
+      <section aria-labelledby="muscle-volume-title" className="flex flex-col gap-2">
+        <h2
+          id="muscle-volume-title"
+          className={`${SECTION_LABEL} flex items-baseline justify-between px-1`}
+        >
+          Muscles
+          <span className="text-sm font-medium normal-case tracking-normal">This week</span>
+        </h2>
+        <div className="surface flex flex-col p-4">
+          <div className="flex items-center gap-2">
+            <div role="tablist" aria-label="Measure" className={`${TWO_SEGMENTS} w-36 shrink-0`}>
+              {METRICS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={metric === option.value}
+                  data-ripple
+                  onClick={() => setMetric(option.value)}
+                  className={segmentClass(metric === option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            {metric === "sets" && (
+              <div className="relative ml-auto flex min-h-11 min-w-0 items-center gap-1 whitespace-nowrap rounded-control bg-zinc-900/[0.07] px-3 text-sm font-semibold dark:bg-white/[0.12]">
+                <span className="truncate">{GOALS.find((g) => g.value === goal)?.label}</span>
+                <span className="shrink-0 text-zinc-500 tabular-nums">
+                  {formatRange(WEEKLY_SET_TARGETS[goal])}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-500" strokeWidth={2} />
+                <select
                   aria-label="Goal"
-                  className="grid grid-cols-2 gap-1 rounded-lg border border-zinc-200 bg-zinc-100 p-1 dark:border-zinc-800 dark:bg-zinc-900"
+                  value={goal}
+                  onChange={(event) => chooseGoal(event.target.value as TrainingGoal)}
+                  className="absolute inset-0 w-full min-w-0 cursor-pointer appearance-none opacity-0 text-base"
                 >
                   {GOALS.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      role="tab"
-                      aria-selected={goal === option.value}
-                      onClick={() => chooseGoal(option.value)}
-                      className={`min-h-11 rounded-md text-sm font-medium ${
-                        goal === option.value
-                          ? "bg-white shadow-sm dark:bg-zinc-800"
-                          : "text-zinc-500 dark:text-zinc-500"
-                      }`}
-                    >
-                      {option.label}
-                    </button>
+                    <option key={option.value} value={option.value}>
+                      {option.label} {formatRange(WEEKLY_SET_TARGETS[option.value])}
+                    </option>
                   ))}
-                </div>
-              )}
-              <p className="text-xs text-zinc-500 dark:text-zinc-500">
-                {metric === "sets"
-                  ? `Working sets per muscle each week; warm-ups don't count and a muscle worked secondarily counts half a set. The shaded band is ${formatRange(WEEKLY_SET_TARGETS[goal])} sets, the evidence-based weekly range for ${goal}.`
-                  : `Weight × reps of working sets per muscle each week, in ${settings.units}; secondary muscles count half.`}{" "}
-                Bars share one scale across weeks.
-              </p>
-            </div>
-            <LatestWeekMap
-              week={weeks[0]}
-              metric={metric}
-              max={max}
-              current={currentWeekStart}
-              detail={detail}
-            />
-            {weeks.map((week) => {
-              const current = week.weekStart.getTime() === currentWeekStart;
-              const entries = rowsFor(week, metric, trainedMuscles);
-              return (
-                <section key={week.weekStart.toISOString()} className="flex flex-col gap-2">
-                  <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-500">
-                    {current
-                      ? "This week · so far"
-                      : `Week of ${week.weekStart.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}
-                  </h2>
-                  {metric === "sets" && entries.length > 0 && (
-                    <StatusSummary entries={entries} goal={goal} />
-                  )}
-                  <WeekVolumeBars
-                    entries={entries}
-                    metric={metric}
-                    max={max}
-                    units={settings.units}
-                    goal={goal}
-                    detail={detail ? { week, open: openGroups, onToggle: toggleGroup } : undefined}
-                  />
-                </section>
-              );
-            })}
+                </select>
+              </div>
+            )}
           </div>
-        )}
-      </div>
-    </section>
+          <BodyMap
+            className="mx-auto mt-3.5 w-full max-w-[240px]"
+            shading={heatmapShading(mapValues, max)}
+            surfaceShading={
+              detail && thisWeek
+                ? heatmapShading(
+                    metric === "sets"
+                      ? detailSurfaceValues(
+                          thisWeek.setsByTarget,
+                          thisWeek.otherSetsByTarget,
+                          thisWeek.setsByMuscle,
+                        )
+                      : detailSurfaceValues(
+                          thisWeek.volumeByTarget,
+                          thisWeek.otherVolumeByTarget,
+                          thisWeek.volumeByMuscle,
+                        ),
+                    max,
+                  )
+                : undefined
+            }
+            label={
+              trained.length > 0
+                ? `Muscles trained this week: ${trained.map(([muscle]) => muscle).join(", ")}.`
+                : "No muscles trained this week yet."
+            }
+          />
+          {metric === "sets" && trained.length > 0 && (
+            <div className="pt-2 pb-2.5 text-[13px] font-semibold">
+              <StatusSummary entries={trained} goal={goal} />
+            </div>
+          )}
+          {shown.length > 0 && (
+            <div className={metric === "sets" && trained.length > 0 ? "" : "pt-3"}>
+              <WeekVolumeBars
+                entries={shown}
+                metric={metric}
+                max={max}
+                units={settings.units}
+                goal={goal}
+                detail={
+                  detail && thisWeek
+                    ? { week: thisWeek, open: openGroups, onToggle: toggleGroup }
+                    : undefined
+                }
+              />
+            </div>
+          )}
+          {rested.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={showRested}
+              onClick={() => setShowRested((open) => !open)}
+              className={`flex min-h-11 items-center gap-2 text-left text-sm ${
+                shown.length > 0
+                  ? "mt-2 border-t border-zinc-200/80 pt-1 dark:border-zinc-800"
+                  : "mt-2"
+              }`}
+            >
+              <span className="shrink-0 font-medium tabular-nums">{rested.length} rested</span>
+              <span className="min-w-0 flex-1 truncate capitalize text-zinc-500">
+                {showRested ? "" : rested.join(", ")}
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className={`h-4 w-4 shrink-0 text-zinc-400 transition-transform duration-200 ease-in-out motion-reduce:transition-none ${showRested ? "rotate-90" : ""}`}
+                strokeWidth={2}
+              />
+            </button>
+          )}
+        </div>
+      </section>
+      {muscles.length > 0 && (
+        <section aria-labelledby="weeks-grid-title" className="flex flex-col gap-2">
+          <h2 id="weeks-grid-title" className={`${SECTION_LABEL} px-1`}>
+            {metric === "sets" ? "Sets per week" : "Volume per week"}
+          </h2>
+          <div className="surface p-4">
+            <WeeksGrid
+              weeks={columns}
+              metric={metric}
+              goal={goal}
+              muscles={muscles}
+              currentWeekStart={currentWeekStart}
+              units={settings.units}
+            />
+          </div>
+        </section>
+      )}
+    </>
   );
 }
