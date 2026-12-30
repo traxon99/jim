@@ -232,6 +232,9 @@ export const users = pgTable(
       .notNull()
       .default(sql`ARRAY[45, 35, 25, 10, 5, 2.5]::numeric[]`),
     defaultRestSeconds: integer("default_rest_seconds").notNull().default(90),
+    // Sets planned for a lift with no target and no history (issue #992):
+    // Smart workout picks and exercises added mid-workout.
+    defaultSetCount: smallint("default_set_count").notNull().default(3),
     // 0 = Sunday .. 6 = Saturday
     weekStart: smallint("week_start").notNull().default(0),
     // Workouts per week the Home week rings count toward (issue #750). Editable

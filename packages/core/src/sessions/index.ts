@@ -12,6 +12,7 @@ export * from "./rest-compliance";
 export * from "./set-timer";
 export * from "./exercise-extras";
 export * from "./smart-workout";
+export * from "./starter-sets";
 export * from "./set-limits";
 export * from "./workout-idle";
 export * from "./post-workout-insights";

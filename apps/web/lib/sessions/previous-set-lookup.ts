@@ -56,3 +56,38 @@ export async function loadPreviousSets(
 
   return splitPreviousSets(previousSets);
 }
+
+/**
+ * Which of these exercises were never done before this workout (issue #992):
+ * no earlier workout has a working set of one. A lift that was only skipped
+ * last time has history, so it isn't one of them.
+ */
+export async function exercisesWithoutHistory(
+  exerciseIds: readonly string[],
+  currentSessionId: string,
+  database: JimDatabase = db,
+): Promise<Set<string>> {
+  const items = (
+    await database.sessionExercises
+      .where("exerciseId")
+      .anyOf([...exerciseIds])
+      .toArray()
+  ).filter((se) => !se.deletedAt && se.sessionId !== currentSessionId);
+  const sessions = await database.sessions.bulkGet([...new Set(items.map((se) => se.sessionId))]);
+  const liveSessionIds = new Set(sessions.flatMap((s) => (s && !s.deletedAt ? [s.id] : [])));
+  const exerciseIdByItemId = new Map(
+    items.filter((se) => liveSessionIds.has(se.sessionId)).map((se) => [se.id, se.exerciseId]),
+  );
+  const sets = await database.sets
+    .where("sessionExerciseId")
+    .anyOf([...exerciseIdByItemId.keys()])
+    .toArray();
+
+  const fresh = new Set(exerciseIds);
+  for (const set of resolveCurrentRows(sets)) {
+    if (set.deletedAt || set.kind === "warmup") continue;
+    const exerciseId = exerciseIdByItemId.get(set.sessionExerciseId);
+    if (exerciseId) fresh.delete(exerciseId);
+  }
+  return fresh;
+}

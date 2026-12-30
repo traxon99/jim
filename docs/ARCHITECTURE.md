@@ -106,7 +106,7 @@ and an RLS policy of `user_id = auth.uid()`.
 ```
 users              id, email, username (unique, lowercase), created_at
                    settings: units(lb|kg), default_bar_weight, available_plates[],
-                             default_rest_seconds, week_start
+                             default_rest_seconds, default_set_count, week_start
 
 exercises          id, owner_id (NULL = global seed), name, aliases[]
                    primary_muscles[], secondary_muscles[], equipment,
