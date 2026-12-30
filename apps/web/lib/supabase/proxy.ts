@@ -16,6 +16,9 @@ const PUBLIC_PATHS = [
   "/auth/auth-code-error",
   // The MCP server's health probe of the web app (#811).
   "/api/healthz",
+  // Telemetry beacons can fire before sign-in; the route drops them with a
+  // 204 itself, so the proxy must not answer 401 (issue #994).
+  "/api/telemetry",
   // QStash's server-to-server callbacks: no cookie, authenticated by their
   // request signature instead (app/api/push/rest-timer/fire/route.ts).
   "/api/push/rest-timer/fire",
