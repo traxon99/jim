@@ -1014,8 +1014,11 @@ export function SessionExerciseSection({
 
       {!previous && target && (
         <p className={sizes.meta}>
-          Target: {target.targetSets ?? "—"} × {target.targetRepsLow ?? "—"}–
-          {target.targetRepsHigh ?? "—"}
+          {/* "3 × 5" for a fixed rep target, like the preview (#991). */}
+          Target: {target.targetSets ?? "—"} ×{" "}
+          {target.targetRepsLow != null && target.targetRepsHigh != null
+            ? formatRepRange(target.targetRepsLow, target.targetRepsHigh)
+            : (target.targetRepsLow ?? target.targetRepsHigh ?? "—")}
         </p>
       )}
 

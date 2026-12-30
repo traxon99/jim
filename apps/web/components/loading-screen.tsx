@@ -25,6 +25,20 @@ const WARM_EXIT_MS = 200;
 export function LoadingScreen() {
   const ready = useBootReady();
   const [mounted, setMounted] = useState(true);
+  const [offline, setOffline] = useState(false);
+
+  // A slow launch says what's happening and offers a retry (#984). The line
+  // itself fades in on a CSS delay, so a normal launch never shows it.
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
 
   useEffect(() => {
     startBootGate();
@@ -42,8 +56,8 @@ export function LoadingScreen() {
   if (!mounted) return null;
 
   return (
-    <div className="loading-screen" data-loaded={ready} aria-hidden="true">
-      <span className="loading-screen-word">
+    <div className="loading-screen" data-loaded={ready}>
+      <span className="loading-screen-word" aria-hidden="true">
         <span className="loading-screen-mark">J</span>
         {/* A grid track growing 0fr to 1fr widens this to fit "im" exactly,
             so the word recenters itself as it's drawn, in whatever font. */}
@@ -53,6 +67,14 @@ export function LoadingScreen() {
           </span>
         </span>
       </span>
+      {!ready && (
+        <div className="loading-screen-slow">
+          <p>{offline ? "You're offline" : "Still loading"}</p>
+          <button type="button" onClick={() => window.location.reload()}>
+            Try again
+          </button>
+        </div>
+      )}
     </div>
   );
 }

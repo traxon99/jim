@@ -380,7 +380,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   }, [rawSets]);
 
   // Issue #156: a workout with nothing logged has nothing to finish — the
-  // only thing to do with it is cancel, so Finish isn't offered until then.
+  // only thing to do with it is cancel, so Finish asks to discard it (#992).
   const hasLoggedSets = useMemo(
     () => [...setCompletedAtBySessionExerciseId.values()].some((times) => times.length > 0),
     [setCompletedAtBySessionExerciseId],
@@ -1178,16 +1178,16 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
               <Focus className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
             </button>
           )}
-          {hasLoggedSets && (
-            <button
-              type="button"
-              onClick={() => void handleFinalize()}
-              disabled={finalizing || cancelling}
-              className="press min-h-11 rounded-full bg-accent px-4 text-base font-semibold text-accent-foreground disabled:opacity-50"
-            >
-              Finish
-            </button>
-          )}
+          {/* Always there, so there's a way out from the start (#992); with
+              nothing logged there's nothing to save, so it asks to discard. */}
+          <button
+            type="button"
+            onClick={() => void (hasLoggedSets ? handleFinalize() : handleCancel())}
+            disabled={finalizing || cancelling}
+            className="press min-h-11 rounded-full bg-accent px-4 text-base font-semibold text-accent-foreground disabled:opacity-50"
+          >
+            Finish
+          </button>
         </div>
       </div>
 
