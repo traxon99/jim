@@ -4,7 +4,7 @@ import { ChevronDown } from "@/components/icons/solar";
 import { CalendarDays, LayoutList } from "@/components/icons/solar";
 import { SECTION_LABEL } from "@/components/page-header";
 import { SETTINGS_ROW } from "@/components/profile/settings-rows";
-import { segmentClass } from "@/components/routines/plan-nav";
+import { SEGMENTED_TRACK_BASE, segmentClass } from "@/components/routines/plan-nav";
 import { DPR_GOALS, DPR_GOAL_LABELS, type DprGoal, PROGRAM_DURATION_OPTIONS } from "@jim/core";
 import type { ProgramMode } from "@jim/core";
 import type { ReactNode } from "react";
@@ -15,8 +15,6 @@ export const PROGRAM_NAME_INPUT =
 
 export const PROGRAM_NOTES_INPUT =
   "block w-full min-w-0 resize-none bg-transparent text-base outline-none [field-sizing:content]";
-
-const TRACK = "grid gap-0.5 rounded-seg bg-zinc-900/[0.07] p-1 dark:bg-white/[0.12]";
 
 const MODES = [
   { value: "weekly", label: "Weekly", icon: CalendarDays },
@@ -31,14 +29,16 @@ export function ModePicker({
   onChange: (mode: ProgramMode) => void;
 }) {
   return (
-    <fieldset className={`${TRACK} grid-cols-2`}>
+    <fieldset className={`${SEGMENTED_TRACK_BASE} grid-cols-2`}>
       <legend className="sr-only">Schedule</legend>
       {MODES.map(({ value: mode, label, icon: Icon }) => (
         <button
           key={mode}
           type="button"
           aria-pressed={value === mode}
-          onClick={() => onChange(mode)}
+          onClick={() => {
+            if (value !== mode) onChange(mode);
+          }}
           className={`gap-1.5 ${segmentClass(value === mode)}`}
         >
           <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
@@ -67,8 +67,10 @@ export function WeeksPicker({
         Weeks
       </p>
       <fieldset
-        className={TRACK}
-        style={{ gridTemplateColumns: `1.4fr repeat(${lengths.length}, minmax(0, 1fr))` }}
+        className={`${SEGMENTED_TRACK_BASE} overflow-x-auto`}
+        style={{
+          gridTemplateColumns: `minmax(52px, 1.4fr) repeat(${lengths.length}, minmax(44px, 1fr))`,
+        }}
       >
         <legend className="sr-only">Weeks</legend>
         {[null, ...lengths].map((weeks) => (

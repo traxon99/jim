@@ -8,8 +8,7 @@ import { ShareLinkButton } from "@/components/sharing/share-link-button";
 import { mutate } from "@/lib/db/mutate";
 import { type ProgramRow, db } from "@/lib/db/schema";
 import { pairWarmup } from "@/lib/programs/pair-warmup";
-import { programDayRows } from "@/lib/programs/program-day-rows";
-import { patchProgram, saveSchedule, setProgramMode } from "@/lib/programs/schedule";
+import { doneThisWeek, patchProgram, saveSchedule, setProgramMode } from "@/lib/programs/schedule";
 import { setActiveProgram } from "@/lib/programs/set-active";
 import { useNextWorkout } from "@/lib/programs/use-next-workout";
 import { type ProgramProgressData, useProgramProgress } from "@/lib/programs/use-program-progress";
@@ -71,11 +70,19 @@ function ProgramEditor({ program, userId }: { program: ProgramRow; userId: strin
     [program.id],
   );
   const items = useMemo(() => (rows ?? []).filter((row) => !row.deletedAt), [rows]);
-  const routineIds = useMemo(
-    () => [...new Set(items.flatMap((item) => (item.routineId ? [item.routineId] : [])))],
-    [items],
-  );
   const suggestion = useNextWorkout(program.id);
+  // In program order, without steps whose routine was deleted.
+  const steps = useMemo(
+    () =>
+      (suggestion?.items ?? [])
+        .filter((item) => !item.deletedAt)
+        .sort((a, b) => a.position - b.position),
+    [suggestion],
+  );
+  const routineIds = useMemo(
+    () => [...new Set(steps.flatMap((item) => (item.routineId ? [item.routineId] : [])))],
+    [steps],
+  );
   const sessions = useLiveQuery(() => db.sessions.toArray(), []);
   const today = useToday();
   const progress = useProgramProgress(routineIds, program.activatedAt ?? program.createdAt);
@@ -108,13 +115,10 @@ function ProgramEditor({ program, userId }: { program: ProgramRow; userId: strin
           weekdayOrder: weekdaysFrom(settings.weekStart),
         })
       : null;
-  const weekRows =
-    cycle && program.mode === "weekly"
-      ? programDayRows({ cycle, mode: "weekly", today, sessions: sessions ?? [] })
-      : [];
-  const steps = [...(suggestion?.items ?? [])]
-    .filter((item) => !item.deletedAt)
-    .sort((a, b) => a.position - b.position);
+  const weekly = cycle !== null && program.mode === "weekly";
+  const done = weekly
+    ? doneThisWeek(steps, weekdaysFrom(settings.weekStart), today, sessions ?? [])
+    : new Set<string>();
 
   async function handleDelete() {
     if (!confirm(`Delete "${program.name}"? Its routines and past workouts are unaffected.`)) {
@@ -167,10 +171,10 @@ function ProgramEditor({ program, userId }: { program: ProgramRow; userId: strin
           tint={suggestion?.routine?.iconColor ?? "indigo"}
           progress={progress}
           week={
-            weekRows.length > 0
+            weekly
               ? {
-                  done: weekRows.filter((row) => row.done).length,
-                  total: weekRows.filter((row) => row.day.routineIds.length > 0).length,
+                  done: done.size,
+                  total: steps.filter((item) => item.routineId && item.weekday !== null).length,
                 }
               : null
           }
@@ -207,11 +211,7 @@ function ProgramEditor({ program, userId }: { program: ProgramRow; userId: strin
                 cycle
                   ? {
                       today: today.getDay(),
-                      done: new Set(
-                        weekRows.flatMap((row) =>
-                          row.done && row.day.weekday !== null ? [row.day.weekday] : [],
-                        ),
-                      ),
+                      done,
                       nextItemId: steps[cycle.todayIndex]?.id,
                     }
                   : undefined

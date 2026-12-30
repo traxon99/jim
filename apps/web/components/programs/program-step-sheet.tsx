@@ -26,10 +26,11 @@ interface Props {
   warmupChoice: (routine: RoutineRow) => string;
   error: string | null;
   onPick: (routineId: string | null) => void;
-  onRemove: () => Promise<void>;
-  onMove: (weekday: number) => void;
+  onRemove: () => Promise<boolean>;
+  onMove: (weekday: number | null) => void;
   onWarmupChange: (routine: RoutineRow, choice: string) => void;
-  onCreate: (name: string) => Promise<void>;
+  /** False when it didn't save. */
+  onCreate: (name: string) => Promise<boolean>;
   onClose: () => void;
 }
 
@@ -138,8 +139,10 @@ export function ProgramStepSheet({
                 // Another workout keeps the day, so this only takes one off it.
                 label={sharesDay ? "Take off this day" : "Rest"}
                 onClick={() => {
+                  if (!sharesDay) return onPick(null);
+                  if (!confirm(`Take ${routine?.name ?? "this workout"} off ${title}?`)) return;
                   onPick(null);
-                  if (sharesDay) close();
+                  close();
                 }}
               />
             </li>
@@ -158,14 +161,10 @@ export function ProgramStepSheet({
               <SelectRow
                 label="Day"
                 value={weekday === null ? "" : String(weekday)}
-                onChange={(day) => onMove(Number(day))}
+                onChange={(day) => onMove(day === "" ? null : Number(day))}
                 className="px-[22px]"
               >
-                {weekday === null && (
-                  <option value="" disabled>
-                    No day
-                  </option>
-                )}
+                <option value="">No day</option>
                 {weekdayOrder.map((day) => (
                   <option key={day} value={day}>
                     {WEEKDAY_NAMES[day]}
@@ -251,7 +250,7 @@ function PickRow({
 }
 
 /** Names an empty routine right here; its exercises are added from Plan later. */
-function NewRoutineRow({ onCreate }: { onCreate: (name: string) => Promise<void> }) {
+function NewRoutineRow({ onCreate }: { onCreate: (name: string) => Promise<boolean> }) {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   // A ref, so a second tap in the same frame can't add the routine twice (#491).
@@ -276,7 +275,7 @@ function NewRoutineRow({ onCreate }: { onCreate: (name: string) => Promise<void>
     if (busy.current || !name.trim()) return;
     busy.current = true;
     try {
-      await onCreate(name);
+      if (!(await onCreate(name))) return;
       setName("");
       setNaming(false);
     } finally {
@@ -301,7 +300,7 @@ function NewRoutineRow({ onCreate }: { onCreate: (name: string) => Promise<void>
       <button
         type="submit"
         disabled={!name.trim()}
-        className="min-h-9 shrink-0 rounded-control bg-accent px-3.5 text-sm font-semibold text-accent-foreground disabled:opacity-40"
+        className="min-h-11 shrink-0 rounded-control bg-accent px-3.5 text-sm font-semibold text-accent-foreground disabled:opacity-40"
       >
         Add
       </button>

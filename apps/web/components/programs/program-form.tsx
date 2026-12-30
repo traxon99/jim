@@ -9,9 +9,16 @@ import { type RoutineRow, db } from "@/lib/db/schema";
 import { pairWarmup } from "@/lib/programs/pair-warmup";
 import { type ScheduleItem, fillWeekdays, saveSchedule } from "@/lib/programs/schedule";
 import { setActiveProgram } from "@/lib/programs/set-active";
+import { addWarmupTemplate } from "@/lib/routines/warmup-templates";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
 import { getDeviceId } from "@/lib/sync/engine";
-import { DEFAULT_DPR_GOAL, type DprGoal, type ProgramMode, uuidv7 } from "@jim/core";
+import {
+  DEFAULT_DPR_GOAL,
+  type DprGoal,
+  type ProgramMode,
+  WARMUP_TEMPLATES,
+  uuidv7,
+} from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -49,7 +56,9 @@ export function ProgramForm({ userId }: { userId: string }) {
   const [error, setError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const savingRef = useRef(false);
+  // What an earlier try already saved, so trying again doesn't add it twice.
   const pairedRef = useRef(new Set<string>());
+  const templateRef = useRef(new Map<string, string>());
 
   function changeMode(next: ProgramMode) {
     setMode(next);
@@ -102,10 +111,24 @@ export function ProgramForm({ userId }: { userId: string }) {
       if (pairedRef.current.has(routineId)) continue;
       if (!items.some((item) => item.routineId === routineId)) continue;
       const routine = await db.routines.get(routineId);
-      if (routine && !routine.deletedAt) await pairWarmup(userId, routine, choice);
+      if (routine && !routine.deletedAt) {
+        await pairWarmup(userId, routine, await savedWarmup(choice));
+      }
       pairedRef.current.add(routineId);
     }
     if (active) await setActiveProgram(programId);
+  }
+
+  /** A built-in template becomes one warm-up routine, shared by every routine that picked it. */
+  async function savedWarmup(choice: string): Promise<string> {
+    if (!choice.startsWith("template:")) return choice;
+    const known = templateRef.current.get(choice);
+    if (known) return known;
+    const template = WARMUP_TEMPLATES.find((t) => `template:${t.key}` === choice);
+    if (!template) return "";
+    const saved = `routine:${(await addWarmupTemplate(userId, template)).routineId}`;
+    templateRef.current.set(choice, saved);
+    return saved;
   }
 
   return (

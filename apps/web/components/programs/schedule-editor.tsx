@@ -25,7 +25,7 @@ import {
   uuidv7,
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { ProgramStepSheet } from "./program-step-sheet";
 
 type Edit = (items: ScheduleItem[]) => ScheduleItem[];
@@ -38,8 +38,8 @@ interface Props {
   /** The routine's warm-up as `WarmupOptions` encodes it, when it isn't the saved one. */
   warmupOverrides?: ReadonlyMap<string, string>;
   onWarmupChange: (routine: RoutineRow, choice: string) => Promise<void>;
-  /** The program being followed: where today is, and this week's finished days. */
-  progress?: { today: number; done: ReadonlySet<number>; nextItemId?: string };
+  /** The program being followed: where today is, and this week's finished steps. */
+  progress?: { today: number; done: ReadonlySet<string>; nextItemId?: string };
 }
 
 const CARD = "surface flex flex-col px-4 py-1.5";
@@ -82,12 +82,18 @@ export function ScheduleEditor({
   const closeSheet = useCallback(() => setSlot(null), []);
   const [error, setError] = useState<string | null>(null);
 
-  async function guard(action: () => Promise<void>) {
+  // A new routine that saved but didn't make it into the program, for the next try.
+  const created = useRef<{ name: string; id: string } | null>(null);
+
+  /** Runs a save and says whether it worked; a failure shows under the card or in the sheet. */
+  async function guard(action: () => Promise<void>): Promise<boolean> {
     try {
       await action();
       setError(null);
+      return true;
     } catch {
       setError("Couldn't save. Try again.");
+      return false;
     }
   }
   const edit = (change: Edit) => guard(() => onEdit(change));
@@ -161,7 +167,7 @@ export function ScheduleEditor({
             .map(({ weekday, item, first }) => {
               const day = weekday === null ? "No day" : WEEKDAY_NAMES[weekday];
               const isToday = weekday !== null && progress?.today === weekday;
-              const done = weekday !== null && !!item && progress?.done.has(weekday) === true;
+              const done = !!item && progress?.done.has(item.id) === true;
               const name = (item?.routineId && byId.get(item.routineId)?.name) || "Rest";
               return (
                 <li key={item?.id ?? day} data-today={isToday || undefined} className={ROW_LINE}>
@@ -275,12 +281,19 @@ export function ScheduleEditor({
             )
           }
           onRemove={() => edit((all) => removeStep(all, slot.id))}
-          onMove={(weekday) => void edit((all) => moveToDay(all, slot.id, weekday))}
+          onMove={(weekday) => {
+            setSlot({ ...slot, weekday });
+            void edit((all) => moveToDay(all, slot.id, weekday));
+          }}
           onWarmupChange={(routine, choice) => void guard(() => onWarmupChange(routine, choice))}
           onCreate={(name) =>
             guard(async () => {
-              const routineId = await createRoutine(userId, name);
+              if (created.current?.name !== name) {
+                created.current = { name, id: await createRoutine(userId, name) };
+              }
+              const routineId = created.current.id;
               await onEdit((all) => assignSlot(all, slot, routineId));
+              created.current = null;
             })
           }
           onClose={closeSheet}

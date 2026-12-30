@@ -1,7 +1,13 @@
 import { mutate } from "@/lib/db/mutate";
-import { type JimDatabase, type ProgramRoutineRow, type ProgramRow, db } from "@/lib/db/schema";
+import {
+  type JimDatabase,
+  type ProgramRoutineRow,
+  type ProgramRow,
+  type SessionRow,
+  db,
+} from "@/lib/db/schema";
 import { getDeviceId } from "@/lib/sync/engine";
-import type { ProgramMode } from "@jim/core";
+import { type ProgramMode, dateKey } from "@jim/core";
 
 /** One step of a program: a routine or a rest day (`routineId` null, #366). */
 export type ScheduleItem = Pick<ProgramRoutineRow, "id" | "routineId" | "position" | "weekday">;
@@ -45,7 +51,7 @@ export function removeStep(items: readonly ScheduleItem[], id: string): Schedule
 export function moveToDay(
   items: readonly ScheduleItem[],
   id: string,
-  weekday: number,
+  weekday: number | null,
 ): ScheduleItem[] {
   return items.map((item) => (item.id === id ? { ...item, weekday } : item));
 }
@@ -54,15 +60,22 @@ export function moveToDay(
  * Gives each routine without a day a free one, in order from Monday, when a
  * program becomes weekly. Nothing else changes, so switching back to In order
  * keeps the order and its rest days. Routines past the seventh stay dayless.
+ * `isLive` leaves out steps whose routine was deleted: they stay in the table
+ * but aren't shown, so they mustn't hold a day.
  */
-export function fillWeekdays(items: readonly ScheduleItem[]): ScheduleItem[] {
+export function fillWeekdays(
+  items: readonly ScheduleItem[],
+  isLive: (routineId: string) => boolean = () => true,
+): ScheduleItem[] {
   const taken = new Set(
-    items.flatMap((item) => (item.routineId && item.weekday !== null ? [item.weekday] : [])),
+    items.flatMap((item) =>
+      item.routineId && item.weekday !== null && isLive(item.routineId) ? [item.weekday] : [],
+    ),
   );
   const free: number[] = FILL_ORDER.filter((day) => !taken.has(day));
   const days = new Map<string, number>();
   for (const item of [...items].sort((a, b) => a.position - b.position)) {
-    if (!item.routineId || item.weekday !== null) continue;
+    if (!item.routineId || item.weekday !== null || !isLive(item.routineId)) continue;
     const day = free.shift();
     if (day === undefined) break;
     days.set(item.id, day);
@@ -94,6 +107,34 @@ export function weekSchedule(
     })),
     unscheduled: workouts.filter((item) => item.weekday === null),
   };
+}
+
+/**
+ * The steps done so far this week in a weekly program: a finished workout of
+ * the step's routine, started on its day. Two workouts on one day each count.
+ */
+export function doneThisWeek(
+  items: readonly ScheduleItem[],
+  weekdayOrder: readonly number[],
+  today: Date,
+  sessions: readonly Pick<SessionRow, "routineId" | "startedAt" | "endedAt" | "deletedAt">[],
+): Set<string> {
+  const finished = new Set(
+    sessions.flatMap((session) =>
+      session.endedAt && !session.deletedAt && session.routineId
+        ? [`${session.routineId} ${dateKey(session.startedAt)}`]
+        : [],
+    ),
+  );
+  const todayIndex = weekdayOrder.indexOf(today.getDay());
+  return new Set(
+    items.flatMap((item) => {
+      if (!item.routineId || item.weekday === null) return [];
+      const offset = weekdayOrder.indexOf(item.weekday) - todayIndex;
+      const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
+      return offset <= 0 && finished.has(`${item.routineId} ${dateKey(day)}`) ? [item.id] : [];
+    }),
+  );
 }
 
 /**
@@ -156,7 +197,7 @@ export async function saveSchedule(
   });
 }
 
-/** Changes some of a program's own fields, on top of the row as stored. */
+/** Changes some of a program's own fields, on top of the row as stored. No change, no write. */
 export async function patchProgram(
   programId: string,
   patch: Partial<Pick<ProgramRow, "name" | "mode" | "notes" | "durationWeeks" | "dprGoal">>,
@@ -166,6 +207,10 @@ export async function patchProgram(
   await database.transaction("rw", database.programs, database.outbox, async () => {
     const program = await database.programs.get(programId);
     if (!program || program.deletedAt) return;
+    const changed = (Object.keys(patch) as (keyof typeof patch)[]).some(
+      (key) => patch[key] !== program[key],
+    );
+    if (!changed) return;
     const now = new Date();
     const next = { ...program, ...patch };
     // An already-active program getting a length for the first time starts its
@@ -185,7 +230,25 @@ export async function setProgramMode(
   mode: ProgramMode,
   database: JimDatabase = db,
 ): Promise<void> {
-  // Days first: a retry after a failure in between picks up where it stopped.
-  if (mode === "weekly") await saveSchedule(program, fillWeekdays, database);
-  await patchProgram(program.id, { mode }, database);
+  // One transaction, so tapping the other mode right after can't land halfway.
+  await database.transaction(
+    "rw",
+    [
+      database.programs,
+      database.programRoutines,
+      database.routines,
+      database.outbox,
+      database.syncMeta,
+    ],
+    async () => {
+      if ((await database.programs.get(program.id))?.mode === mode) return;
+      if (mode === "weekly") {
+        const live = new Set(
+          (await database.routines.toArray()).filter((r) => !r.deletedAt).map((r) => r.id),
+        );
+        await saveSchedule(program, (all) => fillWeekdays(all, (id) => live.has(id)), database);
+      }
+      await patchProgram(program.id, { mode }, database);
+    },
+  );
 }
