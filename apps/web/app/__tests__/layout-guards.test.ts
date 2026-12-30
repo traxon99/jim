@@ -45,6 +45,15 @@ describe("layout guards", () => {
     expect(css).toMatch(/\.tab-bar-sync-slot\s*\{[^}]*var\(--floating-timer-height/);
   });
 
+  it("keeps focused inputs clear of the tab bar and floating timer (#989)", () => {
+    const scroller = readFileSync(path.join(webRoot, "components/shell-scroller.tsx"), "utf8");
+    expect(scroller).toMatch(
+      /scrollPaddingBottom:[\s\S]*--tab-bar-height[\s\S]*--floating-timer-height/,
+    );
+    const layout = readFileSync(path.join(webRoot, "app/(shell)/layout.tsx"), "utf8");
+    expect(layout).toMatch(/paddingBottom:[\s\S]*--tab-bar-height[\s\S]*--floating-timer-height/);
+  });
+
   it("resets fieldset min-width so forms can't grow wider than the screen (#458)", () => {
     const css = readFileSync(path.join(webRoot, "app/globals.css"), "utf8");
     expect(css).toMatch(/fieldset\s*\{[^}]*min-width:\s*0/);
