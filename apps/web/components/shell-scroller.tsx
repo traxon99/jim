@@ -9,7 +9,10 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 export const SHELL_SCROLLER_ATTRIBUTE = "data-shell-scroller";
 
 /**
- * The shell's one scroller. Every tab and pushed page scrolls in it, so
+ * The shell's one scroller. `scroll-pb` keeps a focused input clear of the
+ * floating tab bar, sync status and rest timer when the browser scrolls it
+ * into view (#989); CSS only, so nothing scrolls on focus by hand (#858).
+ * Every tab and pushed page scrolls in it, so
  * without help they all shared one position: scroll History down, tap
  * Workout, and Workout opened partway down (#666). This remembers the
  * position per page and puts it back when that page shows again, including
@@ -46,7 +49,7 @@ export function ShellScroller({ children }: { children: ReactNode }) {
     <div
       ref={ref}
       {...{ [SHELL_SCROLLER_ATTRIBUTE]: "" }}
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-clip overflow-y-auto"
+      className="flex min-h-0 min-w-0 flex-1 scroll-pb-[calc(var(--tab-bar-height,0px)+var(--floating-timer-height,0px)+1rem)] flex-col overflow-x-clip overflow-y-auto"
     >
       {children}
     </div>
