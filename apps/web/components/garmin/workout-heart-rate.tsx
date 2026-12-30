@@ -2,7 +2,7 @@
 
 import { ExerciseNameButton } from "@/components/exercises/exercise-name-button";
 import { FloatingCard } from "@/components/floating-card";
-import { SheetClose } from "@/components/garmin/sheet-close";
+import { CloseButton } from "@/components/icon-button";
 import { Check, ChevronRight, HeartPulse, Loader2, RotateCw } from "@/components/icons/solar";
 import { IconTile, SETTINGS_GROUP, SETTINGS_ROW } from "@/components/profile/settings-rows";
 import { SkeletonBlock } from "@/components/skeleton";
@@ -415,7 +415,7 @@ function PickActivitySheet({
                 {garminSource(device)} · {SHEET_DATE.format(session.startedAt)}
               </p>
             </div>
-            <SheetClose onClick={close} />
+            <CloseButton onClick={close} />
           </div>
           <ul className="flex min-h-0 flex-col divide-y divide-zinc-900/[0.08] overflow-y-auto overscroll-contain rounded-row bg-zinc-100 dark:divide-white/[0.1] dark:bg-zinc-800">
             {candidates.map((item) => (

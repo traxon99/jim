@@ -1,6 +1,7 @@
 "use client";
 
 import { FloatingCard } from "@/components/floating-card";
+import { CloseButton } from "@/components/icon-button";
 import { shareIdFromText, sharePath } from "@/lib/sharing/client";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
@@ -32,9 +33,12 @@ export function OpenShareLinkCard({ onClose }: { onClose: () => void }) {
             router.push(sharePath(id));
           }}
         >
-          <h2 id={headingId} className="text-lg font-semibold">
-            Add from a link
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 id={headingId} className="text-lg font-semibold">
+              Add from a link
+            </h2>
+            <CloseButton onClick={close} />
+          </div>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             Paste a routine or program link someone shared with you.
           </p>
@@ -60,13 +64,6 @@ export function OpenShareLinkCard({ onClose }: { onClose: () => void }) {
             </p>
           )}
           <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={close}
-              className="min-h-11 flex-1 rounded-lg border border-zinc-300 px-4 text-base font-medium dark:border-zinc-700"
-            >
-              Cancel
-            </button>
             <button
               type="submit"
               disabled={text.trim() === ""}

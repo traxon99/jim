@@ -1,6 +1,7 @@
 "use client";
 
 import { FloatingCard } from "@/components/floating-card";
+import { CloseButton } from "@/components/icon-button";
 import { useState } from "react";
 
 interface Props {
@@ -42,13 +43,7 @@ export function SupersetPickerCard({
       {(requestClose) => (
         <>
           <div className="grid touch-none grid-cols-[1fr_auto_1fr] items-center border-b border-zinc-200 px-2 dark:border-zinc-800">
-            <button
-              type="button"
-              onClick={requestClose}
-              className="min-h-12 justify-self-start px-2 text-base text-accent"
-            >
-              Cancel
-            </button>
+            <CloseButton onClick={requestClose} flush className="justify-self-start" />
             <h2 id="superset-picker-title" className="text-base font-semibold">
               {editing ? "Edit Superset" : "Create Superset"}
             </h2>

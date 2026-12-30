@@ -1,6 +1,7 @@
 "use client";
 
 import { FloatingCard } from "@/components/floating-card";
+import { CloseButton } from "@/components/icon-button";
 import { Check, Send } from "@/components/icons/solar";
 import { createPost } from "@/lib/friends/client";
 import { POST_CAPTION_MAX_LENGTH, type PostDraft } from "@jim/core";
@@ -102,9 +103,12 @@ export function ComposePostCard({
             onSubmit={(event) => void handleSubmit(event)}
             className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4 text-left"
           >
-            <h2 id={titleId} className="text-base font-semibold">
-              Post to friends
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 id={titleId} className="text-base font-semibold">
+                Post to friends
+              </h2>
+              <CloseButton onClick={close} />
+            </div>
             <div className="allow-pwa-select flex flex-col rounded-lg bg-zinc-100 px-3 py-2 dark:bg-zinc-900">
               <span className="truncate text-sm font-medium">{draft.title}</span>
               {draft.detail && (
@@ -126,13 +130,6 @@ export function ComposePostCard({
               <p className="allow-pwa-select text-xs text-red-600 dark:text-red-500">{error}</p>
             )}
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={close}
-                className="min-h-11 rounded-lg px-4 text-sm font-medium text-zinc-600 dark:text-zinc-400"
-              >
-                Cancel
-              </button>
               <button
                 type="submit"
                 disabled={sending}

@@ -1,6 +1,7 @@
 "use client";
 
 import { FloatingCard } from "@/components/floating-card";
+import { CloseButton } from "@/components/icon-button";
 import { ShareCardSvg } from "@/components/share-card/share-card-svg";
 import type { CardExtras } from "@/lib/share-card/build";
 import { cardFontCss } from "@/lib/share-card/fonts";
@@ -106,9 +107,12 @@ export function ShareImageSheet({ build, title, text, onClose, ...key }: ShareIm
 
         return (
           <div className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain p-4 text-left">
-            <h2 id={titleId} className="text-base font-semibold">
-              Share image
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 id={titleId} className="text-base font-semibold">
+                Share image
+              </h2>
+              <CloseButton onClick={close} />
+            </div>
 
             <div className="flex gap-2">
               {SHARE_CARD_SIZES.map((option) => (
@@ -156,13 +160,6 @@ export function ShareImageSheet({ build, title, text, onClose, ...key }: ShareIm
             )}
 
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={close}
-                className="min-h-11 rounded-lg px-4 text-sm font-medium text-zinc-600 dark:text-zinc-400"
-              >
-                Cancel
-              </button>
               <button
                 type="button"
                 disabled={!image || sharing}

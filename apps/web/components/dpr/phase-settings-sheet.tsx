@@ -3,7 +3,7 @@
 import { ExercisePicker } from "@/components/exercise-picker";
 import { ExerciseNameButton } from "@/components/exercises/exercise-name-button";
 import { FloatingCard } from "@/components/floating-card";
-import { SheetClose } from "@/components/garmin/sheet-close";
+import { CloseButton } from "@/components/icon-button";
 import { ArrowUpDown, ChevronRight, CircleMinus, Plus } from "@/components/icons/solar";
 import { SECTION_LABEL } from "@/components/page-header";
 import { SEGMENTED_TRACK, segmentClass } from "@/components/routines/plan-nav";
@@ -130,7 +130,7 @@ export function PhaseSettingsSheet({
             >
               {unit}
             </h2>
-            <SheetClose onClick={close} />
+            <CloseButton onClick={close} />
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain px-3 pb-4">

@@ -1,6 +1,7 @@
 "use client";
 
 import { FloatingCard } from "@/components/floating-card";
+import { CloseButton } from "@/components/icon-button";
 import { Share } from "@/components/icons/solar";
 import { createShareLink, sharePath } from "@/lib/sharing/client";
 import { shareUrl } from "@/lib/sharing/share-url";
@@ -45,9 +46,12 @@ function LinkReadyCard({
     <FloatingCard labelledBy={headingId} onClose={onClose}>
       {(close) => (
         <div className="flex flex-col gap-3 p-4">
-          <h2 id={headingId} className="text-lg font-semibold">
-            Link ready
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 id={headingId} className="text-lg font-semibold">
+              Link ready
+            </h2>
+            <CloseButton onClick={close} />
+          </div>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             Anyone with Jim who opens it can add a copy of {title}. Later edits you make won't
             change it. Revoke it any time from the link itself or in Settings → Social.
@@ -57,13 +61,6 @@ function LinkReadyCard({
           </p>
           {note && <output className="text-sm text-zinc-500 dark:text-zinc-500">{note}</output>}
           <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={close}
-              className="min-h-11 flex-1 rounded-lg border border-zinc-300 px-4 text-base font-medium dark:border-zinc-700"
-            >
-              Done
-            </button>
             <button
               type="button"
               onClick={() => void handleShare()}

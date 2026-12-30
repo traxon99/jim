@@ -1,7 +1,7 @@
 "use client";
 
 import { FloatingCard } from "@/components/floating-card";
-import { SheetClose } from "@/components/garmin/sheet-close";
+import { CloseButton } from "@/components/icon-button";
 import { Check, Moon, Plus } from "@/components/icons/solar";
 import { RoutineIconTile } from "@/components/routines/routine-icon";
 import { WarmupOptions } from "@/components/routines/warmup-options";
@@ -111,7 +111,7 @@ export function ProgramStepSheet({
             >
               {title}
             </h2>
-            <SheetClose onClick={close} />
+            <CloseButton onClick={close} />
           </div>
 
           <PickList>

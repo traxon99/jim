@@ -2,6 +2,7 @@
 
 import { FloatingCard } from "@/components/floating-card";
 import { Avatar } from "@/components/friends/avatar";
+import { CloseButton } from "@/components/icon-button";
 import { Copy, QrCode, Share, X } from "@/components/icons/solar";
 import { SECTION_LABEL } from "@/components/page-header";
 import { lastTimeLine } from "@/components/workout/session-set-ui";
@@ -319,16 +320,7 @@ export function CoopCrewSheet({
                 <span className="tabular-nums">{people.length} lifting</span>
               </p>
             </div>
-            <button
-              type="button"
-              aria-label="Close"
-              onClick={requestClose}
-              className="press -m-[5px] flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
-            >
-              <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-zinc-900/[0.07] text-zinc-500 dark:bg-white/[0.12] dark:text-zinc-400">
-                <X className="h-[17px] w-[17px]" aria-hidden="true" />
-              </span>
-            </button>
+            <CloseButton onClick={requestClose} />
           </div>
 
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 pb-5">

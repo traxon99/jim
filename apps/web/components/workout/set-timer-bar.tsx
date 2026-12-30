@@ -1,5 +1,6 @@
 "use client";
 
+import { Play, SkipForward, Square, Trash2, X } from "@/components/icons/solar";
 import type { SetTimer } from "@/lib/sessions/use-set-timer";
 import { SET_READY_SECONDS, type Tempo, type TempoCuePhase, tempoPositionAt } from "@jim/core";
 import { useRef } from "react";
@@ -56,9 +57,10 @@ export function SetTimerBar({
         <button
           type="button"
           onClick={onStart}
-          className="min-h-11 shrink-0 rounded-lg bg-accent px-4 text-sm font-medium text-accent-foreground"
+          aria-label="Start set"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground"
         >
-          Start set
+          <Play className="h-[18px] w-[18px]" fill="currentColor" aria-hidden="true" />
         </button>
       </div>
     );
@@ -81,18 +83,19 @@ export function SetTimerBar({
             type="button"
             onClick={timer.clear}
             disabled={justStarted}
-            className="min-h-11 rounded-lg border border-zinc-300 px-3 text-sm font-medium disabled:opacity-50 dark:border-zinc-700"
+            aria-label="Cancel the set timer"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-zinc-300 dark:border-zinc-700 disabled:opacity-50"
           >
-            Cancel
+            <X className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={timer.skipReady}
             disabled={justStarted}
             aria-label="Skip the countdown and start the tempo"
-            className="min-h-11 rounded-lg border border-zinc-300 px-3 text-sm font-medium disabled:opacity-50 dark:border-zinc-700"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-zinc-300 dark:border-zinc-700 disabled:opacity-50"
           >
-            Skip
+            <SkipForward className="h-[18px] w-[18px]" fill="currentColor" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -131,18 +134,20 @@ export function SetTimerBar({
           <button
             type="button"
             onClick={timer.clear}
-            className="min-h-11 rounded-lg border border-zinc-300 px-3 text-sm font-medium dark:border-zinc-700"
+            aria-label="Cancel the set timer"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-zinc-300 dark:border-zinc-700"
           >
-            Cancel
+            <X className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden="true" />
           </button>
           {/* Held for the first second, so a double tap on Start set can't end it at 0:00. */}
           <button
             type="button"
             onClick={timer.end}
             disabled={timer.elapsed < 1}
-            className="min-h-11 rounded-lg bg-accent px-4 text-sm font-medium text-accent-foreground disabled:opacity-50"
+            aria-label="End set"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground disabled:opacity-50"
           >
-            End set
+            <Square className="h-4 w-4" fill="currentColor" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -155,9 +160,10 @@ export function SetTimerBar({
         <button
           type="button"
           onClick={timer.clear}
-          className="min-h-11 shrink-0 rounded-lg border border-zinc-300 px-3 text-sm font-medium dark:border-zinc-700"
+          aria-label="Discard the timed set"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-zinc-300 dark:border-zinc-700"
         >
-          Discard
+          <Trash2 className="h-5 w-5" aria-hidden="true" />
         </button>
         <span className="text-2xl font-semibold tabular-nums">{formatClock(timer.elapsed)}</span>
       </div>

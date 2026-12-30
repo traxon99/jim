@@ -2,6 +2,7 @@
 
 import { FloatingCard } from "@/components/floating-card";
 import { ComposePostCard } from "@/components/friends/post-to-friends-button";
+import { CloseButton } from "@/components/icon-button";
 import { ChevronRight, Plus } from "@/components/icons/solar";
 import { FLOATING_BUTTON } from "@/components/page-header";
 import { db } from "@/lib/db/schema";
@@ -56,9 +57,12 @@ function PickWorkoutCard({
     <FloatingCard labelledBy={titleId} onClose={onClose}>
       {(close) => (
         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4 text-left">
-          <h2 id={titleId} className="text-base font-semibold">
-            Post a workout
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 id={titleId} className="text-base font-semibold">
+              Post a workout
+            </h2>
+            <CloseButton onClick={close} />
+          </div>
           {drafts === undefined ? null : drafts.length === 0 ? (
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
               Finish a workout and it shows up here to post.
@@ -96,15 +100,6 @@ function PickWorkoutCard({
               ))}
             </ul>
           )}
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={close}
-              className="min-h-11 rounded-lg px-4 text-sm font-medium text-zinc-600 dark:text-zinc-400"
-            >
-              Cancel
-            </button>
-          </div>
         </div>
       )}
     </FloatingCard>

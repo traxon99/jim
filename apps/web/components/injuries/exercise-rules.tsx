@@ -2,6 +2,7 @@
 
 import { ExercisePicker } from "@/components/exercise-picker";
 import { FloatingCard } from "@/components/floating-card";
+import { CloseButton } from "@/components/icon-button";
 import { Plus } from "@/components/icons/solar";
 import { type InjuryRow, db } from "@/lib/db/schema";
 import { removeExerciseRule, setExerciseRule } from "@/lib/injuries";
@@ -108,13 +109,16 @@ function ExerciseRuleCard({
     <FloatingCard labelledBy="exercise-rule-title" onClose={onClose}>
       {(requestClose) => (
         <>
-          <div className="touch-none px-4 pt-4">
-            <h2 id="exercise-rule-title" className="min-w-0 truncate text-lg font-semibold">
-              {exerciseName}
-            </h2>
-            <p className="text-sm text-zinc-500 dark:text-zinc-500">
-              With your {label.toLowerCase()}
-            </p>
+          <div className="flex touch-none items-start justify-between gap-2 px-4 pt-4">
+            <div className="min-w-0">
+              <h2 id="exercise-rule-title" className="min-w-0 truncate text-lg font-semibold">
+                {exerciseName}
+              </h2>
+              <p className="text-sm text-zinc-500 dark:text-zinc-500">
+                With your {label.toLowerCase()}
+              </p>
+            </div>
+            <CloseButton onClick={requestClose} />
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-3">
             <fieldset className="flex flex-col gap-2">
@@ -204,7 +208,7 @@ function ExerciseRuleCard({
               </p>
             )}
             <div className="flex gap-2">
-              {existing ? (
+              {existing && (
                 <button
                   type="button"
                   disabled={saving}
@@ -217,20 +221,12 @@ function ExerciseRuleCard({
                 >
                   Remove
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={requestClose}
-                  className="min-h-11 flex-1 rounded-lg border border-zinc-300 px-4 text-base font-medium dark:border-zinc-700"
-                >
-                  Cancel
-                </button>
               )}
               <button
                 type="button"
                 onClick={() => save(requestClose)}
                 disabled={saving}
-                className="min-h-11 flex-[2] rounded-lg bg-accent px-4 text-base font-medium text-accent-foreground disabled:opacity-50"
+                className="min-h-11 flex-1 rounded-lg bg-accent px-4 text-base font-medium text-accent-foreground disabled:opacity-50"
               >
                 Save rule
               </button>

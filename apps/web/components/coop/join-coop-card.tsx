@@ -1,6 +1,7 @@
 "use client";
 
 import { FloatingCard } from "@/components/floating-card";
+import { CloseButton } from "@/components/icon-button";
 import { coopCodeFromText } from "@/lib/coop/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
@@ -32,9 +33,12 @@ export function JoinCoopCard({ onClose }: { onClose: () => void }) {
             router.push(`/coop/${code}`);
           }}
         >
-          <h2 id={headingId} className="text-lg font-semibold">
-            Lift together
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 id={headingId} className="text-lg font-semibold">
+              Lift together
+            </h2>
+            <CloseButton onClick={close} />
+          </div>
           <input
             type="text"
             autoComplete="off"
@@ -57,13 +61,6 @@ export function JoinCoopCard({ onClose }: { onClose: () => void }) {
             </p>
           )}
           <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={close}
-              className="press min-h-11 flex-1 rounded-full bg-zinc-900/[0.06] px-4 text-base font-medium dark:bg-white/[0.1]"
-            >
-              Cancel
-            </button>
             <button
               type="submit"
               disabled={text.trim() === ""}
