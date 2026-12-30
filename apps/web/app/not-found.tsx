@@ -20,6 +20,7 @@ export default function NotFound() {
       </div>
       <Link
         href="/workout"
+        data-ripple
         className="flex h-12 w-full max-w-xs items-center justify-center rounded-xl bg-accent text-base font-medium text-accent-foreground"
       >
         Go to Workout
