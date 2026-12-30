@@ -106,7 +106,7 @@ does nothing, which is how it shipped at first (579b923).
 
 ### Drag handles
 
-Reorder handles (`routine-exercise-row.tsx`, `program-routine-row.tsx`) are `touch-none` so a drag
+Reorder handles (`routine-exercise-row.tsx`, `schedule-editor.tsx`) are `touch-none` so a drag
 reorders instead of scrolling the list.
 
 A drag that starts with a long press on something that scrolls (an exercise name in the workout,

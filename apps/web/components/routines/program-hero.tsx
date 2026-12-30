@@ -114,7 +114,7 @@ export function ProgramHero({ programs, routinesById, weekStart }: Props) {
               Switch
             </button>
             <Link
-              href={`/routines/programs/${program.id}/edit`}
+              href={`/routines/programs/${program.id}`}
               data-ripple
               className={SECONDARY_BUTTON}
             >

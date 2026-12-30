@@ -8,5 +8,5 @@ export default async function NewProgramPage() {
 
   if (!userId) return null;
 
-  return <ProgramForm mode="new" userId={userId} />;
+  return <ProgramForm userId={userId} />;
 }

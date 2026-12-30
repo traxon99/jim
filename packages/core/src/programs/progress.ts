@@ -30,6 +30,8 @@ export interface ProgramExerciseProgress {
 }
 
 export interface ProgramProgress {
+  /** The workouts counted, oldest first. */
+  sessionIds: string[];
   workoutCount: number;
   firstAt: Date | null;
   lastAt: Date | null;
@@ -105,6 +107,7 @@ export function summarizeProgramProgress(
   exercises.sort((a, b) => b.sessionCount - a.sessionCount || b.latestE1rm - a.latestE1rm);
 
   return {
+    sessionIds: sessions.map((session) => session.id),
     workoutCount: sessions.length,
     firstAt: sessions[0]?.startedAt ?? null,
     lastAt: sessions[sessions.length - 1]?.startedAt ?? null,
