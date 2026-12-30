@@ -2,7 +2,7 @@ import { Check, X } from "@/components/icons/solar";
 
 /**
  * The ✕ that closes a sheet, card or overlay (#1026), in place of a Cancel,
- * Close or Done word button. A soft 30px disc inside a 44px tap target, like
+ * Close or Done word button. A soft 34px disc inside a 44px tap target, like
  * iOS 26's sheet close button; the negative margin keeps the header row as
  * tall as its title.
  */
@@ -26,10 +26,10 @@ export function CloseButton({
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      className={`press ${flush ? "" : "-m-2"} flex h-11 w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50 ${className}`}
+      className={`press ${flush ? "" : "-m-[5px]"} flex h-11 w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50 ${className}`}
     >
-      <span className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-zinc-900/[0.06] text-zinc-600 dark:bg-white/10 dark:text-zinc-300">
-        <X className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
+      <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-zinc-900/[0.07] text-zinc-500 dark:bg-white/[0.12] dark:text-zinc-400">
+        <X className="h-[17px] w-[17px]" aria-hidden="true" />
       </span>
     </button>
   );

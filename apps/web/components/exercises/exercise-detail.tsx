@@ -200,17 +200,11 @@ export function ExerciseDetail({
     return (
       <FloatingCard labelledBy={titleId} onClose={closeToList}>
         {(close) => (
-          <div className="flex flex-col items-center gap-3 px-6 py-8 text-center">
+          <div className="flex items-center justify-between gap-2 p-4">
             <h1 id={titleId} className="text-xl font-semibold">
               Exercise not found
             </h1>
-            <button
-              type="button"
-              onClick={close}
-              className="min-h-11 rounded-lg border border-zinc-300 px-4 text-base font-medium dark:border-zinc-700"
-            >
-              {onClose ? "Close" : "Back to exercises"}
-            </button>
+            <CloseButton onClick={close} label={onClose ? "Close" : "Back to exercises"} />
           </div>
         )}
       </FloatingCard>

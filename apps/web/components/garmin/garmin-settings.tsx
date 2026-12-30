@@ -3,7 +3,7 @@
 import { CARDIO_SPORT_ICON } from "@/components/cardio/cardio-sport";
 import { FloatingCard } from "@/components/floating-card";
 import { PersonalKeyCard } from "@/components/garmin/personal-key-card";
-import { SheetClose } from "@/components/garmin/sheet-close";
+import { CloseButton } from "@/components/icon-button";
 import {
   ChevronRight,
   HeartPulse,
@@ -224,7 +224,7 @@ function DisconnectSheet({ onClose }: { onClose: () => void }) {
             >
               Disconnect Garmin Connect?
             </h2>
-            <SheetClose onClick={close} />
+            <CloseButton onClick={close} />
           </div>
           <button
             type="button"
