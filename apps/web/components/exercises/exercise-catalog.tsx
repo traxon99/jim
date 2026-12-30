@@ -21,6 +21,7 @@ import {
   muscleTargetPath,
   orderByPreference,
   preferOwnedExercises,
+  resolveCurrentRows,
   searchExercises,
   sortExercisesByUsage,
 } from "@jim/core";
@@ -75,12 +76,19 @@ export function useExerciseCatalog({
     const sessionExercises = (await db.sessionExercises.toArray()).filter((se) => !se.deletedAt);
     if (sessionExercises.length === 0) return [];
 
+    // An exercise a routine queued but the lifter skipped (no logged set) wasn't performed (#1029).
+    const performed = new Set(
+      resolveCurrentRows(await db.sets.toArray())
+        .filter((set) => !set.deletedAt)
+        .map((set) => set.sessionExerciseId),
+    );
     const sessionIds = [...new Set(sessionExercises.map((se) => se.sessionId))];
     const sessions = await db.sessions.bulkGet(sessionIds);
     const sessionById = new Map(sessions.filter((s) => s != null).map((s) => [s.id, s]));
 
     return sessionExercises.flatMap((se) => {
       const session = sessionById.get(se.sessionId);
+      if (!performed.has(se.id)) return [];
       if (!session || session.deletedAt) return [];
       return [{ exerciseId: se.exerciseId, sessionId: se.sessionId, startedAt: session.startedAt }];
     });

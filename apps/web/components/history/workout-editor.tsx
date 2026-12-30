@@ -170,16 +170,19 @@ function uiOf(draft: WorkoutDraft, shapes: (exerciseId: string) => SetShape): Ui
     gymId: draft.gymId,
     intensity: draft.intensity,
     bodyweight: formatSetValue(draft.bodyweight),
-    exercises: draft.exercises.map((exercise) => ({
-      key: nextKey(),
-      sessionExerciseId: exercise.sessionExerciseId,
-      exerciseId: exercise.exerciseId,
-      notes: exercise.notes,
-      restSeconds: exercise.restSeconds,
-      tempo: exercise.tempo,
-      supersetGroup: exercise.supersetGroup,
-      sets: exercise.sets.map((set) => uiSetOf(set, shapes(exercise.exerciseId))),
-    })),
+    // Exercises with no logged set (skipped warm-ups) stay out of the editor (#1029).
+    exercises: draft.exercises
+      .filter((exercise) => exercise.sets.length > 0)
+      .map((exercise) => ({
+        key: nextKey(),
+        sessionExerciseId: exercise.sessionExerciseId,
+        exerciseId: exercise.exerciseId,
+        notes: exercise.notes,
+        restSeconds: exercise.restSeconds,
+        tempo: exercise.tempo,
+        supersetGroup: exercise.supersetGroup,
+        sets: exercise.sets.map((set) => uiSetOf(set, shapes(exercise.exerciseId))),
+      })),
   };
 }
 
