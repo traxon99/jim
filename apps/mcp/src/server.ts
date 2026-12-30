@@ -16,6 +16,8 @@ import {
   REACTION_KINDS,
   RPE_MAX,
   RPE_MIN,
+  SET_COUNT_MAX,
+  SET_COUNT_MIN,
   SICK_DAY_NOTE_MAX,
 } from "@jim/core";
 import {
@@ -1875,7 +1877,7 @@ export function createMcpServer(context: UserContext): McpServer {
     {
       title: "Get settings",
       description:
-        "Read-only. The user's settings: units, bar weight, plates, default rest, idle-workout auto-end, week start, appearance, Advanced feature switches, profile (sex, birthdate, height, bodyweight) and PR Progression (PRP, stored as dpr*) options.",
+        "Read-only. The user's settings: units, bar weight, plates, default rest, default set count, idle-workout auto-end, week start, appearance, Advanced feature switches, profile (sex, birthdate, height, bodyweight) and PR Progression (PRP, stored as dpr*) options.",
       inputSchema: {},
     },
     handle(() => getSettings(context)),
@@ -1891,6 +1893,13 @@ export function createMcpServer(context: UserContext): McpServer {
         defaultBarWeight: z.number().positive().optional(),
         availablePlates: z.array(z.number().positive()).min(1).optional(),
         defaultRestSeconds: z.number().int().nonnegative().optional(),
+        defaultSetCount: z
+          .number()
+          .int()
+          .min(SET_COUNT_MIN)
+          .max(SET_COUNT_MAX)
+          .optional()
+          .describe("Sets planned during a workout for a lift with no target and no history"),
         weekStart: z.number().int().min(0).max(6).optional().describe("0 = Sunday .. 6 = Saturday"),
         weeklyWorkoutGoal: z
           .number()

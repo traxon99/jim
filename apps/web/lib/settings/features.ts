@@ -151,6 +151,11 @@ export function autoEndWorkoutMinutes(
   return minutes === undefined ? DEFAULT_SETTINGS.autoEndWorkoutMinutes : minutes;
 }
 
+/** Settings → Workout's default set count (issue #992); 3 for a row cached before it existed. */
+export function defaultSetCount(settings: Pick<SettingsRow, "defaultSetCount">): number {
+  return settings.defaultSetCount ?? DEFAULT_SETTINGS.defaultSetCount;
+}
+
 /**
  * Whether the PRP page shows each focused lift's tier picker (issue #907):
  * only in Advanced. Tiers are inferred either way.

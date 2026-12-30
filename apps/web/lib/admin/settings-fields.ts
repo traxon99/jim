@@ -66,6 +66,7 @@ export const ADMIN_SETTINGS_GROUPS: SettingsGroup[] = [
       { key: "defaultBarWeight", label: "Bar weight", kind: "number" },
       { key: "availablePlates", label: "Plates", kind: "plates" },
       { key: "defaultRestSeconds", label: "Default rest (s)", kind: "number", integer: true },
+      { key: "defaultSetCount", label: "Default set count", kind: "number", integer: true },
       {
         key: "weekStart",
         label: "Week starts",
