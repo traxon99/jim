@@ -25,5 +25,15 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  // Supabase's default email templates link through its verify endpoint,
+  // which lands here with a PKCE `code` instead of a token hash (#995). The
+  // code verifier cookie lives on the origin that asked for the email.
+  const code = searchParams.get("code");
+  if (code) {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    if (!error) redirect(next);
+  }
+
   redirect("/auth/auth-code-error");
 }

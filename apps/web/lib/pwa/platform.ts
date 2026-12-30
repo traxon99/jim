@@ -1,4 +1,10 @@
-export type InstallPlatform = "ios" | "android" | "in-app" | "other";
+export type InstallPlatform =
+  | "ios"
+  | "android"
+  | "in-app"
+  | "desktop-chromium"
+  | "desktop-safari"
+  | "other";
 
 /**
  * Apps that open links in their own browser, where Add to Home Screen isn't
@@ -19,5 +25,13 @@ export function detectInstallPlatform(userAgent: string, maxTouchPoints = 0): In
   if (/android/i.test(userAgent)) return "android";
   if (/iphone|ipod|ipad/i.test(userAgent)) return "ios";
   if (/Macintosh/.test(userAgent) && maxTouchPoints > 1) return "ios";
+  // Desktop Chrome and Edge install from the address bar; Safari on a Mac
+  // adds to the Dock (#986). Firefox can't install web apps.
+  if (/Windows|Macintosh|Linux|CrOS/.test(userAgent) && !/Firefox\//.test(userAgent)) {
+    if (/Chrome\/|Edg\//.test(userAgent)) return "desktop-chromium";
+    if (/Macintosh/.test(userAgent) && /Version\/.*Safari\//.test(userAgent)) {
+      return "desktop-safari";
+    }
+  }
   return "other";
 }

@@ -49,7 +49,7 @@ import {
 } from "@/lib/progression/calls";
 import { NO_PREVIOUS_SETS, loadPreviousSets } from "@/lib/sessions/previous-set-lookup";
 import {
-  alertSetValueError,
+  SetValueError,
   completeSet,
   deleteSet,
   editSet,
@@ -100,10 +100,13 @@ import { RestDialog, StickyNoteDialog, TempoDialog, formatRest } from "./exercis
 import { SessionSetTable } from "./session-set-table";
 import {
   type SessionSetDraftValues,
+  type SetDraftProblem,
+  carriableWeight,
   lastTimeLine,
   parseSetDraftNumber,
   parseSetDraftRpe,
   sessionSetTableSizes,
+  setDraftProblem,
   unloggedSetDraft,
 } from "./session-set-ui";
 
@@ -222,6 +225,9 @@ export function SessionExerciseSection({
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   // The tombstone of the set just deleted, while its Undo is offered (issue #318).
   const undoableDelete = useUndoable<SetRowEntity>();
+  const [rowProblem, setRowProblem] = useState<(SetDraftProblem & { index: number }) | null>(null);
+  // A barbell or machine lift can't be logged without a weight (issue #985).
+  const requiresWeight = exercise?.trackingType === "weight_reps";
   // Planned rows swiped away (issue #350), by set index, and sets added
   // past the plan with "+ Add Set". Both are saved on the workout's exercise
   // so a reload keeps them (issue #803).
@@ -442,7 +448,7 @@ export function SessionExerciseSection({
       const logged = loggedByIndex.get(earlier);
       if (logged) return logged.weight == null ? "" : String(Number(logged.weight));
       if (skippedIndices.has(earlier)) continue;
-      return draftFor(earlier).weight || suggestedWeightFor(earlier);
+      return carriableWeight(draftFor(earlier).weight) || suggestedWeightFor(earlier);
     }
     return "";
   }
@@ -495,6 +501,7 @@ export function SessionExerciseSection({
   }
 
   function updateDraft(index: number, patch: Partial<SessionSetDraftValues>) {
+    if (rowProblem?.index === index) setRowProblem(null);
     setDraftOverrides((current) => {
       const next = new Map(current);
       next.set(index, { ...(current.get(index) ?? defaultDraft(index)), ...patch });
@@ -552,14 +559,42 @@ export function SessionExerciseSection({
   const logGuard = useLogGuard(sets);
 
   function logRow(index: number) {
-    return logGuard.run(() => saveRow(index)).catch(alertSetValueError);
+    // Checked before the log guard, so a refused row never holds it (#985).
+    const problem = rowProblemFor(index);
+    if (problem) {
+      setRowProblem({ index, ...problem });
+      return Promise.resolve();
+    }
+    setRowProblem(null);
+    return logGuard.run(() => saveRow(index)).catch(showSetValueError(index));
+  }
+
+  function resolvedRowValues(index: number) {
+    const draft = draftFor(index);
+    return {
+      weight: parseSetDraftNumber(draft.weight) ?? parseSetDraftNumber(suggestedWeightFor(index)),
+      reps: parseSetDraftNumber(draft.reps) ?? fallbackRepsFor(index),
+    };
+  }
+
+  function rowProblemFor(index: number): SetDraftProblem | null {
+    return setDraftProblem(draftFor(index), resolvedRowValues(index), {
+      requiresWeight: requiresWeight && kindAt(index) !== "warmup",
+    });
+  }
+
+  // A set value that can't be logged shows under the table, by its box
+  // (issue #985), never as a browser alert.
+  function showSetValueError(index: number) {
+    return (error: unknown) => {
+      if (!(error instanceof SetValueError)) throw error;
+      setRowProblem({ index, field: "weight", message: error.message });
+    };
   }
 
   async function saveRow(index: number) {
     const draft = draftFor(index);
-    const weight =
-      parseSetDraftNumber(draft.weight) ?? parseSetDraftNumber(suggestedWeightFor(index));
-    const reps = parseSetDraftNumber(draft.reps) ?? fallbackRepsFor(index);
+    const { weight, reps } = resolvedRowValues(index);
     const { set, prs } = await completeSet({
       userId,
       sessionExerciseId: item.id,
@@ -587,7 +622,7 @@ export function SessionExerciseSection({
   }
 
   function repeatLast() {
-    return logGuard.run(saveRepeat).catch(alertSetValueError);
+    return logGuard.run(saveRepeat).catch(showSetValueError(nextIndex));
   }
 
   async function saveRepeat() {
@@ -792,6 +827,14 @@ export function SessionExerciseSection({
       : []),
   ];
 
+  function invalidField(index: number, field: SetDraftProblem["field"]): boolean {
+    return rowProblem?.index === index && rowProblem.field === field;
+  }
+  function invalidClass(index: number, field: SetDraftProblem["field"]): string {
+    return invalidField(index, field)
+      ? " border-red-500 ring-1 ring-red-500 dark:border-red-400 dark:ring-red-400"
+      : "";
+  }
   function weightInputFor(index: number, draft: SessionSetDraftValues) {
     return (
       <input
@@ -804,7 +847,9 @@ export function SessionExerciseSection({
         onChange={(event) =>
           updateDraft(index, { weight: normalizeDecimalInput(event.target.value) })
         }
-        className={inputClassFor(dprSuggestsWeight(index, draft))}
+        aria-invalid={invalidField(index, "weight")}
+        aria-errormessage={invalidField(index, "weight") ? `${fieldId}-set-error` : undefined}
+        className={`${inputClassFor(dprSuggestsWeight(index, draft))}${invalidClass(index, "weight")}`}
       />
     );
   }
@@ -820,11 +865,13 @@ export function SessionExerciseSection({
         onChange={(event) => updateDraft(index, { reps: event.target.value })}
         // A range ("10–14") is wider than one number: a smaller placeholder
         // keeps it inside the box (issue #941). Typed reps stay full size.
+        aria-invalid={invalidField(index, "reps")}
+        aria-errormessage={invalidField(index, "reps") ? `${fieldId}-set-error` : undefined}
         className={`${inputClassFor(dprSuggestsReps(index, draft))}${
           suggestedRepsFor(index).includes("–")
             ? " placeholder:text-sm placeholder:tracking-tighter"
             : ""
-        }`}
+        }${invalidClass(index, "reps")}`}
       />
     );
   }
@@ -838,12 +885,14 @@ export function SessionExerciseSection({
         placeholder={dpr && draft.kind === "working" ? "RPE" : "—"}
         value={draft.rpe}
         onChange={(event) => updateDraft(index, { rpe: normalizeDecimalInput(event.target.value) })}
-        className={
+        aria-invalid={invalidField(index, "rpe")}
+        aria-errormessage={invalidField(index, "rpe") ? `${fieldId}-set-error` : undefined}
+        className={`${
           // Soft-required on focused lifts: sessions without RPE don't count.
           dpr && draft.kind === "working"
             ? `${sizes.input} border-accent ring-1 ring-accent dark:border-accent`
             : `${sizes.input} ${sizes.inputBorder}`
-        }
+        }${invalidClass(index, "rpe")}`}
       />
     );
   }
@@ -974,8 +1023,11 @@ export function SessionExerciseSection({
 
       {!previous && target && (
         <p className={sizes.meta}>
-          Target: {target.targetSets ?? "—"} × {target.targetRepsLow ?? "—"}–
-          {target.targetRepsHigh ?? "—"}
+          {/* "3 × 5" for a fixed rep target, like the preview (#991). */}
+          Target: {target.targetSets ?? "—"} ×{" "}
+          {target.targetRepsLow != null && target.targetRepsHigh != null
+            ? formatRepRange(target.targetRepsLow, target.targetRepsHigh)
+            : (target.targetRepsLow ?? target.targetRepsHigh ?? "—")}
         </p>
       )}
 
@@ -1091,6 +1143,15 @@ export function SessionExerciseSection({
         renderLogButton={logButtonFor}
         repeatButton={repeatButton}
       />
+      {rowProblem && (
+        <p
+          id={`${fieldId}-set-error`}
+          role="alert"
+          className="allow-pwa-select text-sm text-red-600 dark:text-red-400"
+        >
+          {rowProblem.message}
+        </p>
+      )}
       {(!large || visiblePlannedIndices.length === 0) && addSetButton}
 
       {undoableDelete.label && (

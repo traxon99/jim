@@ -1,6 +1,6 @@
 import { SET_KINDS, type SetKind } from "@/lib/sessions/set-kinds";
 import { formatSetValue } from "@/lib/workout/set-field-edit";
-import { clampRpe } from "@jim/core";
+import { RPE_MAX, RPE_MIN, clampRpe, setValuesProblem } from "@jim/core";
 
 /** In-progress values for one planned set row before it's logged. */
 export interface SessionSetDraftValues {
@@ -24,6 +24,59 @@ export function parseSetDraftNumber(value: string): number | null {
 export function parseSetDraftRpe(value: string): number | null {
   const n = parseSetDraftNumber(value);
   return n == null ? null : clampRpe(n);
+}
+
+export type SetDraftField = "weight" | "reps" | "rpe";
+
+/** Why a planned row can't be logged, shown under the set table (issue #985). */
+export interface SetDraftProblem {
+  field: SetDraftField;
+  message: string;
+}
+
+/**
+ * Checks a planned row before it's logged (issue #985): what was typed, and
+ * the weight and reps it would log once blank boxes take their suggestions.
+ * Every field is checked the same way, so nothing invalid is saved, clamped
+ * without a word, or carried down into the next row.
+ */
+export function setDraftProblem(
+  typed: { weight: string; reps: string; rpe: string },
+  resolved: { weight: number | null; reps: number | null },
+  options: { requiresWeight: boolean },
+): SetDraftProblem | null {
+  if (typed.weight.trim() !== "" && parseSetDraftNumber(typed.weight) == null) {
+    return { field: "weight", message: "Weight must be a number." };
+  }
+  if (typed.reps.trim() !== "" && parseSetDraftNumber(typed.reps) == null) {
+    return { field: "reps", message: "Reps must be a number." };
+  }
+  if (resolved.weight != null && resolved.weight < 0) {
+    return { field: "weight", message: "Weight can't be negative." };
+  }
+  if (resolved.reps != null && (resolved.reps < 0 || !Number.isInteger(resolved.reps))) {
+    return { field: "reps", message: "Reps must be a whole number." };
+  }
+  if (options.requiresWeight && resolved.weight == null) {
+    return { field: "weight", message: "Enter a weight." };
+  }
+  const weightProblem = setValuesProblem({ weight: resolved.weight });
+  if (weightProblem) return { field: "weight", message: weightProblem };
+  const repsProblem = setValuesProblem({ reps: resolved.reps });
+  if (repsProblem) return { field: "reps", message: repsProblem };
+  if (typed.rpe.trim() !== "") {
+    const rpe = parseSetDraftNumber(typed.rpe);
+    if (rpe == null || rpe < RPE_MIN || rpe > RPE_MAX) {
+      return { field: "rpe", message: `RPE goes from ${RPE_MIN} to ${RPE_MAX}.` };
+    }
+  }
+  return null;
+}
+
+/** A typed weight that can carry down to the rows below it: a number, not negative. */
+export function carriableWeight(value: string): string {
+  const n = parseSetDraftNumber(value);
+  return n != null && n >= 0 ? value : "";
 }
 
 /**

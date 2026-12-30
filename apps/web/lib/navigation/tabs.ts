@@ -26,6 +26,9 @@ const NESTED_UNDER: Partial<Record<BaseTab, readonly string[]>> = {
   "/home": ["/profile", "/friends", "/leaderboards"],
 };
 
+/** The new-user setup walkthrough (issue #464). */
+const SETUP_PATH = "/profile/setup";
+
 /** Friend profile pages keep Home highlighted (issue #751). */
 export function isFriendProfilePath(pathname: string): boolean {
   return /^\/friends\/[^/]+$/.test(pathname);
@@ -38,6 +41,8 @@ function matchesPrefix(pathname: string, prefix: string): boolean {
 /** Whether `tab` should render as the active tab for `pathname`. */
 export function isTabActive(tab: BaseTab, pathname: string): boolean {
   if (matchesPrefix(pathname, tab)) return true;
+  // The setup walkthrough isn't part of Friends, so no tab lights up (#990).
+  if (matchesPrefix(pathname, SETUP_PATH)) return false;
   if (tab === "/home" && isFriendProfilePath(pathname)) return true;
   return (NESTED_UNDER[tab] ?? []).some((prefix) => matchesPrefix(pathname, prefix));
 }

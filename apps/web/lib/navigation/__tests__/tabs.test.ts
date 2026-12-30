@@ -7,6 +7,11 @@ describe("isTabActive", () => {
     expect(BASE_TABS).not.toContain("/profile");
   });
 
+  it("highlights no tab during the setup walkthrough (#990)", () => {
+    for (const tab of BASE_TABS) expect(isTabActive(tab, "/profile/setup")).toBe(false);
+    expect(isTabActive("/home", "/profile/settings")).toBe(true);
+  });
+
   it("matches a tab's own route and its sub-routes", () => {
     expect(isTabActive("/workout", "/workout")).toBe(true);
     expect(isTabActive("/workout", "/workout/abc")).toBe(true);

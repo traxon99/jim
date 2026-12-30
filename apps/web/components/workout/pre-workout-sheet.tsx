@@ -301,6 +301,8 @@ export function PreWorkoutSheet({
                 <button
                   type="button"
                   aria-label="Lift together"
+                  // Named on hover too, for a pointer (#991).
+                  title="Lift together"
                   onClick={() => setInviting(true)}
                   className="press flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-zinc-900/[0.07] dark:bg-white/[0.12]"
                 >
