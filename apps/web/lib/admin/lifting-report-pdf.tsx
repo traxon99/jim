@@ -1,9 +1,10 @@
+import { smoothPath } from "@/lib/charts/smooth-path";
 import type { LiftingReport, LiftingReportLift, PrKind } from "@jim/core";
 import type { LiftingReportAccount } from "@jim/db/admin";
 import {
   Document,
   Page,
-  Polyline,
+  Path,
   Rect,
   StyleSheet,
   Svg,
@@ -169,17 +170,17 @@ function Sparkline({ lift }: { lift: LiftingReportLift }) {
   if (values.length < 2) return <View style={{ width, height }} />;
   const min = Math.min(...values);
   const span = Math.max(...values) - min || 1;
-  const points = values
-    .map((value, index) => {
-      const x = (index / (values.length - 1)) * (width - 2) + 1;
-      const y = height - 1 - ((value - min) / span) * (height - 2);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
+  const points = values.map(
+    (value, index) =>
+      [
+        (index / (values.length - 1)) * (width - 2) + 1,
+        height - 1 - ((value - min) / span) * (height - 2),
+      ] as const,
+  );
   return (
     <Svg width={width} height={height}>
-      <Polyline
-        points={points}
+      <Path
+        d={smoothPath(points)}
         stroke={lift.change >= 0 ? ACCENT : DOWN}
         strokeWidth={1.25}
         fill="none"

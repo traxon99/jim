@@ -2,6 +2,7 @@
 
 import { ChartTooltip, formatTooltipDate } from "@/components/charts/chart-tooltip";
 import { clientXToViewBox, nearestIndexByX } from "@/lib/charts/chart-hover";
+import { smoothBand, smoothPath } from "@/lib/charts/smooth-path";
 import type { TrendPoint } from "@/lib/portal/body-data";
 import { type WeightUnit, bodyweightRange, trailingAverage } from "@jim/core";
 import { type KeyboardEvent, type MouseEvent, useState } from "react";
@@ -107,21 +108,14 @@ export function TrendChart({
     return `${formatTooltipDate(point.measuredAt)}: ${withUnit(format(point.value), unit)}${average}`;
   }
 
-  const path = points
-    .map(
-      (point, index) =>
-        `${index === 0 ? "M" : "L"}${x(point).toFixed(1)},${y(trend[index] ?? point.value).toFixed(1)}`,
-    )
-    .join(" ");
-  const bandPoints = range
-    ? [
-        ...points.map(
-          (point, i) => `${x(point).toFixed(1)},${y(range[i]?.high ?? point.value).toFixed(1)}`,
-        ),
-        ...points
-          .map((point, i) => `${x(point).toFixed(1)},${y(range[i]?.low ?? point.value).toFixed(1)}`)
-          .reverse(),
-      ].join(" ")
+  const path = smoothPath(
+    points.map((point, index) => [x(point), y(trend[index] ?? point.value)] as const),
+  );
+  const bandPath = range
+    ? smoothBand(
+        points.map((point, i) => [x(point), y(range[i]?.high ?? point.value)] as const),
+        points.map((point, i) => [x(point), y(range[i]?.low ?? point.value)] as const),
+      )
     : null;
   const activeBand = activeIndex == null ? undefined : range?.[activeIndex];
   const active = activeIndex == null ? undefined : points[activeIndex];
@@ -168,8 +162,8 @@ export function TrendChart({
               </g>
             ),
           )}
-          {bandPoints && points.length > 1 && (
-            <polygon points={bandPoints} fill="currentColor" fillOpacity={0.12} />
+          {bandPath && points.length > 1 && (
+            <path d={bandPath} fill="currentColor" fillOpacity={0.12} />
           )}
           {points.map((point) => (
             <circle

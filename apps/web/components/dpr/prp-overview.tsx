@@ -3,6 +3,7 @@
 import { ExerciseNameButton } from "@/components/exercises/exercise-name-button";
 import { ChevronRight } from "@/components/icons/solar";
 import { SECTION_LABEL } from "@/components/page-header";
+import { smoothPath } from "@/lib/charts/smooth-path";
 import type { DprBlockRow } from "@/lib/db/schema";
 import { callCounts, phaseProgress, sparklinePoints } from "@/lib/dpr/overview";
 import { type DprDeloadPlan, blockWeekNumber, isRunningPhase } from "@jim/core";
@@ -169,8 +170,8 @@ function Sparkline({ view }: { view: PrpLiftView }) {
       className={`h-[30px] w-11 shrink-0 ${solid ? "text-zinc-900 dark:text-zinc-100" : "text-zinc-400 dark:text-zinc-500"}`}
       aria-hidden="true"
     >
-      <polyline
-        points={line.points}
+      <path
+        d={smoothPath(line.xy)}
         fill="none"
         stroke="currentColor"
         strokeWidth="2"

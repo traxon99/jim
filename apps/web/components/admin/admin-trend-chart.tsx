@@ -1,5 +1,6 @@
 "use client";
 
+import { smoothPath } from "@/lib/charts/smooth-path";
 import { useEffect, useRef, useState } from "react";
 
 export type TrendTone = "primary" | "secondary";
@@ -186,8 +187,8 @@ export function AdminTrendChart({
                 </g>
               ) : (
                 <g key={s.id} className={TONE_CLASS[s.tone]}>
-                  <polyline
-                    points={s.values.map((value, i) => `${x(i)},${y(value)}`).join(" ")}
+                  <path
+                    d={smoothPath(s.values.map((value, i) => [x(i), y(value)] as const))}
                     fill="none"
                     stroke="currentColor"
                     strokeWidth={2}

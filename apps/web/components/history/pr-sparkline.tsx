@@ -1,3 +1,5 @@
+import { smoothPath } from "@/lib/charts/smooth-path";
+
 const WIDTH = 96;
 const HEIGHT = 28;
 const PAD = 3;
@@ -28,8 +30,9 @@ export function PrSparkline({
     return [x, y] as const;
   });
   const [lastX, lastY] = coords[coords.length - 1] ?? [0, 0];
-  const line = coords.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-  const area = `${PAD},${HEIGHT - PAD} ${line} ${lastX.toFixed(1)},${HEIGHT - PAD}`;
+  const line = smoothPath(coords);
+  const firstX = coords[0]?.[0] ?? PAD;
+  const area = `${line} L${lastX.toFixed(1)},${HEIGHT - PAD} L${firstX.toFixed(1)},${HEIGHT - PAD} Z`;
 
   return (
     <svg
@@ -39,9 +42,9 @@ export function PrSparkline({
       className="shrink-0 text-accent"
       aria-hidden="true"
     >
-      <polygon points={area} fill="currentColor" opacity={0.12} />
-      <polyline
-        points={line}
+      <path d={area} fill="currentColor" opacity={0.12} />
+      <path
+        d={line}
         fill="none"
         stroke="currentColor"
         strokeWidth={1.75}

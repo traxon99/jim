@@ -91,7 +91,7 @@ export function rotationWord(
 }
 
 /**
- * A row's e1RM sparkline as an SVG polyline in a `width`×`height` box, oldest
+ * A row's e1RM sparkline as SVG points in a `width`×`height` box, oldest
  * point on the left. Null with fewer than two points.
  */
 export function sparklinePoints(
@@ -99,7 +99,7 @@ export function sparklinePoints(
   width: number,
   height: number,
   pad = 3,
-): { points: string; last: { x: number; y: number } } | null {
+): { xy: [number, number][]; last: { x: number; y: number } } | null {
   if (series.length < 2) return null;
   const sorted = [...series].sort((a, b) => a.date.getTime() - b.date.getTime());
   const values = sorted.map((p) => p.e1rm);
@@ -110,7 +110,7 @@ export function sparklinePoints(
     y: round(height - pad - ((p.e1rm - min) / span) * (height - pad * 2)),
   }));
   const last = xy.at(-1) as { x: number; y: number };
-  return { points: xy.map((p) => `${p.x},${p.y}`).join(" "), last };
+  return { xy: xy.map((p) => [p.x, p.y]), last };
 }
 
 function round(n: number): number {
