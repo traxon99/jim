@@ -11,3 +11,4 @@ export * from "./demo-video";
 export * from "./body-map";
 export * from "./machine";
 export * from "./preference";
+export * from "./heading";

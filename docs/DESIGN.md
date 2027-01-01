@@ -138,6 +138,12 @@ it from the disc size variable (`--day-disc` in `.calendar-week`), never from ro
   last row. New program is the same page over a draft, with one Create program button and no second
   step. Days use Plan's row look; tapping one opens a bottom sheet with the routine, Rest, New routine
   and dropdown rows. A choice whose list can grow (warm-ups) is a dropdown row, never chips.
+- **An exercise card opens on your numbers** (#1032). The title is the short name (`exerciseHeading`:
+  "Bench Press" over "Barbell · Medium grip · Chest"), then Progress | History | How-to on the grouped
+  grey. Progress leads with the e1RM card (gain chip, predicted as a dashed line on the same chart,
+  Best set · Workouts · Last volume), then Last time's sets as tiles and Friends. History is one row
+  per workout, never one per set. Muscles, demo video, Preference and steps wait in How-to, which is
+  where a lift with no sets opens.
 - **Advanced features hide in Simple mode.** A new setting or power-user feature gets a
   Simple-mode decision, Advanced (off) by default, with its switch on Settings → Advanced
   (#465, #641). Optional modes such as partner mode default off (#891).
