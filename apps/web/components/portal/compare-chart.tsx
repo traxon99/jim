@@ -2,6 +2,7 @@
 
 import { ChartTooltip, formatTooltipDate } from "@/components/charts/chart-tooltip";
 import { clientXToViewBox, formatSetLine, nearestIndexByX } from "@/lib/charts/chart-hover";
+import { smoothPath } from "@/lib/charts/smooth-path";
 import type { CompareSeries } from "@/lib/portal/compare-data";
 import type { OneRepMaxPoint } from "@jim/core";
 import { type KeyboardEvent, type MouseEvent, useState } from "react";
@@ -168,12 +169,9 @@ export function CompareChart({
             <g key={entry.exerciseId} className={COMPARE_COLORS[seriesIndex]}>
               {entry.points.length > 1 && (
                 <path
-                  d={entry.points
-                    .map(
-                      (point, index) =>
-                        `${index === 0 ? "M" : "L"}${x(point).toFixed(1)},${y(point.estimatedOneRepMax).toFixed(1)}`,
-                    )
-                    .join(" ")}
+                  d={smoothPath(
+                    entry.points.map((point) => [x(point), y(point.estimatedOneRepMax)] as const),
+                  )}
                   fill="none"
                   stroke="currentColor"
                   strokeWidth={2}

@@ -2,6 +2,7 @@
 
 import { ArrowDown, ArrowUp, CalendarDays, Flame, Weight } from "@/components/icons/solar";
 import { SECTION_LABEL } from "@/components/page-header";
+import { smoothPath } from "@/lib/charts/smooth-path";
 import type { SessionRow, SettingsRow } from "@/lib/db/schema";
 import { useAchievements } from "@/lib/history/use-achievements";
 import { showsRestStats, showsRpe } from "@/lib/settings/features";
@@ -249,11 +250,11 @@ function Sparkline({ series, up }: { series: readonly number[]; up: boolean }) {
   if (series.length < 2) return <span className="w-[70px]" />;
   const min = Math.min(...series);
   const range = Math.max(...series) - min || 1;
-  const points = series.map((value, i) => [
-    3 + (i * (w - 6)) / (series.length - 1),
-    h - 4 - ((value - min) / range) * (h - 8),
-  ]);
-  const d = points.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+  const points = series.map(
+    (value, i) =>
+      [3 + (i * (w - 6)) / (series.length - 1), h - 4 - ((value - min) / range) * (h - 8)] as const,
+  );
+  const d = smoothPath(points);
   const [lx, ly] = points[points.length - 1];
   const color = up ? "text-done" : "text-zinc-400 dark:text-zinc-500";
   return (

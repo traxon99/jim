@@ -1,3 +1,4 @@
+import { smoothPath } from "@/lib/charts/smooth-path";
 import type { E1rmPoint } from "@jim/core";
 
 export interface GoalChartGeometry {
@@ -54,7 +55,7 @@ export function goalChartGeometry(
       date: p.date,
       e1rm: p.e1rm,
     }));
-  const path = points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`).join(" ");
+  const path = smoothPath(points.map((p) => [p.x, p.y] as const));
   const goalLine =
     goal.baselineE1rm === null || goal.goalE1rm === null
       ? null

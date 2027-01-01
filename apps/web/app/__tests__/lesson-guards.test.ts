@@ -105,10 +105,15 @@ describe("lesson guards", () => {
       .map((file) => path.relative(repoRoot, file));
     expect(offenders).toEqual([]);
   });
-  it("draws graph lines with smoothPath, never a straight <polyline> (#1034)", () => {
-    const offenders = tagsIn(["app", "components"], ["polyline"]).map(({ file, tag }) =>
-      where(file, tag),
-    );
+  it("draws graph lines with smoothPath, never straight segments (#1034)", () => {
+    // The pace tracker's plan line is straight on purpose, beside its step line.
+    const allowed = ["lib/charts/smooth-path.ts", "components/workout/pace-tracker.tsx"];
+    const offenders = ["app", "components", "lib"]
+      .flatMap((dir) => sourceFiles(path.join(webRoot, dir)))
+      .filter((file) => !file.includes(`${path.sep}__tests__${path.sep}`))
+      .filter((file) => !allowed.some((name) => file.endsWith(name.split("/").join(path.sep))))
+      .filter((file) => /<polyline\b|<Polyline\b|\? "M" : "L"|\? "L" : "M"/.test(readCode(file)))
+      .map((file) => path.relative(repoRoot, file));
     expect(offenders).toEqual([]);
   });
 });

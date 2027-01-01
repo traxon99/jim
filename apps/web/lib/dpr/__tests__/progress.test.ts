@@ -50,7 +50,10 @@ describe("goal chart geometry", () => {
     expect(g.points[0]).toMatchObject({ x: 10, y: 110 });
     // Halfway through the block, two-thirds of the way up.
     expect(g.points[2]).toMatchObject({ x: 160, y: 43.3 });
-    expect(g.path).toBe("M10,110 L85,76.7 L160,43.3");
+    // A smooth curve through each point (#1034).
+    expect(g.path.startsWith("M10.0,110.0 C")).toBe(true);
+    expect(g.path).toContain(" 85.0,76.7 C");
+    expect(g.path.endsWith(" 160.0,43.3")).toBe(true);
   });
 
   it("has no goal line before the lift has a baseline", () => {
