@@ -115,6 +115,17 @@ export function roundToIncrement(
   return Math.round(rounded * increment * 100) / 100;
 }
 
+/**
+ * The pin nearest a weight to repeat, the lighter one when it's halfway, so a
+ * STAY never gets heavier on a tie. A plain step leaves the weight as lifted.
+ */
+export function nearestPin(weight: number, loadStep: LoadStep): number {
+  if (typeof loadStep === "number") return weight;
+  const down = roundToIncrement(weight, loadStep, "down");
+  const up = roundToIncrement(weight, loadStep, "up");
+  return up - weight < weight - down - 1e-9 ? up : down;
+}
+
 /** How much an increase adds: a % of `weight` rounded to the step, min one step. */
 export function jumpFor(weight: number, preset: DprPreset, loadStep: LoadStep): number {
   const increment = stepSize(loadStep);

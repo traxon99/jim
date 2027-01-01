@@ -12,6 +12,7 @@ import {
 import { MachineWeightsSheet } from "@/components/exercises/machine-weights-sheet";
 import { ChevronRight } from "@/components/icons/solar";
 import type { ExerciseRow } from "@/lib/db/schema";
+import { useGyms } from "@/lib/gyms/use-gyms";
 import { hasMachineSteps, stepSize } from "@jim/core";
 import { useId, useMemo, useState } from "react";
 
@@ -31,10 +32,13 @@ export function MachineWeights({
   const headingId = useId();
   const [editing, setEditing] = useState(false);
   const history = useMemo(() => machineHistory(exercise.id, sets), [exercise.id, sets]);
-  const found = useMemo(
-    () => machineStepFor(exercise, settings, history),
-    [exercise, settings, history],
-  );
+  const gyms = useGyms();
+  const found = useMemo(() => {
+    const latest = machineStepFor(exercise, settings, history);
+    // A deleted gym can't be picked again, so new workouts there have none.
+    const gone = gyms && latest.gymId && !gyms.some((gym) => gym.id === latest.gymId);
+    return gone ? machineStepFor(exercise, settings, history, null) : latest;
+  }, [exercise, settings, history, gyms]);
   const stack = useMemo(
     () => stackFor(found.loadStep, history, exercise.id, found.gymId),
     [found, history, exercise.id],

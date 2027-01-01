@@ -151,7 +151,11 @@ export function lastGymFor(history: StepHistory, exerciseId: string): string | n
   return latest ? (latest.gymId ?? null) : undefined;
 }
 
-/** Every weight logged on a lift at one gym, warm-ups included: they're pins too. */
+/**
+ * Every weight logged on a lift at one gym. Warm-ups don't count: their
+ * suggestions come from a % of the working weight, so a ticked one can sit
+ * between pins and would hide the machine's step.
+ */
 export function weightsAtGym(
   history: StepHistory,
   exerciseId: string,
@@ -160,7 +164,9 @@ export function weightsAtGym(
   return history
     .filter((entry) => entry.exerciseId === exerciseId && (entry.gymId ?? null) === gymId)
     .flatMap((entry) =>
-      entry.sets.flatMap((set) => (set.weight && set.weight > 0 ? [set.weight] : [])),
+      entry.sets.flatMap((set) =>
+        set.kind !== "warmup" && set.weight && set.weight > 0 ? [set.weight] : [],
+      ),
     );
 }
 

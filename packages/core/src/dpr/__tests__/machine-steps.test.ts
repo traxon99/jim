@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyInjuryLimit } from "../../injuries/effects";
 import { decideProgression } from "../../progression/rules";
+import { warmupRamp } from "../../sessions/exercise-extras";
 import type { DprHistoryEntry } from "../decide";
 import { roundToIncrement } from "../equipment-increments";
 import { type DprUserSettings, callForLift } from "../lift-status";
@@ -58,6 +59,11 @@ const call = (
     gymId,
     now: day(25),
   });
+
+const missedSession = (weight: number) => ({
+  ...entry(22, weight),
+  sets: entry(22, weight).sets.map((set) => ({ ...set, reps: 9 })),
+});
 
 const STACK = [entry(1, 92.5), entry(8, 100), entry(15, 107.5), entry(22, 115)];
 
@@ -129,6 +135,49 @@ describe("PRP on a learned stack", () => {
   });
 });
 
+describe("warm-ups and repeated weights", () => {
+  const warmups = (weights: number[]) =>
+    weights.map((weight) => ({ kind: "warmup" as const, weight, reps: 5, rpe: null }));
+
+  it("learns past warm-ups that sit between pins", () => {
+    const history = STACK.map((e) => ({ ...e, sets: [...warmups([45, 65, 90]), ...e.sets] }));
+    expect(call(history).incrementSource).toBe("learned");
+    expect(call(history).decision.weight).toBe(122.5);
+  });
+
+  it("ramps warm-ups on the pins", () => {
+    const ramp = warmupRamp(115, 45, { start: 2.5, step: 7.5 });
+    expect(ramp.map((set) => set.weight)).toEqual([40, 62.5, 85]);
+  });
+
+  const missed = (n: number, weight: number, gymId: string | null) => ({
+    ...entry(n, weight, gymId),
+    sets: entry(n, weight).sets.map((set) => ({ ...set, reps: 9 })),
+  });
+
+  it("moves a STAY from another gym to a pin here, lighter on a tie", () => {
+    const history = [...[90, 100, 110].map((w, i) => entry(i + 1, w, "b")), missed(22, 115, "a")];
+    const here = call(history, {}, "b");
+    expect(here.decision).toMatchObject({ call: "hold", weight: 110, previousWeight: 115 });
+    expect(call(history, {}, "a").decision.weight).toBe(115);
+  });
+
+  it("moves a STAY after a correction, and on a deload week", () => {
+    const machineSteps = withMachineStep({}, "pulldown", null, { start: 9, step: 9, units: "lb" });
+    const history = [missed(22, 115, null)];
+    expect(call(history, { machineSteps }).decision).toMatchObject({ call: "hold", weight: 117 });
+    const deload = callForLift({
+      snapshot: snapshot(history),
+      exerciseId: "pulldown",
+      equipment: "cable",
+      settings: { ...settings, machineSteps },
+      deloadWeek: true,
+      now: day(25),
+    });
+    expect(deload.decision.weight).toBe(117);
+  });
+});
+
 describe("rules and injury caps on pins", () => {
   it("moves a small rule jump to the next pin", () => {
     const decision = decideProgression({
@@ -138,6 +187,16 @@ describe("rules and injury caps on pins", () => {
       loadStep: { start: 10, step: 7.5 },
     } as never);
     expect(decision.weight).toBe(122.5);
+  });
+
+  it("holds a rule's weight on a pin", () => {
+    const decision = decideProgression({
+      rule: { type: "double", increment: 5, deload: null },
+      sessions: [missedSession(115)],
+      target: { targetSets: 3, targetRepsLow: 8, targetRepsHigh: 12 },
+      loadStep: { start: 10, step: 10 },
+    } as never);
+    expect(decision).toMatchObject({ call: "hold", weight: 110, previousWeight: 115 });
   });
 
   it("never lifts a cap up to the lightest pin", () => {

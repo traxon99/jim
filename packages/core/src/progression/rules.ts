@@ -1,5 +1,5 @@
 import type { DprDecision, DprSession } from "../dpr/decide";
-import { type LoadStep, roundToIncrement, stepSize } from "../dpr/equipment-increments";
+import { type LoadStep, nearestPin, roundToIncrement, stepSize } from "../dpr/equipment-increments";
 
 /**
  * Custom progression rules per routine exercise (issue #255): structured
@@ -388,5 +388,8 @@ export function decideProgression(input: ProgressionInput): ProgressionDecision 
       streak: failures,
     };
   }
-  return decision as ProgressionDecision;
+  // Replayed on the weights lifted; only the answer moves to this machine's
+  // pins (issue #852), since it may have been lifted at another gym.
+  const last = decision as ProgressionDecision;
+  return last.weight === null ? last : { ...last, weight: nearestPin(last.weight, loadStep) };
 }

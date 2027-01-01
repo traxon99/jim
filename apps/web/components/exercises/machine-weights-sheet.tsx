@@ -9,9 +9,9 @@ import {
   stackFor,
 } from "@/components/exercises/machine-stack";
 import { FloatingCard } from "@/components/floating-card";
-import { X } from "@/components/icons/solar";
+import { CloseButton } from "@/components/icon-button";
 import { NumberStepper } from "@/components/number-stepper";
-import { segmentClass } from "@/components/routines/plan-nav";
+import { SEGMENTED_TRACK_BASE, segmentClass } from "@/components/routines/plan-nav";
 import type { ExerciseRow } from "@/lib/db/schema";
 import { saveMachineSteps } from "@/lib/dpr/machine-steps";
 import { useGyms } from "@/lib/gyms/use-gyms";
@@ -152,20 +152,13 @@ export function MachineWeightsSheet({
                 {exerciseDisplayName(exercise)}
               </p>
             </div>
-            <button
-              type="button"
-              aria-label="Close"
-              onClick={close}
-              className="press -m-[5px] flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
-            >
-              <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-zinc-900/[0.07] text-zinc-500 dark:bg-white/[0.12] dark:text-zinc-400">
-                <X className="h-[17px] w-[17px]" aria-hidden="true" />
-              </span>
-            </button>
+            <CloseButton onClick={close} />
           </div>
 
           {places.length > 1 && (
-            <fieldset className="flex shrink-0 gap-0.5 overflow-x-auto rounded-seg bg-zinc-900/[0.07] p-1 dark:bg-white/[0.12]">
+            <fieldset
+              className={`${SEGMENTED_TRACK_BASE} shrink-0 auto-cols-[minmax(max-content,1fr)] grid-flow-col overflow-x-auto`}
+            >
               <legend className="sr-only">Gym</legend>
               {places.map((place) => (
                 <button
@@ -173,7 +166,7 @@ export function MachineWeightsSheet({
                   type="button"
                   aria-pressed={place.id === gymId}
                   onClick={() => setGymId(place.id)}
-                  className={`min-w-fit flex-1 px-3 whitespace-nowrap ${segmentClass(place.id === gymId)}`}
+                  className={`px-3 whitespace-nowrap ${segmentClass(place.id === gymId)}`}
                 >
                   {place.name}
                 </button>
@@ -220,7 +213,7 @@ export function MachineWeightsSheet({
             disabled={saving || !valid}
             className="press flex min-h-14 shrink-0 items-center justify-center rounded-full bg-accent px-4 text-[17px] font-semibold text-accent-foreground disabled:opacity-50"
           >
-            Done
+            Save
           </button>
         </SheetScroller>
       )}

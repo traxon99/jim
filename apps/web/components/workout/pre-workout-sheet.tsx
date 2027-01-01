@@ -132,8 +132,8 @@ export function PreWorkoutSheet({
         items ?? [],
         intensity,
         context?.exercises ?? exercises,
-        // No gyms set up means nothing was picked, so use where each lift was last done.
-        gyms && gyms.length > 0 ? gymId : undefined,
+        // What the workout will be saved with, so its targets match these.
+        gyms ? gymId : undefined,
       ),
     [context, items, intensity, exercises, gyms, gymId],
   );

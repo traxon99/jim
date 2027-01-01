@@ -17,7 +17,12 @@ import {
   sessionsForKey,
 } from "./decide";
 import { rpeAdjustedE1rm } from "./e1rm";
-import { type IncrementOverrides, type LoadStep, roundToIncrement } from "./equipment-increments";
+import {
+  type IncrementOverrides,
+  type LoadStep,
+  nearestPin,
+  roundToIncrement,
+} from "./equipment-increments";
 import {
   E1RM_FILTER_TUNING,
   type E1rmBand,
@@ -323,6 +328,7 @@ export function callForLift(input: {
     if (input.held) decision = applyHeld(decision, repRange);
     decision = applyIntensity(decision, input.intensity, increment);
   }
+  decision = onMachinePins(decision, increment);
   decision = applyInjuryEffect(decision, input.injuryEffect, increment);
   decision = applyInjuryLimit(decision, input.injuryLimit, increment);
   const held = input.held === true && decision.call === "hold" && !deloadWeek;
@@ -362,6 +368,22 @@ export function callForLift(input: {
     uncertain: estimate?.uncertain ?? true,
     calibration,
     plateau,
+  };
+}
+
+/**
+ * A call that repeats a weight (STAY, a maintain day, a deload week) moved to
+ * this machine's nearest pin (issue #852): the weight may have been lifted at
+ * another gym, or before the lifter corrected the step.
+ */
+function onMachinePins(decision: DprDecision, increment: LoadStep): DprDecision {
+  if (decision.weight === null) return decision;
+  const weight = nearestPin(decision.weight, increment);
+  if (weight === decision.weight) return decision;
+  return {
+    ...decision,
+    weight,
+    reason: `Last at ${decision.weight} — ${weight} is this machine's nearest weight`,
   };
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ExerciseRow, SettingsRow } from "@/lib/db/schema";
+import type { ExerciseRow, SetRow, SettingsRow } from "@/lib/db/schema";
 import {
   type IncrementOverrides,
   type LoadStep,
@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef } from "react";
 
 export interface MachineSet {
+  kind: SetRow["kind"];
   weight: string | number | null;
   completedAt: Date;
   gymId: string | null;
@@ -38,7 +39,7 @@ export function machineHistory(exerciseId: string, sets: readonly MachineSet[]) 
       gymId: set.gymId,
       sets: [
         {
-          kind: "working" as const,
+          kind: set.kind,
           weight: set.weight == null ? null : Number(set.weight),
           reps: null,
           rpe: null,
