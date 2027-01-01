@@ -1,5 +1,5 @@
 import type { DprDecision, DprSession } from "../dpr/decide";
-import { roundToIncrement } from "../dpr/equipment-increments";
+import { type LoadStep, nearestPin, roundToIncrement, stepSize } from "../dpr/equipment-increments";
 
 /**
  * Custom progression rules per routine exercise (issue #255): structured
@@ -145,7 +145,7 @@ export interface ProgressionInput {
   /** Used when there is no history, e.g. the routine's `targetWeight`. */
   fallbackWeight?: number | null;
   /** What the equipment loads in, for rounding a deload; default the rule's increment. */
-  loadStep?: number | null;
+  loadStep?: LoadStep | null;
 }
 
 interface SessionResult {
@@ -251,7 +251,7 @@ function schemeText(scheme: { sets: number | null; reps: number | null }): strin
 export function decideProgression(input: ProgressionInput): ProgressionDecision {
   const { rule, target } = input;
   const range = rangeOf(target);
-  const loadStep = input.loadStep && input.loadStep > 0 ? input.loadStep : rule.increment;
+  const loadStep = input.loadStep && stepSize(input.loadStep) > 0 ? input.loadStep : rule.increment;
   const results = [...input.sessions]
     .filter((s) => s.intensity !== "light")
     .sort((a, b) => a.date.getTime() - b.date.getTime())
@@ -292,7 +292,16 @@ export function decideProgression(input: ProgressionInput): ProgressionDecision 
 
     if (outcome === "success") {
       failures = 0;
-      weight = roundToIncrement(weight + rule.increment, Math.min(loadStep, rule.increment));
+      // A machine's pins (issue #852) can be further apart than the rule's
+      // jump: go to the next pin up, never round back to the same weight.
+      weight =
+        typeof loadStep === "number"
+          ? roundToIncrement(weight + rule.increment, Math.min(loadStep, rule.increment))
+          : roundToIncrement(
+              weight + rule.increment,
+              loadStep,
+              loadStep.step > rule.increment ? "up" : "nearest",
+            );
       decision = {
         call: "increase",
         weight,
@@ -379,5 +388,8 @@ export function decideProgression(input: ProgressionInput): ProgressionDecision 
       streak: failures,
     };
   }
-  return decision as ProgressionDecision;
+  // Replayed on the weights lifted; only the answer moves to this machine's
+  // pins (issue #852), since it may have been lifted at another gym.
+  const last = decision as ProgressionDecision;
+  return last.weight === null ? last : { ...last, weight: nearestPin(last.weight, loadStep) };
 }

@@ -1,3 +1,5 @@
+import { type LoadStep, roundToIncrement } from "../dpr/equipment-increments";
+
 /**
  * Pure logic behind the exercise ⋯ menu's per-workout extras (issue #271):
  * warm-up sets planned ahead of the working sets, and the sticky note that
@@ -23,16 +25,20 @@ export const WARMUP_RAMP_SET_COUNT = RAMP.length;
 /**
  * The warm-up ramp toward `workingWeight`: 40% × 5, 60% × 3, 80% × 2, each
  * rounded down to `increment` (5 lb / 2.5 kg jumps) and never below the empty
- * bar. With no working weight to aim at, only the reps are suggested.
+ * bar. On a machine with its own pins (issue #852) each lands on a pin instead,
+ * and there is no bar. With no working weight to aim at, only the reps are suggested.
  */
 export function warmupRamp(
   workingWeight: number | null,
   barWeight: number,
-  increment: number,
+  increment: LoadStep,
 ): WarmupRampSet[] {
   return RAMP.map(({ percent, reps }) => {
     if (workingWeight == null || !Number.isFinite(workingWeight) || workingWeight <= 0) {
       return { weight: null, reps };
+    }
+    if (typeof increment !== "number") {
+      return { weight: roundToIncrement(workingWeight * percent, increment, "down"), reps };
     }
     const step = increment > 0 ? increment : 1;
     const rounded = Math.floor((workingWeight * percent) / step + 1e-9) * step;

@@ -1,5 +1,5 @@
 import type { DprDecision, RepRange } from "./decide";
-import { normalizeEquipment, roundToIncrement } from "./equipment-increments";
+import { type LoadStep, normalizeEquipment, roundToIncrement } from "./equipment-increments";
 import { e1rmTargetWeight } from "./estimate";
 import { FAILURE_RPE } from "./presets";
 import { workingSetWeights } from "./ramp";
@@ -104,7 +104,7 @@ export function calibrationRequest(input: {
   repRange: RepRange;
   tier: LiftTier | null | undefined;
   equipment: string | null | undefined;
-  increment: number;
+  increment: LoadStep;
   rpeBias?: number;
   returning?: boolean;
   pushed?: boolean;
@@ -138,7 +138,7 @@ export function calibrationRequest(input: {
 export function calibrationSetOrdinal(
   decision: Pick<DprDecision, "call" | "weight">,
   count: number,
-  increment: number,
+  increment: LoadStep,
   backoffPct?: number | null,
 ): number {
   const weights = workingSetWeights(decision, count, increment, backoffPct);

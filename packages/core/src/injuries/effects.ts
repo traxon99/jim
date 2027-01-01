@@ -1,5 +1,5 @@
 import type { DprDecision, RepRange, SessionIntensity } from "../dpr/decide";
-import { type WeightUnits, roundToIncrement } from "../dpr/equipment-increments";
+import { type LoadStep, type WeightUnits, roundToIncrement } from "../dpr/equipment-increments";
 import { applyIntensity } from "../dpr/intensity";
 import { type ExerciseCategory, isStrengthExercise } from "../warmups/category";
 import { areaMuscles } from "./areas";
@@ -236,7 +236,7 @@ function formatWeight(n: number): string {
 export function applyInjuryEffect(
   decision: DprDecision,
   effect: InjuryPrpEffect | null | undefined,
-  increment: number,
+  increment: LoadStep,
 ): DprDecision {
   // Already a light day (the session's own pick): never back off twice.
   if (!effect || decision.call === "light") return decision;
@@ -308,14 +308,18 @@ export function injuryLimit(input: {
 export function applyInjuryLimit(
   decision: DprDecision,
   limit: InjuryLimit | null | undefined,
-  increment: number,
+  increment: LoadStep,
 ): DprDecision {
   if (!limit) return decision;
   let next = decision;
-  // A cap under one step can't round down to anything loadable: hold the cap itself.
+  // A cap under one step, or under a machine's lightest weight, can't round
+  // down to anything loadable: hold the cap itself.
   const rounded =
     limit.maxWeight === null ? null : roundToIncrement(limit.maxWeight, increment, "down");
-  const cap = rounded !== null && rounded <= 0 ? limit.maxWeight : rounded;
+  const cap =
+    rounded !== null && limit.maxWeight !== null && (rounded <= 0 || rounded > limit.maxWeight)
+      ? limit.maxWeight
+      : rounded;
   if (cap !== null && next.weight !== null && next.weight > cap) {
     next = {
       ...next,

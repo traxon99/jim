@@ -1,4 +1,5 @@
 import { type DprHistoryEntry, type RepRange, decideNextWeight, sessionsForKey } from "./decide";
+import { type LoadStep, stepSize } from "./equipment-increments";
 import { learnRpeBias } from "./estimate";
 import type { ExperienceLevel } from "./goal";
 import type { DprPreset } from "./presets";
@@ -22,7 +23,7 @@ import {
 export interface BacktestOptions {
   preset: DprPreset;
   /** The smallest loadable step for a lift. */
-  incrementFor: (exerciseId: string) => number;
+  incrementFor: (exerciseId: string) => LoadStep;
   /**
    * A lift's progression profile (issue #908). Absent, or null for a lift,
    * replays the v1 rules, so the two engines can be compared on one history.
@@ -89,7 +90,13 @@ export function backtestHistory(
         logged,
       );
       if (score)
-        rows.push({ exerciseId, date: entry.date, repRange: entry.repRange, increment, score });
+        rows.push({
+          exerciseId,
+          date: entry.date,
+          repRange: entry.repRange,
+          increment: stepSize(increment),
+          score,
+        });
     }
   }
   return rows.sort((a, b) => a.date.getTime() - b.date.getTime());

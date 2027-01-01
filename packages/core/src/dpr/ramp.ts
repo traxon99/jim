@@ -1,5 +1,5 @@
 import type { DprDecision } from "./decide";
-import { roundToIncrement } from "./equipment-increments";
+import { type LoadStep, roundToIncrement } from "./equipment-increments";
 import { RAMP_MAX_STEPS, RAMP_STEP_PCT } from "./presets";
 
 /**
@@ -9,7 +9,7 @@ import { RAMP_MAX_STEPS, RAMP_STEP_PCT } from "./presets";
  * RAMP_STEP_PCT lighter than the next, never more than RAMP_MAX_STEPS
  * below the top, rounded to the equipment increment and never decreasing.
  */
-export function rampWeights(top: number, count: number, increment: number): number[] {
+export function rampWeights(top: number, count: number, increment: LoadStep): number[] {
   if (count <= 0) return [];
   const weights: number[] = [];
   for (let i = 0; i < count; i++) {
@@ -28,7 +28,7 @@ export function rampWeights(top: number, count: number, increment: number): numb
 export function backoffWeights(
   top: number,
   count: number,
-  increment: number,
+  increment: LoadStep,
   backoffPct: number,
 ): number[] {
   if (count <= 0) return [];
@@ -45,7 +45,7 @@ export function backoffWeights(
 export function workingSetWeights(
   decision: Pick<DprDecision, "call" | "weight">,
   count: number,
-  increment: number,
+  increment: LoadStep,
   backoffPct?: number | null,
 ): number[] {
   if (decision.weight === null || count <= 0) return [];

@@ -231,6 +231,7 @@ export type SettingsRow = Pick<
   | "dprDefaultRepHigh"
   | "dprPromptDismissedAt"
   | "dprTierOverrides"
+  | "machineSteps"
   | "dprRotation"
   | "dprPlateau"
   | "onboardedAt"

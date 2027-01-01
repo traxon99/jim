@@ -266,11 +266,18 @@ export function SessionSummary({ session, sessionExercises }: Props) {
     if (!dprContext) return calls;
     for (const row of exerciseRows) {
       const target = routineTargets?.find((t) => t.exerciseId === row.exerciseId && !t.deletedAt);
-      const info = dprCallFor(dprContext, row.exerciseId, target ?? null);
+      const info = dprCallFor(
+        dprContext,
+        row.exerciseId,
+        target ?? null,
+        undefined,
+        undefined,
+        session.gymId ?? null,
+      );
       if (info) calls.set(row.exerciseId, info);
     }
     return calls;
-  }, [dprContext, exerciseRows, routineTargets]);
+  }, [dprContext, exerciseRows, routineTargets, session.gymId]);
 
   const achievementData = useAchievements();
   const earned = useMemo(

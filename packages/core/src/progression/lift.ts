@@ -1,3 +1,4 @@
+import type { LoadStep } from "../dpr/equipment-increments";
 import type { DprSnapshot } from "../dpr/snapshot";
 import {
   type ProgressionDecision,
@@ -24,7 +25,7 @@ export function progressionCallForLift(input: {
   rule: ProgressionRule;
   target: RoutineTargets;
   fallbackWeight?: number | null;
-  loadStep?: number | null;
+  loadStep?: LoadStep | null;
 }): ProgressionLiftCall {
   const sessions = input.snapshot.history
     .filter((entry) => entry.exerciseId === input.exerciseId)

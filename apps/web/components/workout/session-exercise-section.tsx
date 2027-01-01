@@ -437,7 +437,7 @@ export function SessionExerciseSection({
   const ramp = warmupRamp(
     firstWorkingWeight,
     Number(settings.defaultBarWeight) || 0,
-    settings.units === "kg" ? 2.5 : 5,
+    dpr && typeof dpr.increment !== "number" ? dpr.increment : settings.units === "kg" ? 2.5 : 5,
   );
 
   // A warm-up row suggests its step of the ramp, or past the ramp's end,

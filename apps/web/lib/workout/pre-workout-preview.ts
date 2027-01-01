@@ -36,6 +36,8 @@ export function buildPreWorkoutRows(
   items: readonly RoutineExerciseRow[],
   intensity: SessionIntensity,
   exercises: ReadonlyMap<string, Pick<ExerciseRow, "name">> = ctx?.exercises ?? new Map(),
+  /** The gym picked on the sheet (issue #852), so targets land on its machines' pins. */
+  gymId?: string | null,
 ): PreWorkoutRow[] {
   return items
     .filter((item) => !item.deletedAt)
@@ -49,7 +51,7 @@ export function buildPreWorkoutRows(
         ...item,
         targetSets: dprVolumeSets(ctx, item.exerciseId, item) ?? item.targetSets,
       }),
-      dpr: ctx ? dprCallFor(ctx, item.exerciseId, item, intensity) : null,
+      dpr: ctx ? dprCallFor(ctx, item.exerciseId, item, intensity, undefined, gymId) : null,
     }));
 }
 
