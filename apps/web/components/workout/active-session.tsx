@@ -55,12 +55,14 @@ import {
 import { ruleCallFor, ruleOf } from "@/lib/progression/calls";
 import { useRuleSnapshot } from "@/lib/progression/use-rule-snapshot";
 import { cancelSession, finalizeSession } from "@/lib/sessions/finalize-session";
+import { exercisesWithoutHistory } from "@/lib/sessions/previous-set-lookup";
 import { suggestExercisesFromDb } from "@/lib/sessions/smart-workout";
 import { workoutStore } from "@/lib/sessions/store";
 import { useRestTimer } from "@/lib/sessions/use-rest-timer";
 import { useSetTimer } from "@/lib/sessions/use-set-timer";
 import {
   DEFAULT_SETTINGS,
+  defaultSetCount,
   showsInjuryHints,
   showsPaceTracker,
   showsPartnerMode,
@@ -106,6 +108,7 @@ import {
   supersetLabels,
   todaysPain,
   workoutProgress,
+  workoutStarters,
   workoutTargets,
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -125,6 +128,9 @@ import type { LongPressStart } from "./use-long-press";
 import { usePaceCalibration } from "./use-pace-calibration";
 import { WarmupBlock } from "./warmup-block";
 import { WarmupExerciseSection } from "./warmup-exercise-section";
+
+/** How long after the last keystroke session notes save (issue #987). */
+const NOTES_SAVE_DELAY_MS = 600;
 
 export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   const router = useRouter();
@@ -350,7 +356,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   }, [rawSets]);
 
   // Issue #156: a workout with nothing logged has nothing to finish — the
-  // only thing to do with it is cancel, so Finish isn't offered until then.
+  // only thing to do with it is cancel, so Finish asks to discard it (#992).
   const hasLoggedSets = useMemo(
     () => [...setCompletedAtBySessionExerciseId.values()].some((times) => times.length > 0),
     [setCompletedAtBySessionExerciseId],
@@ -365,19 +371,45 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     return map;
   }, [rawSets]);
 
+  const liftIdsKey = [...new Set(mainItems.map((se) => se.exerciseId))].sort().join(",");
+  const freshExerciseIds = useLiveQuery(
+    () => exercisesWithoutHistory(liftIdsKey ? liftIdsKey.split(",") : [], id),
+    [liftIdsKey, id],
+  );
+  const setCount = defaultSetCount(settings);
+  const starterByExerciseId = useMemo(
+    () =>
+      workoutStarters({
+        fresh: freshExerciseIds ?? [],
+        exercises: exerciseById,
+        targets: targetByExerciseId,
+        setCount,
+      }),
+    [freshExerciseIds, exerciseById, targetByExerciseId, setCount],
+  );
+
   const focusCandidates = useMemo<FocusViewExercise[]>(() => {
     const progress = workoutProgress({
       items: sessionExercises,
       warmupIds: new Set(warmupItems.map((se) => se.id)),
       sets: resolveCurrentRows(rawSets ?? []).filter((set) => !set.deletedAt),
       targets: targetByExerciseId,
+      starters: starterByExerciseId,
       dpr: dprContext,
     });
     return progress.map((entry, index) => {
       const exercise = exerciseById.get(sessionExercises[index]?.exerciseId ?? "");
       return { ...entry, name: exercise ? exerciseDisplayName(exercise) : "Exercise" };
     });
-  }, [sessionExercises, warmupItems, exerciseById, rawSets, targetByExerciseId, dprContext]);
+  }, [
+    sessionExercises,
+    warmupItems,
+    exerciseById,
+    rawSets,
+    targetByExerciseId,
+    starterByExerciseId,
+    dprContext,
+  ]);
 
   // A finished exercise's working sets on one line, and which exercise was
   // logged to last: that one stays open so its last set can still be fixed.
@@ -478,13 +510,14 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     () =>
       mainItems.map((se) => {
         const target = targetByExerciseId.get(se.exerciseId);
-        const volumeSets = dprVolumeSets(dprContext, se.exerciseId, target);
+        const targetSets =
+          dprVolumeSets(dprContext, se.exerciseId, target) ??
+          target?.targetSets ??
+          starterByExerciseId.get(se.exerciseId)?.sets ??
+          null;
         return {
           exerciseId: se.exerciseId,
-          targetSetCount: plannedSetCountFor(
-            se,
-            volumeSets === null ? target : { targetSets: volumeSets },
-          ),
+          targetSetCount: plannedSetCountFor(se, { targetSets }),
           restSeconds: se.restSeconds ?? target?.targetRestSeconds ?? defaultRestSeconds,
           setCompletedAt: setCompletedAtBySessionExerciseId.get(se.id) ?? [],
         };
@@ -492,6 +525,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     [
       mainItems,
       targetByExerciseId,
+      starterByExerciseId,
       setCompletedAtBySessionExerciseId,
       defaultRestSeconds,
       dprContext,
@@ -673,6 +707,10 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   const exitFocusMode = useCallback(() => setFocusMode(false), []);
 
   const currentNotes = notes ?? session?.notes ?? "";
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const notesTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingNotes = useRef<string | null>(null);
 
   const notFound = session === null || session?.deletedAt != null;
   useEffect(() => {
@@ -745,22 +783,53 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     }
   }
 
-  async function handleNotesBlur() {
-    if (!session) return;
+  // Notes save as they're typed (issue #987), a moment after the last
+  // keystroke, and at once on blur or when the app goes to the background,
+  // so a refresh mid-note keeps it.
+  async function saveNotes(text: string) {
+    const current = sessionRef.current;
+    if (!current) return;
+    const value = text.trim() || null;
+    if (value === (current.notes ?? null)) return;
     const deviceId = await getDeviceId();
-    await mutate("sessions", {
-      ...session,
-      notes: currentNotes.trim() || null,
-      updatedAt: new Date(),
-      deviceId,
-    });
+    await mutate("sessions", { ...current, notes: value, updatedAt: new Date(), deviceId });
   }
+  const flushNotesRef = useRef<() => Promise<void>>(async () => {});
+  flushNotesRef.current = async () => {
+    if (notesTimer.current) clearTimeout(notesTimer.current);
+    notesTimer.current = null;
+    const text = pendingNotes.current;
+    pendingNotes.current = null;
+    if (text !== null) await saveNotes(text);
+  };
+  function handleNotesChange(text: string) {
+    setNotes(text);
+    pendingNotes.current = text;
+    if (notesTimer.current) clearTimeout(notesTimer.current);
+    notesTimer.current = setTimeout(() => void flushNotesRef.current(), NOTES_SAVE_DELAY_MS);
+  }
+  useEffect(() => {
+    const flush = () => void flushNotesRef.current();
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+      flush();
+    };
+  }, []);
 
   async function handleFinalize() {
     if (!session || !hasLoggedSets) return;
     setFinalizing(true);
     try {
-      const { cancelled } = await finalizeSession(session);
+      // A note typed a moment ago is saved first, and finishing builds on
+      // the saved row so it can't put the old note back (issue #987).
+      await flushNotesRef.current();
+      const { cancelled } = await finalizeSession((await db.sessions.get(session.id)) ?? session);
       // A rest still counting down would otherwise push "Time for your
       // next set" after the workout is over.
       restTimer.skip();
@@ -929,10 +998,12 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
                 target,
                 session?.intensity,
                 item.tempo ?? null,
+                session ? (session.gymId ?? null) : undefined,
               )
             : null
         }
         volumeSets={dprVolumeSets(dprContext, item.exerciseId, target)}
+        starter={starterByExerciseId.get(item.exerciseId) ?? null}
         rule={
           ruleSnapshot
             ? ruleCallFor({
@@ -941,6 +1012,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
                 target,
                 exercise,
                 settings,
+                gymId: session ? (session.gymId ?? null) : undefined,
               })
             : null
         }
@@ -1045,16 +1117,16 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
               <Focus className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
             </button>
           )}
-          {hasLoggedSets && (
-            <button
-              type="button"
-              onClick={() => void handleFinalize()}
-              disabled={finalizing || cancelling}
-              className="press min-h-11 rounded-full bg-accent px-4 text-base font-semibold text-accent-foreground disabled:opacity-50"
-            >
-              Finish
-            </button>
-          )}
+          {/* Always there, so there's a way out from the start (#992); with
+              nothing logged there's nothing to save, so it asks to discard. */}
+          <button
+            type="button"
+            onClick={() => void (hasLoggedSets ? handleFinalize() : handleCancel())}
+            disabled={finalizing || cancelling}
+            className="press min-h-11 rounded-full bg-accent px-4 text-base font-semibold text-accent-foreground disabled:opacity-50"
+          >
+            Finish
+          </button>
         </div>
       </div>
 
@@ -1251,10 +1323,11 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
         Session notes
         <textarea
           value={currentNotes}
-          onChange={(event) => setNotes(event.target.value)}
-          onBlur={() => void handleNotesBlur()}
+          onChange={(event) => handleNotesChange(event.target.value)}
+          onBlur={() => void flushNotesRef.current()}
           rows={2}
-          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+          // Grows with the note, so a long one is never hidden (issue #987).
+          className="field-sizing-content min-h-16 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
         />
       </label>
 

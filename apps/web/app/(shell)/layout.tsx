@@ -54,12 +54,13 @@ export default async function ShellLayout({ children }: { children: React.ReactN
       <ShellScroller>
         {/* The tab bar floats over the bottom of this scroller (content blurs
             under it), so pad by its measured height to keep the last row
-            reachable. */}
+            reachable. Capped in width so a wide window keeps each set
+            near its Log button (#988). */}
         <div
-          className="flex min-w-0 flex-1 flex-col"
+          className="mx-auto flex w-full max-w-2xl min-w-0 flex-1 flex-col"
           style={{
             paddingTop: "var(--top-inset)",
-            paddingBottom: "var(--tab-bar-height, 0px)",
+            paddingBottom: "calc(var(--tab-bar-height, 0px) + var(--floating-timer-height, 0px))",
           }}
         >
           <TabbedShell {...tabs}>{children}</TabbedShell>

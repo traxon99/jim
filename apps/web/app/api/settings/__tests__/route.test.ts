@@ -48,6 +48,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET/PATCH /api/settings", () =>
       defaultBarWeight: "45.00",
       availablePlates: ["45.00", "35.00", "25.00", "10.00", "5.00", "2.50"],
       defaultRestSeconds: 90,
+      defaultSetCount: 3,
       weekStart: 0,
       weeklyWorkoutGoal: 3,
       colorScheme: "system",
@@ -87,6 +88,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET/PATCH /api/settings", () =>
       dprDefaultRepHigh: 10,
       dprPromptDismissedAt: null,
       dprTierOverrides: {},
+      machineSteps: {},
       dprRotation: {},
       dprPlateau: {},
       // A brand-new account hasn't been through the setup walkthrough (issue #464).
@@ -161,6 +163,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET/PATCH /api/settings", () =>
     expect((await patch({ pushWhatsNew: null })).status).toBe(400);
     expect((await patch({ pushWhatsNewEveryDeploy: "yes" })).status).toBe(400);
     expect((await patch({ autoEndWorkoutMinutes: 5 })).status).toBe(400);
+    expect((await patch({ defaultSetCount: 0 })).status).toBe(400);
+    expect((await patch({ defaultSetCount: 11 })).status).toBe(400);
+    expect((await patch({ defaultSetCount: 2.5 })).status).toBe(400);
     expect((await patch({ autoEndWorkoutMinutes: "60" })).status).toBe(400);
     expect((await patch({ onboardedAt: "not a date" })).status).toBe(400);
   });
@@ -204,6 +209,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET/PATCH /api/settings", () =>
     expect((await patch({ dprPromptDismissedAt: "soon" })).status).toBe(400);
     expect((await patch({ dprTierOverrides: { a: "huge" } })).status).toBe(400);
     expect((await patch({ dprTierOverrides: { a: "main" } })).status).toBe(200);
+    const pins = { start: 10, step: 7.5, units: "lb" };
+    expect((await patch({ machineSteps: { a: { none: pins } } })).status).toBe(200);
+    expect((await patch({ machineSteps: { a: { none: { ...pins, step: 0 } } } })).status).toBe(400);
+    expect((await patch({ machineSteps: { a: pins } })).status).toBe(400);
     expect((await patch({ dprRotation: { count: 0 } })).status).toBe(400);
     expect((await patch({ dprRotation: { pins: "a" } })).status).toBe(400);
     expect((await patch({ dprPlateau: { steps: [{ rung: "range" }] } })).status).toBe(400);
@@ -264,6 +273,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET/PATCH /api/settings", () =>
       defaultBarWeight: 20,
       availablePlates: [20, 15, 10, 5, 2.5, 1.25],
       defaultRestSeconds: 120,
+      defaultSetCount: 4,
       colorScheme: "dark",
       accentColor: "blue",
       fontFamily: "serif",
@@ -304,6 +314,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET/PATCH /api/settings", () =>
 
     const again = await (await GET()).json();
     expect(again.defaultRestSeconds).toBe(120);
+    expect(again.defaultSetCount).toBe(4);
     expect(again.colorScheme).toBe("dark");
     expect(again.accentColor).toBe("blue");
     expect(again.fontFamily).toBe("serif");

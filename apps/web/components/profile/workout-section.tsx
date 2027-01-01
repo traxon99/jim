@@ -2,10 +2,17 @@
 
 import type { SettingsRow } from "@/lib/db/schema";
 import { db } from "@/lib/db/schema";
-import { DEFAULT_SETTINGS, autoEndWorkoutMinutes, patchSettings } from "@/lib/settings";
+import {
+  DEFAULT_SETTINGS,
+  autoEndWorkoutMinutes,
+  defaultSetCount,
+  patchSettings,
+} from "@/lib/settings";
 import {
   AUTO_END_OPTIONS,
   IDLE_REMINDER_MINUTES,
+  SET_COUNT_MAX,
+  SET_COUNT_MIN,
   clampWeeklyWorkoutGoal,
   formatIdleMinutes,
   isValidWeeklyWorkoutGoal,
@@ -19,6 +26,10 @@ const UNIT_OPTIONS: { value: SettingsRow["units"]; label: string }[] = [
 ];
 
 const REST_OPTIONS = [30, 60, 90, 120, 180, 240, 300];
+const SET_COUNT_OPTIONS = Array.from(
+  { length: SET_COUNT_MAX - SET_COUNT_MIN + 1 },
+  (_, index) => SET_COUNT_MIN + index,
+);
 const WEEKLY_GOAL_OPTIONS = [1, 2, 3, 4, 5, 6, 7];
 
 function formatRest(seconds: number): string {
@@ -36,6 +47,7 @@ export function WorkoutSection() {
   const cached = useLiveQuery(() => db.settings.get("me"), []);
   const units = cached?.units ?? DEFAULT_SETTINGS.units;
   const restSeconds = cached?.defaultRestSeconds ?? DEFAULT_SETTINGS.defaultRestSeconds;
+  const setCount = defaultSetCount(cached ?? DEFAULT_SETTINGS);
   const autoEnd = autoEndWorkoutMinutes(cached ?? DEFAULT_SETTINGS);
   const weeklyGoal = clampWeeklyWorkoutGoal(
     cached?.weeklyWorkoutGoal ?? DEFAULT_SETTINGS.weeklyWorkoutGoal,
@@ -56,7 +68,11 @@ export function WorkoutSection() {
     patch: Partial<
       Pick<
         SettingsRow,
-        "units" | "defaultRestSeconds" | "autoEndWorkoutMinutes" | "weeklyWorkoutGoal"
+        | "units"
+        | "defaultRestSeconds"
+        | "defaultSetCount"
+        | "autoEndWorkoutMinutes"
+        | "weeklyWorkoutGoal"
       >
     >,
   ) {
@@ -104,6 +120,22 @@ export function WorkoutSection() {
           {restOptions.map((seconds) => (
             <option key={seconds} value={seconds}>
               {formatRest(seconds)}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="flex flex-col gap-1 text-xs font-medium">
+        Default set count
+        <select
+          value={setCount}
+          aria-label="Default set count"
+          onChange={(event) => void save({ defaultSetCount: Number(event.target.value) })}
+          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+        >
+          {SET_COUNT_OPTIONS.map((count) => (
+            <option key={count} value={count}>
+              {count} {count === 1 ? "set" : "sets"}
             </option>
           ))}
         </select>

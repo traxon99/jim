@@ -77,6 +77,7 @@ describe("summarizeProgramProgress", () => {
     expect(
       summarizeProgramProgress({ routineIds: ["push"], since: null, sessions: [], sets: [] }),
     ).toEqual({
+      sessionIds: [],
       workoutCount: 0,
       firstAt: null,
       lastAt: null,

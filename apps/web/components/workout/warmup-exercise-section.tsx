@@ -7,11 +7,12 @@ import { UndoBar, useUndoable } from "@/components/undo-bar";
 import { type LongPressStart, useLongPress } from "@/components/workout/use-long-press";
 import type { ExerciseRow, RoutineExerciseRow, SessionExerciseRow } from "@/lib/db/schema";
 import { type SetRow, db } from "@/lib/db/schema";
-import { alertSetValueError, completeSet, deleteSet, restoreSet } from "@/lib/sessions/set-actions";
+import { completeSet, deleteSet, restoreSet } from "@/lib/sessions/set-actions";
 import { useLogGuard } from "@/lib/workout/log-guard";
 import { exerciseDisplayName, resolveCurrentRows } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useId, useMemo, useState } from "react";
+import { SetValueErrorLine, useSetValueError } from "./use-set-value-error";
 
 interface Props {
   userId: string;
@@ -55,6 +56,7 @@ export function WarmupExerciseSection({
   const [value, setValue] = useState("");
   const [showHowTo, setShowHowTo] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
+  const setValueError = useSetValueError();
   // A deleted set can come back (#520), like a strength set (issue #318).
   const undoableDelete = useUndoable<SetRow>();
 
@@ -89,7 +91,8 @@ export function WarmupExerciseSection({
   const logGuard = useLogGuard(sets);
 
   function log() {
-    return logGuard.run(save).catch(alertSetValueError);
+    setValueError.clear();
+    return logGuard.run(save).catch(setValueError.catcher);
   }
 
   async function save() {
@@ -184,6 +187,7 @@ export function WarmupExerciseSection({
         </ul>
       )}
 
+      <SetValueErrorLine message={setValueError.message} />
       {undoableDelete.label && (
         <UndoBar label={undoableDelete.label} onUndo={() => void handleUndoDelete()} />
       )}

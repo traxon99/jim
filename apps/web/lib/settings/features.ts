@@ -14,8 +14,10 @@ export {
   showsPartnerMode,
   needsSetup,
   autoEndWorkoutMinutes,
+  defaultSetCount,
   showsPrpTiers,
   showsPrpRotation,
   showsPrpBlockLength,
   showsPrpPlateau,
+  showsMachineWeights,
 } from "@jim/core";

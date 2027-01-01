@@ -1,4 +1,4 @@
-import { type InjuryExerciseRule, ROLLING_PHASE_END, dayKey, uuidv7 } from "@jim/core";
+import { type InjuryExerciseRule, ROLLING_PHASE_END, dayKey, stepSize, uuidv7 } from "@jim/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   type DprBlockLiftRow,
@@ -790,7 +790,7 @@ describe("progression profiles (issue #908)", () => {
     // The routine's 6–8 wins; the top set aims at 7 and goes up one step.
     expect(info?.decision).toMatchObject({ call: "increase", targetReps: 7 });
     if (!info) throw new Error("expected a call");
-    const top = 185 + info.increment;
+    const top = 185 + stepSize(info.increment);
     expect(info.decision.weight).toBe(top);
     expect(dprWeightPlaceholder(info, "working", { ordinal: 0, count: 3 })).toBe(String(top));
     const backoff = dprWeightPlaceholder(info, "working", { ordinal: 1, count: 3 });

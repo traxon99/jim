@@ -1,7 +1,7 @@
 "use client";
 
 import { FloatingCard } from "@/components/floating-card";
-import { SheetClose } from "@/components/garmin/sheet-close";
+import { CloseButton } from "@/components/icon-button";
 import { connectGarminKey } from "@/lib/garmin/client-api";
 import { refreshGarminConnection } from "@/lib/garmin/use-garmin";
 import { useId, useRef, useState } from "react";
@@ -58,7 +58,7 @@ export function PersonalKeyCard({ onClose }: { onClose: () => void }) {
             <h2 id={headingId} className="text-xl leading-tight font-bold tracking-[-0.02em]">
               Personal API key
             </h2>
-            <SheetClose onClick={close} />
+            <CloseButton onClick={close} />
           </div>
           <input
             type="password"

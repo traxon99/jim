@@ -2,6 +2,7 @@ import { type DprCallInfo, type DprContext, dprCallFor, dprVolumeSets } from "..
 import type { DprSnapshot } from "../dpr/snapshot";
 import { type RuleCallInfo, ruleCallFor } from "../progression/lift-calls";
 import type { PreviousSetsByKind } from "../sessions/previous-performance";
+import type { StarterSets } from "../sessions/starter-sets";
 import { restSecondsFor } from "./outline";
 import type {
   AccountSettings,
@@ -36,10 +37,11 @@ export interface StrengthPlan {
  * can't suggest different numbers.
  */
 export function planStrengthExercise(input: {
-  session: Pick<SessionRow, "intensity">;
+  session: Pick<SessionRow, "intensity" | "gymId">;
   item: SessionExerciseRow;
   exercise: ExerciseRow | undefined;
   target: RoutineExerciseRow | undefined;
+  starter: StarterSets | undefined;
   sets: readonly SetRow[];
   drafts?: ReadonlyMap<number, SessionSetDraftValues>;
   previousSets: PreviousSetsByKind;
@@ -48,11 +50,14 @@ export function planStrengthExercise(input: {
 }): StrengthPlan {
   const { session, item, exercise, target, sets, previousSets, settings, progression } = input;
   const { exerciseId } = item;
+  // The native app can't pick a gym yet, so no gym means unknown, not "none":
+  // the machine is taken to be the one the lift was last done on (issue #852).
+  const gymId = session.gymId ?? undefined;
   const dpr = progression.dpr
-    ? dprCallFor(progression.dpr, exerciseId, target, session.intensity, item.tempo ?? null)
+    ? dprCallFor(progression.dpr, exerciseId, target, session.intensity, item.tempo ?? null, gymId)
     : null;
   const rule = progression.snapshot
-    ? ruleCallFor({ snapshot: progression.snapshot, exerciseId, target, exercise, settings })
+    ? ruleCallFor({ snapshot: progression.snapshot, exerciseId, target, exercise, settings, gymId })
     : null;
   const volumeSets = dprVolumeSets(progression.dpr, exerciseId, target);
   const drafts = input.drafts ?? new Map();
@@ -61,7 +66,18 @@ export function planStrengthExercise(input: {
     rule,
     volumeSets,
     restSeconds: restSecondsFor(item, target, settings),
-    plan: planSets({ sets, drafts, previousSets, item, target, settings, dpr, rule, volumeSets }),
+    plan: planSets({
+      sets,
+      drafts,
+      previousSets,
+      item,
+      target,
+      starter: input.starter,
+      settings,
+      dpr,
+      rule,
+      volumeSets,
+    }),
   };
 }
 

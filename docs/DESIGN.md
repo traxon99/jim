@@ -124,6 +124,20 @@ it from the disc size variable (`--day-disc` in `.calendar-week`), never from ro
   button beside Start on the start sheet; joining by code is "Join a friend" on the Lift header,
   because an installed iPhone app can't be opened from a link, so the lobby shows the code, not
   the URL. Co-op is in both Simple and Advanced: nothing shows until you invite or join.
+- **Your Profile leads with you, actions in the top bar** (#978). Add friend, Share profile, Edit
+  profile and Settings are icon buttons in the top bar, not a button row. Below: the avatar
+  centered with the name, this week as seven day discs (History's disc language, trained filled,
+  today ringed), and Workouts · Streak · Friends in one card. The tabs are a labelled segmented
+  control. Posts are one card each; before the first post, the last workout waits as a dashed
+  card with a "Share with friends" pill (friends' avatars, round send button) inside it, so an
+  unposted workout never looks like a posted one; that pill is a capsule inside a card, an
+  exception to §2 Jackson picked. Body is one grouped list, a row per section with a Log / Add
+  pill on it when empty, never a "No … yet" line.
+- **A program is edited where it's viewed** (#1023). Its page saves as you go: the name is the title,
+  typed in place, then the status card, the schedule, Weeks and grouped settings, with Delete program as the
+  last row. New program is the same page over a draft, with one Create program button and no second
+  step. Days use Plan's row look; tapping one opens a bottom sheet with the routine, Rest, New routine
+  and dropdown rows. A choice whose list can grow (warm-ups) is a dropdown row, never chips.
 - **Advanced features hide in Simple mode.** A new setting or power-user feature gets a
   Simple-mode decision, Advanced (off) by default, with its switch on Settings → Advanced
   (#465, #641). Optional modes such as partner mode default off (#891).
@@ -132,6 +146,14 @@ it from the disc size variable (`--day-disc` in `.calendar-week`), never from ro
   doesn't follow the theme; anything shared is drawn in fixed white ink, never themed colors.
 
 ## 5. Icons
+
+- **An icon replaces a word when the icon says it alone** (#1026). Sheets, cards and dialogs close
+  with `CloseButton` (`components/icon-button.tsx`), a soft ✕ disc in the header, never a Cancel,
+  Close or Done word button; a full-screen editor or sheet finishes with `DoneButton`, the round
+  accent ✓. Timers use round play / stop / skip-next / ✕ / trash buttons, and edit, duplicate and
+  delete in a header are pencil, copy and trash. Words stay where the icon would be a guess
+  (Switch, Finish, Join, Post, Save) and in confirm pairs. Every icon-only button has an
+  `aria-label`.
 
 Every icon is Solar (CC BY 4.0, credit line in Settings), inlined in
 `apps/web/components/icons/solar.tsx` so icons work offline (#788, #800). Exports keep the Lucide

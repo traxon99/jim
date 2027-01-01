@@ -5,6 +5,7 @@ import { CallMark } from "@/components/dpr/call-mark";
 import { ExerciseNameButton } from "@/components/exercises/exercise-name-button";
 import { FloatingCard } from "@/components/floating-card";
 import { ReadinessReason } from "@/components/garmin/readiness-parts";
+import { CloseButton } from "@/components/icon-button";
 import {
   ArrowRight,
   ArrowUp,
@@ -125,8 +126,16 @@ export function PreWorkoutSheet({
     return new Map(rows.flatMap((row) => (row ? [[row.id, row] as const] : [])));
   }, [context, items]);
   const rows = useMemo(
-    () => buildPreWorkoutRows(context, items ?? [], intensity, context?.exercises ?? exercises),
-    [context, items, intensity, exercises],
+    () =>
+      buildPreWorkoutRows(
+        context,
+        items ?? [],
+        intensity,
+        context?.exercises ?? exercises,
+        // What the workout will be saved with, so its targets match these.
+        gyms ? gymId : undefined,
+      ),
+    [context, items, intensity, exercises, gyms, gymId],
   );
   const units = context?.settings.units;
 
@@ -189,16 +198,7 @@ export function PreWorkoutSheet({
                 )}
               </div>
             </div>
-            <button
-              type="button"
-              aria-label="Close"
-              onClick={requestClose}
-              className="press -m-[5px] flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
-            >
-              <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-zinc-900/[0.07] text-zinc-500 dark:bg-white/[0.12] dark:text-zinc-400">
-                <X className="h-[17px] w-[17px]" aria-hidden="true" />
-              </span>
-            </button>
+            <CloseButton onClick={requestClose} />
           </div>
 
           {inviting && <CoopInvite routineId={routineId} routineName={routineName} />}
@@ -301,6 +301,8 @@ export function PreWorkoutSheet({
                 <button
                   type="button"
                   aria-label="Lift together"
+                  // Named on hover too, for a pointer (#991).
+                  title="Lift together"
                   onClick={() => setInviting(true)}
                   className="press flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-zinc-900/[0.07] dark:bg-white/[0.12]"
                 >

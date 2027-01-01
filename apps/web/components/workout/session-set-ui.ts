@@ -1,7 +1,11 @@
 export {
   type SessionSetDraftValues,
+  type SetDraftField,
+  type SetDraftProblem,
   parseSetDraftNumber,
   parseSetDraftRpe,
+  setDraftProblem,
+  carriableWeight,
   UNLOG_GRACE_MS,
   canUnlogSet,
   unloggedSetDraft,

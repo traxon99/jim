@@ -170,16 +170,19 @@ function uiOf(draft: WorkoutDraft, shapes: (exerciseId: string) => SetShape): Ui
     gymId: draft.gymId,
     intensity: draft.intensity,
     bodyweight: formatSetValue(draft.bodyweight),
-    exercises: draft.exercises.map((exercise) => ({
-      key: nextKey(),
-      sessionExerciseId: exercise.sessionExerciseId,
-      exerciseId: exercise.exerciseId,
-      notes: exercise.notes,
-      restSeconds: exercise.restSeconds,
-      tempo: exercise.tempo,
-      supersetGroup: exercise.supersetGroup,
-      sets: exercise.sets.map((set) => uiSetOf(set, shapes(exercise.exerciseId))),
-    })),
+    // Exercises with no logged set (skipped warm-ups) stay out of the editor (#1029).
+    exercises: draft.exercises
+      .filter((exercise) => exercise.sets.length > 0)
+      .map((exercise) => ({
+        key: nextKey(),
+        sessionExerciseId: exercise.sessionExerciseId,
+        exerciseId: exercise.exerciseId,
+        notes: exercise.notes,
+        restSeconds: exercise.restSeconds,
+        tempo: exercise.tempo,
+        supersetGroup: exercise.supersetGroup,
+        sets: exercise.sets.map((set) => uiSetOf(set, shapes(exercise.exerciseId))),
+      })),
   };
 }
 
@@ -1028,13 +1031,6 @@ function NoteDialog({
         className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base text-zinc-950 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
       />
       <div className="flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-11 px-3 text-sm font-medium text-zinc-600 dark:text-zinc-400"
-        >
-          Cancel
-        </button>
         <button
           type="button"
           onClick={() => onSave(draft)}

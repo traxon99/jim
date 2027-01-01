@@ -1,4 +1,4 @@
-import { parseInjuryRules, repointInjuryRules } from "@jim/core";
+import { parseInjuryRules, repointInjuryRules, repointMachineSteps } from "@jim/core";
 import {
   dprBlockLifts,
   exercises,
@@ -7,6 +7,7 @@ import {
   routineExercises,
   sessionExercises,
   sessions,
+  users,
 } from "@jim/db";
 import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import type { UserContext } from "../context.js";
@@ -25,7 +26,7 @@ export interface MergeExercisesInput {
 /**
  * Repoints every reference from `mergeId` to `keepId` (session_exercises,
  * routine_exercises, personal_records, PRP block lifts, injury exercise
- * rules, and its Like/Dislike if the kept one has none, issue #795) and
+ * rules, machine step corrections (issue #852), and its Like/Dislike if the kept one has none, issue #795) and
  * archives `mergeId` rather than
  * deleting it — historical sets keep their referent either way, since
  * `sets` never references `exercises` directly, only through
@@ -176,6 +177,18 @@ export async function mergeExercises(context: UserContext, input: MergeExercises
       repointedInjuryRules += 1;
     }
 
+    const [owner] = await tx
+      .select({ machineSteps: users.machineSteps })
+      .from(users)
+      .where(eq(users.id, context.userId));
+    const machineSteps = repointMachineSteps(owner?.machineSteps, input.mergeId, input.keepId);
+    if (machineSteps) {
+      await tx
+        .update(users)
+        .set({ machineSteps: machineSteps as typeof users.$inferInsert.machineSteps })
+        .where(eq(users.id, context.userId));
+    }
+
     const carriedPreference = await carryPreference(tx, context.userId, merge.slug, keep.slug, now);
 
     await tx
@@ -197,6 +210,7 @@ export async function mergeExercises(context: UserContext, input: MergeExercises
       repointedBlockLifts,
       repointedInjuryRules,
       carriedPreference,
+      carriedMachineSteps: machineSteps !== null,
       archived: { id: merge.id, name: merge.name },
     };
   });

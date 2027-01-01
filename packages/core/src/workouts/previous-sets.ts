@@ -56,6 +56,36 @@ export async function loadPreviousSets(
 }
 
 /**
+ * Which of these exercises were never done before this workout (issue #992):
+ * no earlier workout has a working set of one. A lift that was only skipped
+ * last time has history, so it isn't one of them.
+ */
+export async function exercisesWithoutHistory(
+  store: WorkoutStore,
+  exerciseIds: readonly string[],
+  currentSessionId: string,
+): Promise<Set<string>> {
+  const items = (await store.where("sessionExercises", "exerciseId", exerciseIds)).filter(
+    (se) => !se.deletedAt && se.sessionId !== currentSessionId,
+  );
+  const sessionIds = [...new Set(items.map((se) => se.sessionId))];
+  const sessions = await Promise.all(sessionIds.map((id) => store.get("sessions", id)));
+  const liveSessionIds = new Set(sessions.flatMap((s) => (s && !s.deletedAt ? [s.id] : [])));
+  const exerciseIdByItemId = new Map(
+    items.filter((se) => liveSessionIds.has(se.sessionId)).map((se) => [se.id, se.exerciseId]),
+  );
+  const sets = await store.where("sets", "sessionExerciseId", [...exerciseIdByItemId.keys()]);
+
+  const fresh = new Set(exerciseIds);
+  for (const set of resolveCurrentRows(sets)) {
+    if (set.deletedAt || set.kind === "warmup") continue;
+    const exerciseId = exerciseIdByItemId.get(set.sessionExerciseId);
+    if (exerciseId) fresh.delete(exerciseId);
+  }
+  return fresh;
+}
+
+/**
  * Every other workout's sticky note value for an exercise (issue #271), for
  * `resolveStickyNote` to pick the newest from. Deleted rows and cancelled
  * (deleted) workouts don't count.

@@ -4,6 +4,7 @@ export * from "./equipment-increments";
 export * from "./focus-candidates";
 export * from "./goal";
 export * from "./lift-status";
+export * from "./machine-steps";
 export * from "./presets";
 export * from "./snapshot";
 export * from "./intensity";

@@ -1,3 +1,4 @@
+import { DEFAULT_SET_COUNT } from "../sessions/starter-sets";
 import { DEFAULT_AUTO_END_MINUTES } from "../sessions/workout-idle";
 import type { AccountSettings } from "../workouts/rows";
 
@@ -7,6 +8,7 @@ export const DEFAULT_SETTINGS: AccountSettings = {
   defaultBarWeight: "45",
   availablePlates: ["45", "35", "25", "10", "5", "2.5"],
   defaultRestSeconds: 90,
+  defaultSetCount: DEFAULT_SET_COUNT,
   weekStart: 0,
   weeklyWorkoutGoal: 3,
   colorScheme: "system",
@@ -46,6 +48,7 @@ export const DEFAULT_SETTINGS: AccountSettings = {
   dprDefaultRepHigh: 10,
   dprPromptDismissedAt: null,
   dprTierOverrides: {},
+  machineSteps: {},
   dprRotation: {},
   dprPlateau: {},
   onboardedAt: null,

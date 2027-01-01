@@ -1,9 +1,18 @@
 import { type DprContext, dprVolumeSets } from "../dpr/context";
 import { type DprPlateauConfig, plateauWorkoutLift } from "../dpr/plateau";
+import { ruleOf } from "../progression/lift-calls";
 import { type FocusExerciseCandidate, isFocusExerciseComplete } from "../sessions/focus-exercise";
 import { isLastRemainingSet } from "../sessions/last-set";
+import { type StarterSets, starterSets } from "../sessions/starter-sets";
 import { type SupersetItem, supersetFollowUp } from "../supersets/supersets";
-import type { AccountSettings, RoutineExerciseRow, SessionExerciseRow, SetRow } from "./rows";
+import { isCardioExercise, isWarmupExercise } from "../warmups/category";
+import type {
+  AccountSettings,
+  ExerciseRow,
+  RoutineExerciseRow,
+  SessionExerciseRow,
+  SetRow,
+} from "./rows";
 
 /**
  * What the routine asks of each exercise in the workout, by exercise id. Pass
@@ -28,6 +37,28 @@ export function workoutTargets(
     }
   }
   return targets;
+}
+
+/**
+ * Starter sets (issue #992): a main lift never done before plans the default
+ * set count and a rep range where the routine gives no target. By exercise id.
+ */
+export function workoutStarters(input: {
+  /** What `exercisesWithoutHistory` found. */
+  fresh: Iterable<string>;
+  exercises: ReadonlyMap<string, ExerciseRow>;
+  targets: ReadonlyMap<string, RoutineExerciseRow>;
+  setCount: number;
+}): Map<string, StarterSets> {
+  const starters = new Map<string, StarterSets>();
+  for (const exerciseId of input.fresh) {
+    const exercise = input.exercises.get(exerciseId);
+    if (!exercise || isCardioExercise(exercise) || isWarmupExercise(exercise)) continue;
+    // A custom rule plans its own sets and reps.
+    if (ruleOf(input.targets.get(exerciseId)) !== null) continue;
+    starters.set(exerciseId, starterSets(exercise, input.setCount));
+  }
+  return starters;
 }
 
 /**
@@ -108,6 +139,7 @@ export function workoutProgress(input: {
   /** The workout's live sets. */
   sets: readonly SetRow[];
   targets: ReadonlyMap<string, RoutineExerciseRow>;
+  starters: ReadonlyMap<string, StarterSets>;
   dpr: DprContext | null;
 }): ExerciseProgress[] {
   const all = new Map<string, number>();
@@ -129,7 +161,10 @@ export function workoutProgress(input: {
           id: item.id,
           loggedSetCount: working.get(item.id) ?? 0,
           targetSetCount:
-            dprVolumeSets(input.dpr, item.exerciseId, target) ?? target?.targetSets ?? null,
+            dprVolumeSets(input.dpr, item.exerciseId, target) ??
+            target?.targetSets ??
+            input.starters.get(item.exerciseId)?.sets ??
+            null,
         };
   });
 }

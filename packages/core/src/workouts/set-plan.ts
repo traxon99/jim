@@ -20,8 +20,22 @@ import {
   prefillWeightForSet,
   setKindOrdinals,
 } from "../sessions/previous-performance";
-import type { AccountSettings, RoutineExerciseRow, SessionExerciseRow, SetRow } from "./rows";
-import { type SessionSetDraftValues, parseSetDraftNumber, parseSetDraftRpe } from "./set-draft";
+import type { StarterSets } from "../sessions/starter-sets";
+import type {
+  AccountSettings,
+  ExerciseRow,
+  RoutineExerciseRow,
+  SessionExerciseRow,
+  SetRow,
+} from "./rows";
+import {
+  type SessionSetDraftValues,
+  type SetDraftProblem,
+  carriableWeight,
+  parseSetDraftNumber,
+  parseSetDraftRpe,
+  setDraftProblem,
+} from "./set-draft";
 import { type SetKind, setNumberLabels } from "./set-kinds";
 
 export interface SetPlanInput {
@@ -32,9 +46,11 @@ export interface SetPlanInput {
   previousSets: PreviousSetsByKind;
   item: Pick<SessionExerciseRow, "warmupSets" | "addedSets" | "skippedSetIndices">;
   target:
-    | Pick<RoutineExerciseRow, "targetSets" | "targetRepsLow" | "targetWeight">
+    | Pick<RoutineExerciseRow, "targetSets" | "targetRepsLow" | "targetRepsHigh" | "targetWeight">
     | null
     | undefined;
+  /** Starter sets for a lift never done before (issue #992): what the target leaves out. */
+  starter?: StarterSets | null;
   settings: Pick<AccountSettings, "units" | "defaultBarWeight">;
   /** PRP's call, when this is a focused lift. */
   dpr: DprCallInfo | null;
@@ -48,6 +64,10 @@ export interface SetPlanInput {
 export interface SetPlan {
   /** How many working sets are planned, added ones included. */
   workingTarget: number;
+  /** The plan in words, e.g. "3 × 8–12", for a lift with no last time; null with nothing planned. */
+  targetText: string | null;
+  /** A never-done lift's rep range, when the routine gives none (issue #992). */
+  starterReps: { low: number; high: number } | null;
   /** Rows still to log, by set index. */
   toLog: number[];
   /** The row the lifter logs next: the first still to log, else one past the last. */
@@ -78,6 +98,14 @@ export interface SetPlan {
     kind: SetKind;
     calibration: boolean;
   };
+  /**
+   * Why a row can't be logged as it stands (issue #985), or null when it can.
+   * A barbell or machine lift's working set needs a weight.
+   */
+  problemWith(
+    index: number,
+    exercise: Pick<ExerciseRow, "trackingType"> | null | undefined,
+  ): SetDraftProblem | null;
   /** Planned rows left once this one is logged. */
   remainingAfterLogging(index: number): number;
 }
@@ -90,7 +118,8 @@ export interface SetPlan {
  * current as they load. Once the plan is logged there's no extra row.
  */
 export function planSets(input: SetPlanInput): SetPlan {
-  const { sets, drafts, previousSets, item, target, settings, dpr, rule, volumeSets } = input;
+  const { sets, drafts, previousSets, item, target, starter, settings, dpr, rule, volumeSets } =
+    input;
   const skippedIndices: ReadonlySet<number> = new Set(item.skippedSetIndices ?? []);
   // Warm-up sets added from the ⋯ menu (issue #271) are planned at the
   // front. They ride on top of the working sets, as does a row switched to
@@ -101,7 +130,14 @@ export function planSets(input: SetPlanInput): SetPlan {
   const workingTarget =
     (rule?.decision.targetSets ??
       volumeSets ??
-      Math.max(target?.targetSets ?? 0, previousSets.working.length, 1)) + (item.addedSets ?? 0);
+      Math.max(target?.targetSets ?? starter?.sets ?? 0, previousSets.working.length, 1)) +
+    (item.addedSets ?? 0);
+  // A never-done lift's rep range (issue #992), unless the routine says:
+  // PRP's own range when it runs the lift.
+  const starterReps =
+    starter?.reps && target?.targetRepsLow == null && target?.targetRepsHigh == null
+      ? (dpr?.repRange ?? starter.reps)
+      : null;
   // The routine's target weight is the starting point for an exercise with
   // no history yet (the weekly auto-increment it once drove is replaced by
   // DPR, issue #217).
@@ -180,7 +216,8 @@ export function planSets(input: SetPlanInput): SetPlan {
         prefillWeightForSet(0, previousSets.working[0], targetWeight),
     ),
     Number(settings.defaultBarWeight) || 0,
-    settings.units === "kg" ? 2.5 : 5,
+    // The warm-ups land on the machine's own weights too (issue #852).
+    dpr && typeof dpr.increment !== "number" ? dpr.increment : settings.units === "kg" ? 2.5 : 5,
   );
 
   // Suggested weight/reps for a not-yet-logged row (issue #159): last time's
@@ -212,7 +249,7 @@ export function planSets(input: SetPlanInput): SetPlan {
       const logged = loggedByIndex.get(earlier);
       if (logged) return logged.weight == null ? "" : String(Number(logged.weight));
       if (skippedIndices.has(earlier)) continue;
-      return draftFor(earlier).weight || suggestedWeightFor(earlier);
+      return carriableWeight(draftFor(earlier).weight) || suggestedWeightFor(earlier);
     }
     return "";
   }
@@ -227,19 +264,20 @@ export function planSets(input: SetPlanInput): SetPlan {
       dprRepsPlaceholder(dpr, draftFor(index).kind);
     if (dprReps !== null) return dprReps;
     const priorAtIndex = previousFor(index);
-    return priorAtIndex?.reps != null
-      ? String(priorAtIndex.reps)
-      : (target?.targetRepsLow?.toString() ?? "");
+    if (priorAtIndex?.reps != null) return String(priorAtIndex.reps);
+    if (starterReps) return formatRepRange(starterReps.low, starterReps.high);
+    return target?.targetRepsLow?.toString() ?? "";
   }
 
   // The reps a row logs with its box left blank: what the box suggests, or
-  // for a PRP range ("8–12") the top of it (issue #941).
+  // for a PRP or starter range ("8–12") the top of it (issues #941, #992).
   function fallbackRepsFor(index: number): number | null {
     if (kindAt(index) !== "warmup" && ruleRepsPlaceholder(rule, draftFor(index).kind) === null) {
       const calibration = calibrationTargetFor(index);
       if (calibration) return calibration.repsHigh;
       const dprReps = dprRepsFallback(dpr, draftFor(index).kind);
       if (dprReps !== null) return dprReps;
+      if (starterReps && previousFor(index)?.reps == null) return starterReps.high;
     }
     return parseSetDraftNumber(suggestedRepsFor(index));
   }
@@ -252,8 +290,35 @@ export function planSets(input: SetPlanInput): SetPlan {
     ...toLog.map((index) => draftFor(index).kind),
   ]);
 
+  function valuesFor(index: number) {
+    const draft = draftFor(index);
+    return {
+      weight: parseSetDraftNumber(draft.weight) ?? parseSetDraftNumber(suggestedWeightFor(index)),
+      reps: parseSetDraftNumber(draft.reps) ?? fallbackRepsFor(index),
+      rpe: parseSetDraftRpe(draft.rpe),
+      kind: draft.kind,
+      calibration: isCalibrationRow(index),
+    };
+  }
+
+  function targetText(): string | null {
+    if (!target && !starter) return null;
+    const low = target?.targetRepsLow ?? null;
+    const high = target?.targetRepsHigh ?? null;
+    const reps = starterReps
+      ? formatRepRange(starterReps.low, starterReps.high)
+      : low !== null && high !== null
+        ? formatRepRange(low, high)
+        : (low ?? high);
+    const planned = target?.targetSets ?? starter?.sets ?? "—";
+    // "3 × 5" for a fixed rep target, like the preview (#991).
+    return `${planned}${reps ? ` × ${reps}` : starter ? " sets" : " × —"}`;
+  }
+
   return {
     workingTarget,
+    targetText: targetText(),
+    starterReps,
     toLog,
     nextIndex,
     lastSet: loggedByIndex.get(lastLoggedIndex),
@@ -289,16 +354,12 @@ export function planSets(input: SetPlanInput): SetPlan {
       return dprRepsPlaceholder(dpr, draft.kind) !== null;
     },
 
-    valuesFor(index) {
-      const draft = draftFor(index);
-      return {
-        weight: parseSetDraftNumber(draft.weight) ?? parseSetDraftNumber(suggestedWeightFor(index)),
-        reps: parseSetDraftNumber(draft.reps) ?? fallbackRepsFor(index),
-        rpe: parseSetDraftRpe(draft.rpe),
-        kind: draft.kind,
-        calibration: isCalibrationRow(index),
-      };
-    },
+    valuesFor,
+
+    problemWith: (index, exercise) =>
+      setDraftProblem(draftFor(index), valuesFor(index), {
+        requiresWeight: exercise?.trackingType === "weight_reps" && kindAt(index) !== "warmup",
+      }),
 
     remainingAfterLogging: (index) =>
       remainingPlannedSetCount(

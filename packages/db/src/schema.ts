@@ -232,6 +232,9 @@ export const users = pgTable(
       .notNull()
       .default(sql`ARRAY[45, 35, 25, 10, 5, 2.5]::numeric[]`),
     defaultRestSeconds: integer("default_rest_seconds").notNull().default(90),
+    // Sets planned for a lift with no target and no history (issue #992):
+    // Smart workout picks and exercises added mid-workout.
+    defaultSetCount: smallint("default_set_count").notNull().default(3),
     // 0 = Sunday .. 6 = Saturday
     weekStart: smallint("week_start").notNull().default(0),
     // Workouts per week the Home week rings count toward (issue #750). Editable
@@ -338,6 +341,13 @@ export const users = pgTable(
     // | "accessory"; a lift without one uses @jim/core's inferred `liftTier`.
     dprTierOverrides: jsonb("dpr_tier_overrides")
       .$type<Record<string, "main" | "secondary" | "accessory">>()
+      .notNull()
+      .default({}),
+    // Corrections to the weight steps learned for a machine (issue #852):
+    // exercise id → gym id (or "none") → its lightest weight and step. Read
+    // it with @jim/core's `parseMachineSteps`; the learned steps are derived.
+    machineSteps: jsonb("machine_steps")
+      .$type<Record<string, Record<string, { start: number; step: number; units: "lb" | "kg" }>>>()
       .notNull()
       .default({}),
     // PRP's weekly rotation config (issue #910): a manual pushed-lift count

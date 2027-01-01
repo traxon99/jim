@@ -5,6 +5,7 @@ import {
   type SnapshotTables,
   buildWidgetSnapshot,
   dayKey,
+  exercisesWithoutHistory,
   loadActiveWorkout,
   loadPreviousSets,
   snapshotActive,
@@ -126,10 +127,18 @@ export function createSnapshotWriter(ports: {
     const progression = await keep<Progression>("progression", "progression", day, () =>
       loadProgression(store, at),
     );
-    const workout = await loadActiveWorkout(workouts, session, progression, (id) =>
-      keep<PreviousSetsByKind>(`previous:${id}`, "previous", session.id, () =>
-        loadPreviousSets(workouts, id, session.id),
-      ),
+    const workout = await loadActiveWorkout(
+      workouts,
+      session,
+      progression,
+      (id) =>
+        keep<PreviousSetsByKind>(`previous:${id}`, "previous", session.id, () =>
+          loadPreviousSets(workouts, id, session.id),
+        ),
+      (ids) =>
+        keep<ReadonlySet<string>>("fresh", "previous", `${session.id}:${ids.join()}`, () =>
+          exercisesWithoutHistory(workouts, ids, session.id),
+        ),
     );
     const resting = rest();
     const endsAt = resting?.sessionId === session.id && resting.endsAt > at ? resting.endsAt : null;

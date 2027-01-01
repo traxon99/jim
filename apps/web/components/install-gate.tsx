@@ -55,13 +55,43 @@ function InstallSteps({ platform }: { platform: InstallPlatform }) {
     );
   }
 
+  if (platform === "desktop-chromium") {
+    return (
+      <>
+        <li>
+          Click the <strong>install icon</strong> at the right of the address bar (or{" "}
+          <strong>⋮ menu → Cast, save and share → Install page as app</strong>)
+        </li>
+        <li>
+          Choose <strong>Install</strong>
+        </li>
+        <li>Jim opens in its own window</li>
+      </>
+    );
+  }
+
+  if (platform === "desktop-safari") {
+    return (
+      <>
+        <li>
+          Choose <strong>File → Add to Dock</strong> in Safari
+        </li>
+        <li>
+          Click <strong>Add</strong>
+        </li>
+        <li>Open Jim from your Dock</li>
+      </>
+    );
+  }
+
   return (
     <>
       <li>
-        Open this page in <strong>Safari</strong> (iPhone/iPad) or <strong>Chrome</strong> (Android)
+        Open this page in <strong>Safari</strong> (iPhone, iPad, Mac) or <strong>Chrome</strong>{" "}
+        (Android, computer)
       </li>
-      <li>Use that browser's menu to add Jim to your home screen</li>
-      <li>Open Jim from your home screen</li>
+      <li>Use that browser's menu to install Jim</li>
+      <li>Open Jim from your home screen or desktop</li>
     </>
   );
 }
@@ -141,11 +171,13 @@ export function InstallGate({ children }: { children: React.ReactNode }) {
           </ol>
         )}
         <p className="max-w-xs text-sm text-zinc-600 dark:text-zinc-400">
-          On a computer?{" "}
-          <Link href={PORTAL_PATH} className="font-medium underline underline-offset-4">
-            Open the web portal
-          </Link>{" "}
-          to analyze your training.
+          Already have an account?{" "}
+          <Link
+            href={`/login?next=${encodeURIComponent(PORTAL_PATH)}`}
+            className="font-medium underline underline-offset-4"
+          >
+            Sign in on the web
+          </Link>
         </p>
       </div>
     );

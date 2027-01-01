@@ -33,6 +33,16 @@ export function programWeekProgress(
   };
 }
 
+/** The day a program's planned weeks are up, or null when it has none or hasn't started. */
+export function programEndDate(program: {
+  durationWeeks: number | null;
+  activatedAt: Date | null;
+}): Date | null {
+  const { durationWeeks, activatedAt } = program;
+  if (!durationWeeks || durationWeeks <= 0 || !activatedAt) return null;
+  return new Date(activatedAt.getTime() + durationWeeks * 7 * DAY_MS);
+}
+
 export function formatProgramWeek(progress: ProgramWeekProgress): string {
   return progress.finished
     ? `All ${progress.total} weeks done`

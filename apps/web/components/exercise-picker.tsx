@@ -7,6 +7,7 @@ import {
   useExerciseCatalog,
 } from "@/components/exercises/exercise-catalog";
 import { ExerciseForm } from "@/components/exercises/exercise-form";
+import { CloseButton } from "@/components/icon-button";
 import { Check, Plus } from "@/components/icons/solar";
 import type { ExerciseRow } from "@/lib/db/schema";
 import { useGymNames } from "@/lib/exercises/display";
@@ -246,13 +247,7 @@ export function ExercisePicker({
         <h2 className="text-lg font-semibold">
           {title ?? (replacing ? "Replace exercise" : "Add exercise")}
         </h2>
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-11 px-3 text-sm font-medium underline underline-offset-4"
-        >
-          Cancel
-        </button>
+        <CloseButton onClick={onClose} />
       </div>
 
       <div className="flex touch-none flex-col gap-2 px-4 py-3">

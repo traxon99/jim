@@ -12,3 +12,12 @@ export function loadPreviousSets(
 ): Promise<core.PreviousSetsByKind> {
   return core.loadPreviousSets(workoutStore(database), exerciseId, currentSessionId);
 }
+
+/** See `exercisesWithoutHistory` in `@jim/core`. */
+export function exercisesWithoutHistory(
+  exerciseIds: readonly string[],
+  currentSessionId: string,
+  database: JimDatabase = db,
+): Promise<Set<string>> {
+  return core.exercisesWithoutHistory(workoutStore(database), exerciseIds, currentSessionId);
+}

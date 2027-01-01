@@ -1,10 +1,12 @@
 import type { PreviousSetsByKind } from "../sessions/previous-performance";
+import type { StarterSets } from "../sessions/starter-sets";
+import { defaultSetCount } from "../settings/features";
 import { resolveCurrentRows } from "../sync/supersede";
 import { isWarmupExercise } from "../warmups/category";
 import { partitionWarmups } from "../warmups/session-plan";
 import type { Progression } from "./exercise-plan";
-import { type ExerciseProgress, workoutProgress, workoutTargets } from "./outline";
-import { loadPreviousSets } from "./previous-sets";
+import { type ExerciseProgress, workoutProgress, workoutStarters, workoutTargets } from "./outline";
+import { exercisesWithoutHistory, loadPreviousSets } from "./previous-sets";
 import type {
   AccountSettings,
   ExerciseRow,
@@ -26,6 +28,8 @@ export interface ActiveWorkout {
   /** Live sets by session exercise, in set order. */
   sets: ReadonlyMap<string, SetRow[]>;
   targets: ReadonlyMap<string, RoutineExerciseRow>;
+  /** Starter sets for the lifts never done before (issue #992), by exercise id. */
+  starters: ReadonlyMap<string, StarterSets>;
   previous: ReadonlyMap<string, PreviousSetsByKind>;
   /** The warm-up block's exercises, then the main ones. */
   progress: ExerciseProgress[];
@@ -71,8 +75,14 @@ export function arrangeWorkout(input: {
   live: readonly SetRow[];
   routineExercises: readonly RoutineExerciseRow[];
   dpr: Progression["dpr"];
-}): Pick<ActiveWorkout, "warmups" | "main" | "sets" | "targets" | "progress" | "lastLoggedId"> {
-  const { items, exercises, live, routineExercises, dpr } = input;
+  /** What `exercisesWithoutHistory` found. */
+  fresh: ReadonlySet<string>;
+  settings: AccountSettings;
+}): Pick<
+  ActiveWorkout,
+  "warmups" | "main" | "sets" | "targets" | "starters" | "progress" | "lastLoggedId"
+> {
+  const { items, exercises, live, routineExercises, dpr, fresh, settings } = input;
   const { warmups, main } = partitionWarmups(items, (id) => {
     const exercise = exercises.get(id);
     return exercise !== undefined && isWarmupExercise(exercise);
@@ -81,6 +91,8 @@ export function arrangeWorkout(input: {
     routineExercises,
     dpr?.plateau ? { config: dpr.plateau, today: dpr.today } : null,
   );
+  const setCount = defaultSetCount(settings);
+  const starters = workoutStarters({ fresh, exercises, targets, setCount });
   const sets = new Map<string, SetRow[]>();
   let last: SetRow | undefined;
   for (const set of [...live].sort((a, b) => a.setIndex - b.setIndex)) {
@@ -94,11 +106,13 @@ export function arrangeWorkout(input: {
     main,
     sets,
     targets,
+    starters,
     progress: workoutProgress({
       items: [...warmups, ...main],
       warmupIds: new Set(warmups.map((item) => item.id)),
       sets: live,
       targets,
+      starters,
       dpr,
     }),
     lastLoggedId: last?.sessionExerciseId ?? null,
@@ -113,25 +127,26 @@ export async function loadActiveWorkout(
   /** Last time's sets; a caller that reads often can keep them, since only a sync changes them. */
   previousFor: (exerciseId: string) => Promise<PreviousSetsByKind> = (exerciseId) =>
     loadPreviousSets(store, exerciseId, session.id),
+  /** Which of these were never done before; kept the same way. */
+  freshOf: (exerciseIds: readonly string[]) => Promise<ReadonlySet<string>> = (exerciseIds) =>
+    exercisesWithoutHistory(store, exerciseIds, session.id),
 ): Promise<ActiveWorkout> {
   const [rows, routineExercises, settings] = await Promise.all([
     loadWorkoutRows(store, session.id),
     loadRoutineTargets(store, session.routineId),
     store.settings(),
   ]);
-  const previous = new Map(
-    await Promise.all(
-      [...new Set(rows.items.map((item) => item.exerciseId))].map(
-        async (id) => [id, await previousFor(id)] as const,
-      ),
-    ),
-  );
+  const exerciseIds = [...new Set(rows.items.map((item) => item.exerciseId))].sort();
+  const [previous, fresh] = await Promise.all([
+    Promise.all(exerciseIds.map(async (id) => [id, await previousFor(id)] as const)),
+    freshOf(exerciseIds),
+  ]);
   return {
     session,
     settings,
     progression,
     exercises: rows.exercises,
-    previous,
-    ...arrangeWorkout({ ...rows, routineExercises, dpr: progression.dpr }),
+    previous: new Map(previous),
+    ...arrangeWorkout({ ...rows, routineExercises, dpr: progression.dpr, fresh, settings }),
   };
 }

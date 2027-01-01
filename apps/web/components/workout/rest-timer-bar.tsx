@@ -1,5 +1,6 @@
 "use client";
 
+import { Play, SkipForward } from "@/components/icons/solar";
 import { useRef } from "react";
 import { timerBarClass, timerBarStyle, usePublishFloatingTimerHeight } from "./timer-bar-chrome";
 
@@ -75,17 +76,18 @@ export function RestTimerBar({
               onStartSet();
             }}
             aria-label="Skip the rest and start the set"
-            className="min-h-11 rounded-lg bg-accent px-4 text-sm font-medium text-accent-foreground"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground"
           >
-            Start
+            <Play className="h-[18px] w-[18px]" fill="currentColor" aria-hidden="true" />
           </button>
         ) : (
           <button
             type="button"
             onClick={() => timer.skip()}
-            className="min-h-11 rounded-lg border border-zinc-300 px-4 text-sm font-medium dark:border-zinc-700"
+            aria-label="Skip the rest"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-zinc-300 dark:border-zinc-700"
           >
-            Skip
+            <SkipForward className="h-[18px] w-[18px]" fill="currentColor" aria-hidden="true" />
           </button>
         )}
       </div>

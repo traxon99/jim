@@ -14,6 +14,7 @@ import {
   type SessionExerciseRow,
   type SessionRow,
   type SessionSetDraftValues,
+  type SetDraftProblem,
   type SetField,
   type SetRow,
   SetValueError,
@@ -49,7 +50,16 @@ import {
   updateSetKind,
 } from "@jim/core";
 import { useEffect, useState } from "react";
-import { Alert, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import {
+  AccessibilityInfo,
+  Alert,
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { ExerciseFrame, Meta } from "./exercise-frame";
 import { LogButton } from "./log-button";
 import { NumberField } from "./number-field";
@@ -102,6 +112,8 @@ export function StrengthCard({
   // The row being saved, drawn as logged at once rather than after the read back.
   const [saving, setSaving] = useState<number | null>(null);
   const [noteOpen, setNoteOpen] = useState(Boolean(item.notes));
+  // Why the row just tapped can't be logged (issue #985).
+  const [problem, setProblem] = useState<(SetDraftProblem & { index: number }) | null>(null);
   const guard = useLogGuard(sets);
 
   const { dpr, rule, volumeSets, restSeconds, plan } = planStrengthExercise({
@@ -109,6 +121,7 @@ export function StrengthCard({
     item,
     exercise,
     target,
+    starter: workout.starters.get(item.exerciseId),
     sets,
     drafts,
     previousSets: history?.previous ?? NO_PREVIOUS_SETS,
@@ -131,11 +144,13 @@ export function StrengthCard({
   }, [suggests, item.id]);
 
   function draft(index: number, patch: Partial<SessionSetDraftValues>) {
+    if (problem?.index === index) setProblem(null);
     setDrafts((current) =>
       new Map(current).set(index, { ...(current.get(index) ?? plan.draftFor(index)), ...patch }),
     );
   }
   function setDraft(index: number, value: SessionSetDraftValues | null) {
+    if (problem?.index === index) setProblem(null);
     setDrafts((current) => {
       const next = new Map(current);
       if (value) next.set(index, value);
@@ -143,6 +158,14 @@ export function StrengthCard({
       return next;
     });
     setRevision((current) => current + 1);
+  }
+
+  function logRow(index: number) {
+    // Checked before the log guard, so a refused row never holds it.
+    const found = plan.problemWith(index, exercise);
+    setProblem(found && { index, ...found });
+    if (found) AccessibilityInfo.announceForAccessibility(found.message);
+    else attempt(() => guard.run(() => log(index)));
   }
 
   async function log(index: number) {
@@ -295,12 +318,7 @@ export function StrengthCard({
           {stickyNote}
         </Text>
       ) : null}
-      {!plan.previous && target && (
-        <Meta>
-          Target: {target.targetSets ?? "—"} × {target.targetRepsLow ?? "—"}–
-          {target.targetRepsHigh ?? "—"}
-        </Meta>
-      )}
+      {!plan.previous && plan.targetText && <Meta>Target: {plan.targetText}</Meta>}
       {targetLine && <Meta strong>{targetLine}</Meta>}
       {calibrationLine && <Meta strong>{calibrationLine}</Meta>}
       {dpr && <Meta>{dprWhyLine(dpr.decision, settings.units)}</Meta>}
@@ -395,15 +413,14 @@ export function StrengthCard({
                 <LogButton
                   label={logged ? `${spoken} logged, undo` : `Log ${spoken.toLowerCase()}`}
                   state={logged ? "logged" : index === plan.nextIndex ? "next" : "later"}
-                  onPress={() =>
-                    set ? attempt(() => unlog(set)) : attempt(() => guard.run(() => log(index)))
-                  }
+                  onPress={() => (set ? attempt(() => unlog(set)) : logRow(index))}
                 />
               </View>
             </View>
           );
         })}
       </View>
+      {problem && <Text style={{ color: colors.danger, fontSize: 14 }}>{problem.message}</Text>}
 
       <Pressable
         accessibilityRole="button"

@@ -4,6 +4,7 @@ import {
   type SessionRow,
   type StickyNoteSource,
   arrangeWorkout,
+  exercisesWithoutHistory,
   isVisiblePr,
   loadEarlierStickyNotes,
   loadPreviousSets,
@@ -13,6 +14,7 @@ import {
 } from "@jim/core";
 import { META_TOPIC } from "../db";
 import { useLive } from "../db/use-live";
+import { useSettings } from "../settings";
 import { workoutStore } from "./store";
 import { useProgression } from "./use-progression";
 
@@ -31,6 +33,7 @@ export interface Workout extends Omit<ActiveWorkout, "session" | "settings" | "p
 /** Everything the workout in progress shows; undefined until all of it is read. */
 export function useWorkout(session: SessionRow): Workout | undefined {
   const progression = useProgression();
+  const settings = useSettings();
   const logged = useLive(
     ["sessionExercises", "sets", "exercises"],
     (database) => loadWorkoutRows(workoutStore(database), session.id),
@@ -49,6 +52,7 @@ export function useWorkout(session: SessionRow): Workout | undefined {
     [META_TOPIC],
     async (database) => {
       const store = workoutStore(database);
+      const fresh = await exercisesWithoutHistory(store, exerciseIds, session.id);
       const entries = await Promise.all(
         exerciseIds.map(async (id): Promise<[string, ExerciseHistory]> => {
           const [previous, stickyNotes] = await Promise.all([
@@ -58,7 +62,7 @@ export function useWorkout(session: SessionRow): Workout | undefined {
           return [id, { previous, stickyNotes }];
         }),
       );
-      return new Map(entries);
+      return { entries: new Map(entries), fresh };
     },
     `${session.id}:${exerciseIds.join()}`,
   );
@@ -76,8 +80,14 @@ export function useWorkout(session: SessionRow): Workout | undefined {
     progression,
     exercises,
     // Adding an exercise re-reads this; the cards stay up while it does.
-    history: history ?? new Map(),
+    history: history?.entries ?? new Map(),
     recordIds,
-    ...arrangeWorkout({ ...logged, routineExercises, dpr: progression.dpr }),
+    ...arrangeWorkout({
+      ...logged,
+      routineExercises,
+      dpr: progression.dpr,
+      fresh: history?.fresh ?? new Set(),
+      settings,
+    }),
   };
 }

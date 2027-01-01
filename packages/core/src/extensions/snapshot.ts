@@ -200,6 +200,7 @@ function nextSet(workout: ActiveWorkout, item: SessionExerciseRow): SnapshotActi
     item,
     exercise,
     target,
+    starter: workout.starters.get(item.exerciseId),
     sets,
     previousSets,
     settings,
@@ -210,6 +211,8 @@ function nextSet(workout: ActiveWorkout, item: SessionExerciseRow): SnapshotActi
   const values = plan.valuesFor(setIndex);
   // Nothing to go on: the app's boxes are blank, so there's nothing to log.
   if (values.weight === null && values.reps === null) return null;
+  // Nor can a lift that needs a weight be logged without one (issue #985).
+  if (plan.problemWith(setIndex, exercise)) return null;
   return {
     ...blank,
     setIndex,

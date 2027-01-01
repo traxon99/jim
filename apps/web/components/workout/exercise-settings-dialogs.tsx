@@ -57,13 +57,6 @@ export function StickyNoteDialog({
         )}
         <button
           type="button"
-          onClick={onClose}
-          className="min-h-11 px-3 text-sm font-medium text-zinc-600 dark:text-zinc-400"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
           onClick={() => onSave(draft)}
           className="min-h-11 rounded-lg bg-accent px-4 text-sm font-medium text-accent-foreground"
         >
@@ -172,13 +165,6 @@ export function TempoDialog({
   return (
     <ExerciseDialog title="Tempo" onClose={onClose}>
       <TempoField value={tempo} onCommit={onSave} label={exerciseName} />
-      <button
-        type="button"
-        onClick={onClose}
-        className="min-h-11 self-end rounded-lg bg-accent px-4 text-sm font-medium text-accent-foreground"
-      >
-        Done
-      </button>
     </ExerciseDialog>
   );
 }

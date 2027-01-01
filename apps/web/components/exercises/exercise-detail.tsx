@@ -7,15 +7,17 @@ import {
   muscleSummary,
 } from "@/components/exercises/body-map";
 import { ExercisePreferenceControl } from "@/components/exercises/exercise-preference-control";
+import { MachineWeights } from "@/components/exercises/machine-weights";
 import { FloatingCard } from "@/components/floating-card";
 import { LiftLeaderboard } from "@/components/friends/lift-leaderboard";
 import { OneRepMaxChart } from "@/components/history/one-rep-max-chart";
+import { CloseButton } from "@/components/icon-button";
 import { ExternalLink, MapPin, Pencil } from "@/components/icons/solar";
 import { RestStatsLine, SetRestTag } from "@/components/workout/rest-stats-line";
 import { db } from "@/lib/db/schema";
 import { useToday } from "@/lib/pwa/use-today";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
-import { showsMuscleDetail, showsRestStats } from "@/lib/settings/features";
+import { showsMachineWeights, showsMuscleDetail, showsRestStats } from "@/lib/settings/features";
 import {
   PULLEY_LABELS,
   bodyMapView,
@@ -104,6 +106,7 @@ export function ExerciseDetail({
     const sessionIdBySessionExerciseId = new Map(
       sessionExercises.map((se) => [se.id, se.sessionId]),
     );
+    const sessionById = new Map(sessions.flatMap((s) => (s ? [[s.id, s] as const] : [])));
     const allSets = await db.sets
       .where("sessionExerciseId")
       .anyOf(sessionExercises.map((se) => se.id))
@@ -111,10 +114,17 @@ export function ExerciseDetail({
 
     return resolveCurrentRows(allSets)
       .filter((set) => !set.deletedAt)
-      .map((set) => ({
-        ...set,
-        sessionId: sessionIdBySessionExerciseId.get(set.sessionExerciseId) ?? set.sessionExerciseId,
-      }))
+      .map((set) => {
+        const sessionId =
+          sessionIdBySessionExerciseId.get(set.sessionExerciseId) ?? set.sessionExerciseId;
+        const session = sessionById.get(sessionId);
+        return {
+          ...set,
+          sessionId,
+          gymId: session?.gymId ?? null,
+          sessionEnded: session?.endedAt != null,
+        };
+      })
       .sort((a, b) => b.completedAt.getTime() - a.completedAt.getTime());
   }, [id]);
 
@@ -199,17 +209,11 @@ export function ExerciseDetail({
     return (
       <FloatingCard labelledBy={titleId} onClose={closeToList}>
         {(close) => (
-          <div className="flex flex-col items-center gap-3 px-6 py-8 text-center">
+          <div className="flex items-center justify-between gap-2 p-4">
             <h1 id={titleId} className="text-xl font-semibold">
               Exercise not found
             </h1>
-            <button
-              type="button"
-              onClick={close}
-              className="min-h-11 rounded-lg border border-zinc-300 px-4 text-base font-medium dark:border-zinc-700"
-            >
-              {onClose ? "Close" : "Back to exercises"}
-            </button>
+            <CloseButton onClick={close} label={onClose ? "Close" : "Back to exercises"} />
           </div>
         )}
       </FloatingCard>
@@ -234,16 +238,16 @@ export function ExerciseDetail({
     <FloatingCard labelledBy={titleId} onClose={closeToList}>
       {(close) => (
         <>
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-4 pb-2">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h1 id={titleId} className="text-xl font-semibold">
-                  {exerciseDisplayName(exercise)}
-                </h1>
-                {exercise.isArchived && (
-                  <p className="text-xs text-amber-600 dark:text-amber-500">Archived</p>
-                )}
-              </div>
+          <div className="flex touch-none items-start justify-between gap-2 px-4 pt-4">
+            <div>
+              <h1 id={titleId} className="text-xl font-semibold">
+                {exerciseDisplayName(exercise)}
+              </h1>
+              {exercise.isArchived && (
+                <p className="text-xs text-amber-600 dark:text-amber-500">Archived</p>
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
               {canEdit && (
                 <Link
                   href={`/exercises/${exercise.id}/edit`}
@@ -253,9 +257,15 @@ export function ExerciseDetail({
                   <Pencil className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
                 </Link>
               )}
+              <CloseButton onClick={close} />
             </div>
-
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-3 pb-4">
             {!isCardio && <ExercisePreferenceControl userId={userId} slug={exercise.slug} />}
+
+            {showsMachineWeights(settings) && resolvedSets && (
+              <MachineWeights exercise={exercise} settings={settings} sets={resolvedSets} />
+            )}
 
             {exercise.imageUrls.length > 0 && (
               <div className="flex gap-2 overflow-x-auto">
@@ -471,16 +481,6 @@ export function ExerciseDetail({
                 </div>
               )}
             </section>
-          </div>
-
-          <div className="flex touch-none border-t border-zinc-200 px-4 pt-3 pb-4 dark:border-zinc-800">
-            <button
-              type="button"
-              onClick={close}
-              className="min-h-11 flex-1 rounded-lg border border-zinc-300 px-4 text-base font-medium dark:border-zinc-700"
-            >
-              Done
-            </button>
           </div>
         </>
       )}

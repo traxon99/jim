@@ -1,6 +1,6 @@
 import { useSession } from "@/lib/auth/session";
 import { useLive } from "@/lib/db/use-live";
-import type { ExerciseRow, SessionExerciseRow, SessionRow } from "@/lib/rows";
+import type { ExerciseRow, SessionExerciseRow, SessionRow, SetRow } from "@/lib/rows";
 import { useColors } from "@/lib/theme";
 import { pickExercise } from "@/lib/workout/actions";
 import { workoutStore } from "@/lib/workout/store";
@@ -9,6 +9,7 @@ import {
   exerciseDisplayName,
   filterExercises,
   preferOwnedExercises,
+  resolveCurrentRows,
   searchExercises,
   sortExercisesByUsage,
   suggestExercisesFromStore,
@@ -35,10 +36,11 @@ export default function PickExercise() {
     ["exercises"],
     async (database) => {
       const store = workoutStore(database);
-      const [exercises, items, sessions, session] = await Promise.all([
+      const [exercises, items, sessions, sets, session] = await Promise.all([
         database.all<ExerciseRow>("exercises"),
         database.all<SessionExerciseRow>("sessionExercises"),
         database.all<SessionRow>("sessions"),
+        database.all<SetRow>("sets"),
         store.get("sessions", sessionId),
       ]);
       const live = items.filter((item) => !item.deletedAt);
@@ -48,10 +50,16 @@ export default function PickExercise() {
       const startedAt = new Map(
         sessions.filter((row) => !row.deletedAt).map((row) => [row.id, row.startedAt]),
       );
+      // One a routine queued but the lifter skipped wasn't done (issue #1029).
+      const performed = new Set(
+        resolveCurrentRows(sets)
+          .filter((set) => !set.deletedAt)
+          .map((set) => set.sessionExerciseId),
+      );
       const usage = buildExerciseUsage(
         live.flatMap((item) => {
           const started = startedAt.get(item.sessionId);
-          return started
+          return started && performed.has(item.id)
             ? [{ exerciseId: item.exerciseId, sessionId: item.sessionId, startedAt: started }]
             : [];
         }),

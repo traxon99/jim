@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { blockWeeksForProgram, formatProgramWeek, programWeekProgress } from "../duration";
+import {
+  blockWeeksForProgram,
+  formatProgramWeek,
+  programEndDate,
+  programWeekProgress,
+} from "../duration";
 
 const day = (n: number) => new Date(Date.UTC(2026, 0, 1 + n));
 
@@ -44,5 +49,13 @@ describe("blockWeeksForProgram", () => {
     [16, 12],
   ] as const)("%s weeks → %s", (duration, block) => {
     expect(blockWeeksForProgram(duration)).toBe(block);
+  });
+});
+
+describe("programEndDate", () => {
+  it("is the day the planned weeks are up", () => {
+    expect(programEndDate({ durationWeeks: 8, activatedAt: day(0) })).toEqual(day(56));
+    expect(programEndDate({ durationWeeks: null, activatedAt: day(0) })).toBeNull();
+    expect(programEndDate({ durationWeeks: 8, activatedAt: null })).toBeNull();
   });
 });

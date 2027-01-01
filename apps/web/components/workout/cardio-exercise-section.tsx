@@ -13,7 +13,7 @@ import type {
   SettingsRow,
 } from "@/lib/db/schema";
 import { type SetRow, db } from "@/lib/db/schema";
-import { alertSetValueError, completeSet, deleteSet, restoreSet } from "@/lib/sessions/set-actions";
+import { completeSet, deleteSet, restoreSet } from "@/lib/sessions/set-actions";
 import { useLogGuard } from "@/lib/workout/log-guard";
 import {
   type CardioRecordBook,
@@ -47,6 +47,7 @@ import { useId, useMemo, useState } from "react";
 import { CardioRecordToast, type CardioRecordToastData } from "./cardio-record-toast";
 import { PrBadge } from "./pr-badge";
 import { canUnlogSet, sessionSetTableSizes } from "./session-set-ui";
+import { SetValueErrorLine, useSetValueError } from "./use-set-value-error";
 
 interface Props {
   userId: string;
@@ -130,6 +131,7 @@ export function CardioExerciseSection({
   const [distance, setDistance] = useState("");
   const [timeDigits, setTimeDigits] = useState("");
   const [detailOpen, setDetailOpen] = useState(false);
+  const setValueError = useSetValueError();
   const [toast, setToast] = useState<CardioRecordToastData | null>(null);
   // A deleted set can come back (#520), like a strength set (issue #318).
   const undoableDelete = useUndoable<SetRow>();
@@ -238,7 +240,8 @@ export function CardioExerciseSection({
   const logGuard = useLogGuard(sets);
 
   function log() {
-    return logGuard.run(save).catch(alertSetValueError);
+    setValueError.clear();
+    return logGuard.run(save).catch(setValueError.catcher);
   }
 
   async function save() {
@@ -486,6 +489,7 @@ export function CardioExerciseSection({
         </div>
       </div>
 
+      <SetValueErrorLine message={setValueError.message} />
       {undoableDelete.label && (
         <UndoBar label={undoableDelete.label} onUndo={() => void handleUndoDelete()} />
       )}

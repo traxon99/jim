@@ -146,19 +146,16 @@ function Exercises({ session, workout }: { session: SessionRow; workout: Workout
                   },
                 ]
               : []),
-            // Nothing logged is nothing to finish, only to cancel (issue #156).
-            ...(setCount > 0
-              ? [
-                  {
-                    type: "button" as const,
-                    label: "Finish",
-                    variant: "done" as const,
-                    tintColor: colors.accent,
-                    disabled: ending,
-                    onPress: finish,
-                  },
-                ]
-              : []),
+            // Always there, so there's a way out from the start (issue #992);
+            // with nothing logged there's nothing to save, so it asks to discard.
+            {
+              type: "button" as const,
+              label: "Finish",
+              variant: "done" as const,
+              tintColor: colors.accent,
+              disabled: ending,
+              onPress: setCount > 0 ? finish : cancel,
+            },
           ],
         }}
       />

@@ -1,333 +1,367 @@
 "use client";
 
-import { Layers, Pencil } from "@/components/icons/solar";
 import { LoadingText } from "@/components/loading-text";
-import { BackLink } from "@/components/page-header";
+import { BackLink, PAGE_BODY, PageHeader } from "@/components/page-header";
+import { SETTINGS_GROUP } from "@/components/profile/settings-rows";
 import { TempoRow } from "@/components/routines/tempo-row";
 import { ShareLinkButton } from "@/components/sharing/share-link-button";
 import { mutate } from "@/lib/db/mutate";
-import { type ProgramRoutineRow, type RoutineRow, db } from "@/lib/db/schema";
+import { type ProgramRow, db } from "@/lib/db/schema";
 import { pairWarmup } from "@/lib/programs/pair-warmup";
+import { doneThisWeek, patchProgram, saveSchedule, setProgramMode } from "@/lib/programs/schedule";
 import { setActiveProgram } from "@/lib/programs/set-active";
 import { useNextWorkout } from "@/lib/programs/use-next-workout";
+import { type ProgramProgressData, useProgramProgress } from "@/lib/programs/use-program-progress";
 import { weekdaysFrom } from "@/lib/programs/weekdays";
+import { useToday } from "@/lib/pwa/use-today";
 import { DEFAULT_SETTINGS, showsTempo } from "@/lib/settings";
 import { buildProgramSnapshot } from "@/lib/sharing/local";
 import { getDeviceId } from "@/lib/sync/engine";
-import { DndContext, type DragEndEvent, PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
-import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { useAutosaveText } from "@/lib/use-autosave-text";
 import {
   formatProgramWeek,
-  isWarmupRoutine,
+  programCycle,
+  programDprGoal,
+  programEndDate,
   programWeekProgress,
-  reorderRoutineExercises,
-  uuidv7,
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo } from "react";
-import { ProgramProgress } from "./program-progress";
-import { ProgramRoutineRow as ProgramRoutineRowItem } from "./program-routine-row";
+import { useMemo, useState } from "react";
+import {
+  GoalRow,
+  ModePicker,
+  PROGRAM_NAME_INPUT,
+  PROGRAM_NOTES_INPUT,
+  WeeksPicker,
+} from "./program-fields";
+import { ProgramLifts } from "./program-progress";
+import { ScheduleEditor } from "./schedule-editor";
 
+const SAVE_ERROR = "Couldn't save. Try again.";
+
+/** A program: how it's going, its schedule and its settings, all edited in place (#1023). */
 export function ProgramDetail({ id, userId }: { id: string; userId: string }) {
-  const router = useRouter();
-
   const program = useLiveQuery(async () => (await db.programs.get(id)) ?? null, [id]);
-  const rawItems = useLiveQuery(
-    () => db.programRoutines.where("programId").equals(id).toArray(),
-    [id],
-  );
-  // A one-off (issue #798) can't go in a program.
-  const rawRoutines = useLiveQuery(() => db.routines.filter((r) => !r.oneOff).toArray(), []);
-  const settings = useLiveQuery(() => db.settings.get("me"), []) ?? DEFAULT_SETTINGS;
-  const suggestion = useNextWorkout(id);
 
-  const liveRoutines = useMemo(
-    () =>
-      (rawRoutines ?? [])
-        .filter((routine) => !routine.deletedAt)
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [rawRoutines],
-  );
-  // Warm-ups aren't program steps of their own — they're paired with a
-  // workout routine instead (issue #139).
-  const routines = useMemo(
-    () => liveRoutines.filter((routine) => !isWarmupRoutine(routine)),
-    [liveRoutines],
-  );
-  const warmupRoutines = useMemo(() => liveRoutines.filter(isWarmupRoutine), [liveRoutines]);
-  const routinesById = useMemo(
-    () => new Map(liveRoutines.map((routine) => [routine.id, routine])),
-    [liveRoutines],
-  );
-
-  const items = useMemo(
-    () =>
-      (rawItems ?? [])
-        .filter(
-          (item) =>
-            !item.deletedAt && (item.routineId === null || routinesById.has(item.routineId)),
-        )
-        .sort((a, b) => a.position - b.position),
-    [rawItems, routinesById],
-  );
-
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
-
-  async function handleDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-
-    const reordered = reorderRoutineExercises(items, String(active.id), String(over.id));
-    const deviceId = await getDeviceId();
-    const now = new Date();
-    for (const reorderedItem of reordered) {
-      const original = items.find((item) => item.id === reorderedItem.id);
-      if (!original || original.position === reorderedItem.position) continue;
-      await mutate("programRoutines", {
-        ...original,
-        position: reorderedItem.position,
-        updatedAt: now,
-        deviceId,
-      });
-    }
-  }
-
-  /** `routineId` null adds a rest day (issue #366). */
-  async function handleAddRoutine(routineId: string | null) {
-    if (routineId === "") return;
-    const deviceId = await getDeviceId();
-    const entity: ProgramRoutineRow = {
-      id: uuidv7(),
-      userId,
-      programId: id,
-      routineId,
-      position: items.length === 0 ? 0 : Math.max(...items.map((item) => item.position)) + 1,
-      weekday: null,
-      updatedAt: new Date(),
-      deviceId,
-      deletedAt: null,
-      serverSeq: 0,
-    };
-    await mutate("programRoutines", entity);
-  }
-
-  async function handleUpdateItem(item: ProgramRoutineRow, patch: Partial<ProgramRoutineRow>) {
-    const deviceId = await getDeviceId();
-    await mutate("programRoutines", { ...item, ...patch, updatedAt: new Date(), deviceId });
-  }
-
-  async function handleWarmupChange(routine: RoutineRow, choice: string) {
-    await pairWarmup(userId, routine, choice);
-  }
-
-  async function handleRemoveItem(item: ProgramRoutineRow, routineName: string) {
-    if (!confirm(`Remove ${routineName} from the program?`)) return;
-    const deviceId = await getDeviceId();
-    const now = new Date();
-    await mutate("programRoutines", { ...item, deletedAt: now, updatedAt: now, deviceId });
-  }
-
-  async function handleDelete() {
-    if (!program) return;
-    if (!confirm(`Delete "${program.name}"? Its routines and past sessions are unaffected.`))
-      return;
-    const deviceId = await getDeviceId();
-    const now = new Date();
-    await mutate("programs", {
-      ...program,
-      isActive: false,
-      deletedAt: now,
-      updatedAt: now,
-      deviceId,
-    });
-    for (const item of items) {
-      await mutate("programRoutines", { ...item, deletedAt: now, updatedAt: now, deviceId });
-    }
-    router.push("/routines");
-  }
-
-  if (program === undefined || rawItems === undefined || rawRoutines === undefined) {
+  if (program === undefined) {
     return (
       <main className="flex flex-1 items-center justify-center">
         <LoadingText />
       </main>
     );
   }
-
   if (program === null || program.deletedAt) {
     return (
       <main className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
         <h1 className="text-xl font-semibold">Program not found</h1>
-        <Link href="/routines" className="text-sm font-medium underline underline-offset-4">
-          Back to routines
-        </Link>
+        <BackLink href="/routines" label="Plan" />
       </main>
     );
   }
+  return <ProgramEditor key={program.id} program={program} userId={userId} />;
+}
 
-  const weekly = program.mode === "weekly";
-  const weekProgress = program.isActive ? programWeekProgress(program, new Date()) : null;
-  // On a sequence rest day the suggestion names the workout after the rest;
-  // the rest day itself is what's up next in the list.
-  const next = suggestion?.next;
-  const nextIndex = next ? items.findIndex((item) => item.id === next.item.id) : -1;
-  const restBefore =
-    next?.reason === "rest" && nextIndex !== -1
-      ? items[(nextIndex - 1 + items.length) % items.length]
-      : undefined;
-  const nextItemId = restBefore?.routineId === null ? restBefore.id : next?.item.id;
-  let step = 0;
+function ProgramEditor({ program, userId }: { program: ProgramRow; userId: string }) {
+  const router = useRouter();
+  const settings = useLiveQuery(() => db.settings.get("me"), []) ?? DEFAULT_SETTINGS;
+  const rows = useLiveQuery(
+    () => db.programRoutines.where("programId").equals(program.id).toArray(),
+    [program.id],
+  );
+  const items = useMemo(() => (rows ?? []).filter((row) => !row.deletedAt), [rows]);
+  const suggestion = useNextWorkout(program.id);
+  // In program order, without steps whose routine was deleted.
+  const steps = useMemo(
+    () =>
+      (suggestion?.items ?? [])
+        .filter((item) => !item.deletedAt)
+        .sort((a, b) => a.position - b.position),
+    [suggestion],
+  );
+  const routineIds = useMemo(
+    () => [...new Set(steps.flatMap((item) => (item.routineId ? [item.routineId] : [])))],
+    [steps],
+  );
+  const sessions = useLiveQuery(() => db.sessions.toArray(), []);
+  const today = useToday();
+  const progress = useProgramProgress(routineIds, program.activatedAt ?? program.createdAt);
+  const [error, setError] = useState<string | null>(null);
+
+  const name = useAutosaveText(program.name, async (text) => {
+    if (text) await patchProgram(program.id, { name: text });
+  });
+  const notes = useAutosaveText(program.notes ?? "", (text) =>
+    patchProgram(program.id, { notes: text || null }),
+  );
+
+  async function guard(action: () => Promise<void>) {
+    try {
+      await action();
+      setError(null);
+    } catch {
+      setError(SAVE_ERROR);
+    }
+  }
+
+  // Where today is in the cycle, only for the program being followed.
+  const cycle =
+    suggestion && program.isActive
+      ? programCycle({
+          mode: program.mode,
+          items: suggestion.items,
+          next: suggestion.next,
+          now: today,
+          weekdayOrder: weekdaysFrom(settings.weekStart),
+        })
+      : null;
+  const weekly = cycle !== null && program.mode === "weekly";
+  const done = weekly
+    ? doneThisWeek(steps, weekdaysFrom(settings.weekStart), today, sessions ?? [])
+    : new Set<string>();
+
+  async function handleDelete() {
+    if (!confirm(`Delete "${program.name}"? Its routines and past workouts are unaffected.`)) {
+      return;
+    }
+    await guard(async () => {
+      const deviceId = await getDeviceId();
+      const now = new Date();
+      await saveSchedule(program, () => []);
+      await mutate("programs", {
+        ...program,
+        isActive: false,
+        deletedAt: now,
+        updatedAt: now,
+        deviceId,
+      });
+      router.replace("/routines");
+    });
+  }
 
   return (
-    <main className="flex flex-1 flex-col gap-4 px-4 py-4">
-      <div className="self-start">
-        <BackLink href="/routines" label="Routines" />
-      </div>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-xl font-semibold">
-            <Layers
-              className="h-5 w-5 shrink-0 text-zinc-500 dark:text-zinc-500"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            {program.name}
-          </h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-500">
-            {weekly ? "Weekly schedule" : "Sequence"}
-            {program.isActive && " · Active"}
-            {weekProgress && ` · ${formatProgramWeek(weekProgress)}`}
-            {!weekProgress && program.durationWeeks && ` · ${program.durationWeeks} weeks`}
+    <main className="flex flex-1 flex-col">
+      <PageHeader
+        back={{ href: "/routines", label: "Plan" }}
+        actions={
+          <ShareLinkButton title={program.name} build={() => buildProgramSnapshot(program.id)} />
+        }
+      />
+      <h1 className="sr-only">{program.name}</h1>
+      <div className={PAGE_BODY}>
+        <input
+          type="text"
+          aria-label="Program name"
+          autoComplete="off"
+          enterKeyHint="done"
+          value={name.value}
+          onChange={(event) => name.onChange(event.target.value)}
+          onFocus={name.onFocus}
+          // A blank name isn't saved; leaving it blank puts the last one back.
+          onBlur={() => name.onBlur(!name.value.trim())}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+          className={PROGRAM_NAME_INPUT}
+        />
+
+        <StatusCard
+          program={program}
+          today={today}
+          tint={suggestion?.routine?.iconColor ?? "indigo"}
+          progress={progress}
+          week={
+            weekly
+              ? {
+                  done: done.size,
+                  total: steps.filter((item) => item.routineId && item.weekday !== null).length,
+                }
+              : null
+          }
+          onFollow={() => void guard(() => setActiveProgram(program.id))}
+          onStop={() => {
+            // Following it again starts at week 1, so a stray tap can't stop it.
+            if (confirm(`Stop following ${program.name}? Its weeks start over next time.`)) {
+              void guard(() => setActiveProgram(null));
+            }
+          }}
+        />
+
+        {(error || name.error || notes.error) && (
+          <p role="alert" className="allow-pwa-select px-1 text-sm text-red-600 dark:text-red-500">
+            {error ?? SAVE_ERROR}
           </p>
-          {program.notes && (
-            <p className="mt-1 text-sm text-zinc-700 dark:text-zinc-300">{program.notes}</p>
+        )}
+
+        <div className="flex flex-col gap-3">
+          <ModePicker
+            value={program.mode}
+            onChange={(mode) => void guard(() => setProgramMode(program, mode))}
+          />
+          {rows && (
+            <ScheduleEditor
+              userId={userId}
+              mode={program.mode}
+              items={items}
+              onEdit={(edit) => saveSchedule(program, edit)}
+              onWarmupChange={async (routine, choice) => {
+                await pairWarmup(userId, routine, choice);
+              }}
+              progress={
+                cycle
+                  ? {
+                      today: today.getDay(),
+                      done,
+                      nextItemId: steps[cycle.todayIndex]?.id,
+                    }
+                  : undefined
+              }
+            />
           )}
         </div>
-        <div className="flex shrink-0 items-start gap-1">
-          <ShareLinkButton title={program.name} build={() => buildProgramSnapshot(program.id)} />
-          <Link
-            href={`/routines/programs/${program.id}/edit`}
-            aria-label="Edit program"
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-md text-zinc-500 dark:text-zinc-500"
+
+        <WeeksPicker
+          value={program.durationWeeks}
+          onChange={(durationWeeks) =>
+            void guard(() => patchProgram(program.id, { durationWeeks }))
+          }
+        />
+
+        <div className={SETTINGS_GROUP}>
+          {settings.dprEnabled && (
+            <GoalRow
+              value={programDprGoal(program)}
+              onChange={(dprGoal) => void guard(() => patchProgram(program.id, { dprGoal }))}
+            />
+          )}
+          {showsTempo(settings) && (
+            <TempoRow title={program.name} routineIds={routineIds} showRoutineNames grouped />
+          )}
+          <div className="px-4 py-3">
+            <textarea
+              aria-label="Notes"
+              placeholder="Notes"
+              rows={2}
+              value={notes.value}
+              onChange={(event) => notes.onChange(event.target.value)}
+              onFocus={notes.onFocus}
+              onBlur={() => notes.onBlur()}
+              className={PROGRAM_NOTES_INPUT}
+            />
+          </div>
+        </div>
+
+        {progress && <ProgramLifts userId={userId} data={progress} />}
+
+        <div className={SETTINGS_GROUP}>
+          <button
+            type="button"
+            onClick={() => void handleDelete()}
+            className="min-h-12 px-4 text-base text-red-600 dark:text-red-500"
           >
-            <Pencil className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
-          </Link>
+            Delete program
+          </button>
         </div>
       </div>
+    </main>
+  );
+}
 
-      <ProgramProgress
-        userId={userId}
-        routineIds={items.flatMap((item) => (item.routineId ? [item.routineId] : []))}
-        since={program.activatedAt ?? program.createdAt}
-      />
+const STATUS_BUTTON =
+  "press flex min-h-11 shrink-0 items-center rounded-control bg-zinc-900/[0.06] px-3.5 text-sm font-semibold dark:bg-white/10";
 
-      {showsTempo(settings) && (
-        <TempoRow
-          title={program.name}
-          routineIds={items.flatMap((item) => (item.routineId ? [item.routineId] : []))}
-          showRoutineNames
-        />
-      )}
+/** Whether it's the current program, which week it's in, and what's been done in it. */
+function StatusCard({
+  program,
+  today,
+  tint,
+  progress,
+  week,
+  onFollow,
+  onStop,
+}: {
+  program: ProgramRow;
+  today: Date;
+  tint: string;
+  progress: ProgramProgressData | undefined;
+  /** This week's scheduled days, for a weekly program being followed. */
+  week: { done: number; total: number } | null;
+  onFollow: () => void;
+  onStop: () => void;
+}) {
+  const weekProgress = program.isActive ? programWeekProgress(program, today) : null;
+  const ends = weekProgress && !weekProgress.finished ? programEndDate(program) : null;
+  const workouts = progress?.progress.workoutCount ?? 0;
+  const stats = [
+    ...(week && week.total > 0
+      ? [{ label: "This week", value: `${week.done}/${week.total}` }]
+      : []),
+    ...(program.isActive || workouts > 0
+      ? [
+          { label: workouts === 1 ? "Workout" : "Workouts", value: workouts },
+          { label: progress?.prCount === 1 ? "PR" : "PRs", value: progress?.prCount ?? 0 },
+        ]
+      : []),
+  ];
 
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        {weekly
-          ? "Pick a day for each routine. The Workout tab suggests today's, or the next one coming up. Pin rest days to keep them free."
-          : "Routines run in this order. The Workout tab suggests the one after your last completed, looping back to the start. A rest day takes one day off before carrying on."}{" "}
-        Pair a warm-up with any routine to run it at the start of that workout.
-      </p>
-
-      <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-        <SortableContext
-          items={items.map((item) => item.id)}
-          strategy={verticalListSortingStrategy}
-        >
-          <ul className="flex flex-col gap-2">
-            {items.map((item) => {
-              const routine = item.routineId ? routinesById.get(item.routineId) : null;
-              if (routine === undefined) return null;
-              const isWarmup = routine !== null && isWarmupRoutine(routine);
-              if (!isWarmup) step += 1;
-              return (
-                <ProgramRoutineRowItem
-                  key={item.id}
-                  item={item}
-                  routine={routine}
-                  isWarmup={isWarmup}
-                  warmupName={
-                    routine?.warmupRoutineId
-                      ? routinesById.get(routine.warmupRoutineId)?.name
-                      : undefined
-                  }
-                  warmupRoutines={warmupRoutines}
-                  step={step}
-                  weekly={weekly}
-                  weekdayOrder={weekdaysFrom(settings.weekStart)}
-                  isNext={item.id === nextItemId}
-                  onWeekdayChange={(weekday) => handleUpdateItem(item, { weekday })}
-                  onWarmupChange={(choice) => {
-                    if (routine) void handleWarmupChange(routine, choice);
-                  }}
-                  onRemove={() => handleRemoveItem(item, routine?.name ?? "this rest day")}
-                />
-              );
-            })}
-          </ul>
-        </SortableContext>
-      </DndContext>
-
-      {items.length === 0 && (
-        <p className="py-4 text-center text-sm text-zinc-500 dark:text-zinc-500">
-          No routines in this program yet.
-        </p>
-      )}
-
-      {routines.length === 0 ? (
-        <Link
-          href="/routines/new"
-          data-ripple
-          className="rounded-lg border border-zinc-300 px-4 py-3 text-center text-base font-medium dark:border-zinc-700"
-        >
-          Create a routine first
-        </Link>
-      ) : (
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Add routine
-          <select
-            value=""
-            onChange={(event) =>
-              void handleAddRoutine(event.target.value === "rest" ? null : event.target.value)
-            }
-            className="min-h-11 rounded-lg border border-zinc-300 bg-white px-4 py-3 text-base font-normal text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
-          >
-            <option value="">Choose a routine…</option>
-            <option value="rest">Rest day</option>
-            {routines.map((routine) => (
-              <option key={routine.id} value={routine.id}>
-                {routine.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-
-      <div className="mt-4 flex flex-col gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+  return (
+    <section
+      aria-label="Progress"
+      data-tint={program.isActive ? tint : undefined}
+      className={`surface flex flex-col gap-3 p-4 ${program.isActive ? "tinted-card" : ""}`}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold text-zinc-600 dark:text-zinc-300">
+            {program.isActive ? "Following" : "Not current"}
+          </p>
+          {weekProgress && (
+            <p className="truncate text-sm text-zinc-600 dark:text-zinc-400">
+              {formatProgramWeek(weekProgress)}
+              {ends &&
+                ` · ends ${ends.toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}
+            </p>
+          )}
+        </div>
         <button
           type="button"
-          onClick={() => void setActiveProgram(program.isActive ? null : program.id)}
-          className="rounded-lg border border-zinc-300 px-4 py-3 text-base font-medium text-zinc-950 dark:border-zinc-700 dark:text-zinc-50"
+          onClick={program.isActive ? onStop : onFollow}
+          className={STATUS_BUTTON}
         >
-          {program.isActive ? "Stop suggesting from this program" : "Make active program"}
-        </button>
-        <button
-          type="button"
-          onClick={handleDelete}
-          className="rounded-lg border border-red-300 px-4 py-3 text-base font-medium text-red-600 dark:border-red-900 dark:text-red-500"
-        >
-          Delete
+          {program.isActive ? "Stop" : "Make current program"}
         </button>
       </div>
-    </main>
+
+      {weekProgress && !weekProgress.finished && (
+        <div
+          aria-hidden="true"
+          className="grid gap-1"
+          style={{ gridTemplateColumns: `repeat(${weekProgress.total}, minmax(0, 1fr))` }}
+        >
+          {Array.from({ length: weekProgress.total }, (_, index) => (
+            <span
+              // biome-ignore lint/suspicious/noArrayIndexKey: one bar per week, fixed order
+              key={index}
+              className={`h-1.5 rounded-full ${
+                index < weekProgress.week ? "bg-accent" : "bg-zinc-900/10 dark:bg-white/15"
+              } ${index === weekProgress.week - 1 ? "opacity-60" : ""}`}
+            />
+          ))}
+        </div>
+      )}
+
+      {stats.length > 0 && (
+        <dl className="flex gap-6">
+          {stats.map(({ label, value }) => (
+            <div key={label} className="flex min-w-0 flex-col-reverse">
+              <dt className="text-xs font-medium text-zinc-500 dark:text-zinc-500">{label}</dt>
+              <dd className="text-[22px] leading-tight font-bold tracking-[-0.01em] tabular-nums">
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
   );
 }

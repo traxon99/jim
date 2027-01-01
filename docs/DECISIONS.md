@@ -816,6 +816,7 @@ estimate, a rotation, a stall, a deload or a suggestion's effect. Only the lifte
 | Part | What it does | Stored (config only) |
 |---|---|---|
 | Tier and goal (#907, #908) | `liftTier` infers main / secondary / accessory. The program's goal (Strength, Size or Both) and the tier pick a profile: strength (3–6, one top set judged alone, back-offs 10% lighter), size (6–10), secondary (8–12, RPE 8.5), accessory (10–20, reps first, one step up at the top of the range). The routine's own rep range still wins | `programs.dpr_goal`, `users.dpr_tier_overrides` |
+| Machine steps (#852) | A cable or machine lift's step and lightest pin are learned from the weights logged at each gym: the largest step that fits them all, once it has shown up between neighbouring weights twice. Warm-ups don't count. A repeated weight (STAY, deload week) moves to the nearest pin. Order: the lifter's correction, a step they set for the equipment, the learned one, the equipment's default. Calls use the gym of the workout, else the one the lift was last done at | `users.machine_steps` (corrections only) |
 | Tempo (#916) | History is keyed on (exercise, rep range, tempo). A new tempo starts a fresh comparison seeded from the old e1RM. A lift that never had a tempo keeps its history | none (tempo columns existed) |
 | e1RM estimate (#909) | One Kalman filter per lift over its whole history gives an e1RM with an 80% band and an `uncertain` flag. It learns the lifter's RPE bias and judges each RPE against its own prediction | none |
 | Rotation (#910, #911) | Each week a few lifts are pushed (may go UP) and the rest held (STAY at the same weight, reps inside the range, RPE 8 at most). The credit scheme picks them fairly, one per muscle group and movement pattern | `users.dpr_rotation` (count, pins, skips) |
@@ -833,15 +834,15 @@ estimate, a rotation, a stall, a deload or a suggestion's effect. Only the lifte
   never an input.
 - **Held lifts and a new lift.** A lift with no weight logged before this week is not held: PRP
   keeps its own call while it learns the lift.
-- **One engine version.** `DPR_ENGINE_VERSION` (now 5) is stored with each logged suggestion, so a
+- **One engine version.** `DPR_ENGINE_VERSION` (now 6) is stored with each logged suggestion, so a
   backtest compares like with like. Bump it when a change moves calls.
 - **Tunables live in named constants** (`E1RM_FILTER_TUNING`, `STALL_TUNING`, `DELOAD_TUNING`,
   `PLATEAU_TUNING`, `CALIBRATION_TUNING`), so the backtest can retune them without a code hunt.
 - **Simple mode** shows PRP on or off, the program goal and the UP/STAY/DOWN/EASE marks. Tier
-  overrides, pushed count, pins and skips, plateau rungs and fixed block lengths are Advanced. A rung
+  overrides, a machine's Weights card (#852; learned steps still apply), pushed count, pins and skips, plateau rungs and fixed block lengths are Advanced. A rung
   accepted over MCP still runs in Simple mode. No explainer copy: word marks and target lines carry it.
 - **MCP parity.** Everything the app can set has a tool with `dry_run`: `set_prp_goal`,
-  `set_prp_tier`, `set_prp_rotation`, `apply_prp_plateau_step`, `start_prp_phase`, `end_prp_phase`,
+  `set_prp_tier`, `set_weight_step`, `set_prp_rotation`, `apply_prp_plateau_step`, `start_prp_phase`, `end_prp_phase`,
   `renew_prp_phase`, `set_prp_volume_mode`, plus `apply_suggested` on `set_tempo` and `calibration`
   on `log_past_workout` and `edit_workout`. `dpr_status` reads every part. The phase tools close the
   block gap from #437. See `docs/STORIES.md` S8.

@@ -2,7 +2,12 @@ import { epleyWeightForReps } from "../epley";
 import { formatTempo, parseTempo, tempoSecondsPerRep } from "../routines/tempo";
 import type { DprHistoryEntry, RepRange } from "./decide";
 import { sessionE1rm } from "./e1rm";
-import { type EquipmentBucket, normalizeEquipment, roundToIncrement } from "./equipment-increments";
+import {
+  type EquipmentBucket,
+  type LoadStep,
+  normalizeEquipment,
+  roundToIncrement,
+} from "./equipment-increments";
 import { countsForDpr, dprSetRpe } from "./set-kinds";
 import type { RoutineTempoSource } from "./snapshot";
 import { type LiftTier, type TierExercise, type TierOverrides, resolveLiftTier } from "./tier";
@@ -93,7 +98,7 @@ export function tempoSeedWeight(input: {
   tempo: string | null;
   /** Reps to failure the seed weight should allow: the target reps plus the RPE reserve. */
   repsToFailure: number;
-  increment: number;
+  increment: LoadStep;
 }): number | null {
   const { history, exerciseId, repRange, tempo, repsToFailure, increment } = input;
   const other = history

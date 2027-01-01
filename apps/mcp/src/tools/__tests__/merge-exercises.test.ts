@@ -106,7 +106,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("merge_exercises (#497)", () => 
       INSERT INTO injuries (user_id, area, side, started_on, exercise_rules)
       VALUES (${USER_A}, 'wrist', 'left', '2026-10-01', ${JSON.stringify([{ ...rule, exerciseId: mergeId, note: "ow" }])}::jsonb)
     `;
+    const pins = { g: { start: 10, step: 7.5, units: "lb" } };
+    await admin`UPDATE users SET machine_steps = ${JSON.stringify({ [mergeId]: pins })}::jsonb WHERE id = ${USER_A}`;
     const result = await mergeExercises(context, { keepId: benchId, mergeId });
+    expect(result.carriedMachineSteps).toBe(true);
+    const [user] = await admin`SELECT machine_steps FROM users WHERE id = ${USER_A}`;
+    expect(user?.machine_steps).toEqual({ [benchId]: pins });
     expect(result.repointedInjuryRules).toBe(1);
     const [row] = await admin`SELECT exercise_rules FROM injuries WHERE area = 'wrist'`;
     expect(row?.exercise_rules).toMatchObject([

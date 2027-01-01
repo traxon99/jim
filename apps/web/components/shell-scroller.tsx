@@ -47,6 +47,12 @@ export function ShellScroller({ children }: { children: ReactNode }) {
       ref={ref}
       {...{ [SHELL_SCROLLER_ATTRIBUTE]: "" }}
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-clip overflow-y-auto"
+      // The tab bar and the floating workout timer sit over the bottom of this
+      // scroller. Scroll padding makes a focused input (or anything scrolled
+      // into view) stop above them instead of beneath (#989).
+      style={{
+        scrollPaddingBottom: "calc(var(--tab-bar-height, 0px) + var(--floating-timer-height, 0px))",
+      }}
     >
       {children}
     </div>

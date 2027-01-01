@@ -82,6 +82,7 @@ function restAfter(
           item,
           exercise,
           target,
+          starter: workout.starters.get(item.exerciseId),
           sets,
           previousSets: workout.previous.get(item.exerciseId) ?? NO_PREVIOUS_SETS,
           settings,

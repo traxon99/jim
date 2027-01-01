@@ -1,5 +1,7 @@
 import {
+  isMachineStep,
   isValidAutoEndMinutes,
+  isValidDefaultSetCount,
   isValidPlateauConfig,
   isValidRotationConfig,
   isValidTimeZone,
@@ -39,6 +41,7 @@ export interface SettingsPayload {
   defaultBarWeight: string;
   availablePlates: string[];
   defaultRestSeconds: number;
+  defaultSetCount: number;
   weekStart: number;
   weeklyWorkoutGoal: number;
   colorScheme: "system" | "light" | "dark";
@@ -78,6 +81,7 @@ export interface SettingsPayload {
   dprDefaultRepHigh: number;
   dprPromptDismissedAt: string | null;
   dprTierOverrides: Record<string, "main" | "secondary" | "accessory">;
+  machineSteps: Record<string, Record<string, { start: number; step: number; units: "lb" | "kg" }>>;
   /** PRP's rotation config (issue #910): manual count, pins and skips. */
   dprRotation: {
     count?: number | null;
@@ -97,6 +101,7 @@ export function toSettingsPayload(row: typeof users.$inferSelect): SettingsPaylo
     defaultBarWeight: row.defaultBarWeight,
     availablePlates: row.availablePlates,
     defaultRestSeconds: row.defaultRestSeconds,
+    defaultSetCount: row.defaultSetCount,
     weekStart: row.weekStart,
     weeklyWorkoutGoal: row.weeklyWorkoutGoal,
     colorScheme: row.colorScheme,
@@ -136,6 +141,7 @@ export function toSettingsPayload(row: typeof users.$inferSelect): SettingsPaylo
     dprDefaultRepHigh: row.dprDefaultRepHigh,
     dprPromptDismissedAt: row.dprPromptDismissedAt?.toISOString() ?? null,
     dprTierOverrides: row.dprTierOverrides,
+    machineSteps: row.machineSteps,
     dprRotation: row.dprRotation,
     dprPlateau: row.dprPlateau,
     onboardedAt: row.onboardedAt?.toISOString() ?? null,
@@ -170,6 +176,9 @@ export function isValidSettingsPatch(body: unknown): body is Partial<SettingsPay
   if ("defaultRestSeconds" in candidate) {
     const n = candidate.defaultRestSeconds;
     if (typeof n !== "number" || !Number.isInteger(n) || n < 0) return false;
+  }
+  if ("defaultSetCount" in candidate && !isValidDefaultSetCount(candidate.defaultSetCount)) {
+    return false;
   }
   if ("weekStart" in candidate) {
     const n = candidate.weekStart;
@@ -306,6 +315,9 @@ export function isValidSettingsPatch(body: unknown): body is Partial<SettingsPay
   if ("dprTierOverrides" in candidate && !isValidTierOverrides(candidate.dprTierOverrides)) {
     return false;
   }
+  if ("machineSteps" in candidate && !isValidMachineSteps(candidate.machineSteps)) {
+    return false;
+  }
   if ("dprRotation" in candidate && !isValidRotationConfig(candidate.dprRotation)) {
     return false;
   }
@@ -339,6 +351,18 @@ function isValidTierOverrides(
   return Object.values(value).every((tier) => LIFT_TIER_VALUES.has(tier as string));
 }
 
+/** `{ [exerciseId]: { [gymId | "none"]: { start, step, units } } }` (issue #852). */
+function isValidMachineSteps(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  return Object.values(value).every(
+    (gyms) =>
+      typeof gyms === "object" &&
+      gyms !== null &&
+      !Array.isArray(gyms) &&
+      Object.values(gyms).every(isMachineStep),
+  );
+}
+
 function isValidIncrements(value: unknown): value is Record<string, Record<string, number>> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   for (const [bucket, steps] of Object.entries(value)) {
@@ -365,6 +389,7 @@ export function toSettingsColumns(
     patch.availablePlates = body.availablePlates.map(String);
   }
   if (body.defaultRestSeconds !== undefined) patch.defaultRestSeconds = body.defaultRestSeconds;
+  if (body.defaultSetCount !== undefined) patch.defaultSetCount = body.defaultSetCount;
   if (body.weekStart !== undefined) patch.weekStart = body.weekStart;
   if (body.weeklyWorkoutGoal !== undefined) patch.weeklyWorkoutGoal = body.weeklyWorkoutGoal;
   if (body.timeZone !== undefined) patch.timeZone = body.timeZone;
@@ -415,6 +440,7 @@ export function toSettingsColumns(
   if (body.dprDefaultRepHigh !== undefined) patch.dprDefaultRepHigh = body.dprDefaultRepHigh;
   if (body.dprTierOverrides !== undefined) patch.dprTierOverrides = body.dprTierOverrides;
   if (body.dprRotation !== undefined) patch.dprRotation = body.dprRotation;
+  if (body.machineSteps !== undefined) patch.machineSteps = body.machineSteps;
   if (body.dprPlateau !== undefined) patch.dprPlateau = body.dprPlateau;
   if (body.dprPromptDismissedAt !== undefined) {
     patch.dprPromptDismissedAt =

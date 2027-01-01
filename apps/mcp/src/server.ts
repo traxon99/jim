@@ -16,6 +16,8 @@ import {
   REACTION_KINDS,
   RPE_MAX,
   RPE_MIN,
+  SET_COUNT_MAX,
+  SET_COUNT_MIN,
   SICK_DAY_NOTE_MAX,
 } from "@jim/core";
 import {
@@ -142,6 +144,7 @@ import { upsertExercise } from "./tools/upsert-exercise.js";
 import { volumeReport } from "./tools/volume-report.js";
 import { createWarmup, listWarmupTemplates } from "./tools/warmups.js";
 import { MAX_SUMMARY_WEEKS, weeklySummary } from "./tools/weekly-summary.js";
+import { setWeightStep } from "./tools/weight-step.js";
 
 function json(data: unknown) {
   return { content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] };
@@ -487,6 +490,28 @@ export function createMcpServer(context: UserContext): McpServer {
       },
     },
     handle(({ dry_run, ...input }) => setPrpTier(context, { ...input, dryRun: dry_run })),
+  );
+
+  server.registerTool(
+    "set_weight_step",
+    {
+      title: "Set machine weight step",
+      description:
+        "Correct the weights a cable stack or machine comes in, as the exercise card's Weights sheet does. PRP learns each machine's step and lightest weight from the weights logged on it, one gym at a time, so its suggestions land on real pins; dpr_status shows what it uses (nextCall.weightStep and its source). step is the gap between pins in the user's units, lightest the first pin (worked out from the heaviest logged weight when left out). step: auto clears the correction. Pass dry_run: true to preview.",
+      inputSchema: {
+        exercise: z.string().describe("Exercise id or name; cable and machine lifts only"),
+        gym: z
+          .string()
+          .optional()
+          .describe('Gym id or name, "" for no gym; omit for where the lift was last done'),
+        step: z
+          .union([z.number().positive().max(200), z.literal("auto")])
+          .describe("Gap between pins, or auto to clear the correction"),
+        lightest: z.number().min(0).max(2000).optional().describe("The machine's lightest weight"),
+        dry_run: dryRunParam(false),
+      },
+    },
+    handle(({ dry_run, ...input }) => setWeightStep(context, { ...input, dryRun: dry_run })),
   );
 
   // PRP phases (issue #917, the block part of #437): start, end, renew, mesocycle mode.
@@ -1875,7 +1900,7 @@ export function createMcpServer(context: UserContext): McpServer {
     {
       title: "Get settings",
       description:
-        "Read-only. The user's settings: units, bar weight, plates, default rest, idle-workout auto-end, week start, appearance, Advanced feature switches, profile (sex, birthdate, height, bodyweight) and PR Progression (PRP, stored as dpr*) options.",
+        "Read-only. The user's settings: units, bar weight, plates, default rest, default set count, idle-workout auto-end, week start, appearance, Advanced feature switches, profile (sex, birthdate, height, bodyweight) and PR Progression (PRP, stored as dpr*) options.",
       inputSchema: {},
     },
     handle(() => getSettings(context)),
@@ -1891,6 +1916,13 @@ export function createMcpServer(context: UserContext): McpServer {
         defaultBarWeight: z.number().positive().optional(),
         availablePlates: z.array(z.number().positive()).min(1).optional(),
         defaultRestSeconds: z.number().int().nonnegative().optional(),
+        defaultSetCount: z
+          .number()
+          .int()
+          .min(SET_COUNT_MIN)
+          .max(SET_COUNT_MAX)
+          .optional()
+          .describe("Sets planned during a workout for a lift with no target and no history"),
         weekStart: z.number().int().min(0).max(6).optional().describe("0 = Sunday .. 6 = Saturday"),
         weeklyWorkoutGoal: z
           .number()

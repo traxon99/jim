@@ -48,7 +48,8 @@ Answer each one that your diff touches. If you can't verify one from here, say s
 - [ ] Something that clears the tab bar? Floating chrome sits on the pill (`--tab-pill-height`);
       `--tab-bar-height` includes the sync slot and is only for padding the scroller (#729).
 - [ ] Transient sync status has a fixed-height slot sized for its tallest action, so pending, offline and error states never move the tabs or rest timer (#679).
-- [ ] No `max-w-*` cap or extra gutters on a page body. Every pushed screen uses `PageHeader` +
+- [ ] No per-page `max-w-*` cap or extra gutters on a page body (the shell's one `max-w-2xl`
+      wide-window cap, #988, is the only cap). Every pushed screen uses `PageHeader` +
       `PAGE_BODY` (full width, `px-4`) instead of a one-off header (#299, #309, #547).
 - [ ] Rows that can grow have `min-w-0` and either truncate, wrap or scroll. Check at 393 px with
       real-length text (#327, #182, #495).

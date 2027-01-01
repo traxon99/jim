@@ -16,6 +16,7 @@ import { PrSparkline } from "@/components/history/pr-sparkline";
 import { predictionDetail } from "@/components/history/predicted-one-rep-max-stat";
 import { ChevronDown, Medal, SlidersHorizontal, Sparkles } from "@/components/icons/solar";
 import { LoadingText } from "@/components/loading-text";
+import { SECTION_LABEL } from "@/components/page-header";
 import { bodyweightLookup } from "@/lib/bodyweight";
 import { db } from "@/lib/db/schema";
 import { recordPostDraft } from "@/lib/friends/post-drafts";
@@ -52,17 +53,22 @@ const PAGE_SIZE = 25;
 /** How many rows the "Recent PRs" section lists before deferring to the cards. */
 const RECENT_LIMIT = 5;
 
-const SELECT_CLASS =
-  "flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50";
+/** Filled fields on the grouped page (#978): no outline, the iOS search-field fill. */
+const FIELD_FILL = "bg-zinc-900/[0.07] text-zinc-950 dark:bg-white/[0.12] dark:text-zinc-50";
 
+const SELECT_CLASS = `flex-1 rounded-control px-3 py-2 text-sm ${FIELD_FILL}`;
+
+/** One count in the PR stats card; the card draws the dividers between them (#978). */
 function StatTile({ label, value }: { label: string; value: number }) {
   return (
-    <div className="flex flex-col rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700">
-      <span className="text-2xl font-semibold tabular-nums">{value}</span>
-      <span className="text-xs text-zinc-500 dark:text-zinc-500">{label}</span>
+    <div className="flex flex-col items-center px-1">
+      <span className="text-[22px] font-bold tabular-nums tracking-[-0.02em]">{value}</span>
+      <span className="text-xs font-medium text-zinc-500 dark:text-zinc-500">{label}</span>
     </div>
   );
 }
+
+const SHORT_DATE: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
 
 /** Where the profile's Records tab lives, so exercise cards come back to it. */
 export const RECORDS_PATH = "/profile?tab=records";
@@ -204,7 +210,7 @@ export function PrList() {
   return (
     <section aria-label="Personal records" className="flex flex-col gap-5">
       {byExercise.length > 0 && (
-        <div className="allow-pwa-select grid grid-cols-3 gap-2">
+        <div className="surface allow-pwa-select grid grid-cols-3 divide-x divide-zinc-900/10 py-3 dark:divide-white/10">
           <StatTile label="Current PRs" value={stats.current} />
           <StatTile label="This month" value={stats.thisMonth} />
           <StatTile label="Last 7 days" value={stats.recent} />
@@ -220,17 +226,15 @@ export function PrList() {
             aria-label="Search exercises with PRs"
             value={query}
             onChange={(event) => resetting(setQuery)(event.target.value)}
-            className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-4 py-3 text-base text-zinc-950 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
+            className={`min-h-11 min-w-0 flex-1 rounded-control px-4 text-base placeholder:text-zinc-500 ${FIELD_FILL}`}
           />
           <button
             type="button"
             onClick={() => setFiltersOpen((open) => !open)}
             aria-expanded={filtersOpen}
             aria-label={activeFilters > 0 ? `Filters, ${activeFilters} on` : "Filters"}
-            className={`relative flex min-h-11 min-w-12 shrink-0 items-center justify-center rounded-lg border ${
-              filtersOpen || activeFilters > 0
-                ? "border-accent text-zinc-950 dark:text-zinc-50"
-                : "border-zinc-300 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400"
+            className={`relative flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control ${
+              filtersOpen || activeFilters > 0 ? "bg-accent text-accent-foreground" : FIELD_FILL
             }`}
           >
             <SlidersHorizontal className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
@@ -293,29 +297,34 @@ export function PrList() {
       )}
 
       {!narrowed && recent.length > 0 && (
-        <section className="flex flex-col gap-1">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-500">
-            Recent PRs · last {RECENT_PR_SECTION_DAYS} days
+        <section className="flex flex-col gap-2">
+          <h2 className={`flex items-baseline justify-between px-1 ${SECTION_LABEL}`}>
+            Recent PRs
+            <span className="normal-case tracking-normal font-medium">
+              Last {RECENT_PR_SECTION_DAYS} days
+            </span>
           </h2>
-          <ul className="allow-pwa-select flex flex-col divide-y divide-zinc-200 rounded-lg border border-amber-300 px-3 text-sm dark:divide-zinc-800 dark:border-amber-800">
+          <ul className="surface allow-pwa-select flex flex-col divide-y divide-zinc-900/10 px-4 py-1 dark:divide-white/10">
             {recent.map((record) => (
-              <li key={record.id} className="flex items-center justify-between gap-2 py-2">
+              <li key={record.id} className="flex min-h-14 items-center justify-between gap-2 py-2">
                 <span className="flex min-w-0 flex-col">
                   <Link
                     href={exerciseCardHref(record.exerciseId, pathname)}
-                    className="truncate font-medium underline-offset-4 hover:underline"
+                    className="truncate text-base font-semibold underline-offset-4 hover:underline"
                   >
                     {exerciseById.get(record.exerciseId)?.name ?? "Unknown exercise"}
                   </Link>
-                  <span className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-500">
+                  <span className="flex items-center gap-1.5 text-[13px] text-zinc-500 dark:text-zinc-500">
                     {PR_KIND_LABELS[record.kind]}
                     {isRecentPersonalRecord(record, now) && <NewBadge />}
                   </span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end">
-                  <span className="font-medium">{formatPrValue(record.value)}</span>
+                  <span className="text-[17px] font-bold tabular-nums tracking-[-0.01em]">
+                    {formatPrValue(record.value)}
+                  </span>
                   <span className="text-xs text-zinc-500 dark:text-zinc-500">
-                    {record.achievedAt.toLocaleDateString()}
+                    {record.achievedAt.toLocaleDateString(undefined, SHORT_DATE)}
                   </span>
                 </span>
               </li>
@@ -345,8 +354,9 @@ export function PrList() {
       ) : (
         <section className="flex flex-col gap-3">
           {!narrowed && (
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-500">
-              All exercises · {byExercise.length}
+            <h2 className={`flex items-baseline justify-between px-1 ${SECTION_LABEL}`}>
+              All exercises
+              <span className="normal-case tracking-normal font-medium">{byExercise.length}</span>
             </h2>
           )}
           {visibleGroups.slice(0, visibleCount).map((group, index) => {
@@ -356,10 +366,8 @@ export function PrList() {
             return (
               <section
                 key={group.exerciseId}
-                className={`card-rise flex flex-col gap-1 rounded-lg border px-3 py-2 ${
-                  group.hasRecent
-                    ? "border-amber-400 shadow-[0_0_0_3px_rgba(251,191,36,0.18)] dark:border-amber-500"
-                    : "border-zinc-200 dark:border-zinc-800"
+                className={`surface card-rise flex flex-col gap-1 px-4 py-3 ${
+                  group.hasRecent ? "shadow-[0_0_0_2px_rgba(251,191,36,0.55)]" : ""
                 }`}
                 style={{ animationDelay: `${Math.min(index, 8) * 30}ms` }}
               >

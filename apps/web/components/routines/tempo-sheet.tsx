@@ -1,5 +1,6 @@
 "use client";
 
+import { DoneButton } from "@/components/icon-button";
 import { db } from "@/lib/db/schema";
 import { type TempoGroup, saveLiftTempos } from "@/lib/routines/tempo-groups";
 import { parseTierOverrides, sharedTempo, suggestedTempoChanges } from "@jim/core";
@@ -91,13 +92,7 @@ export function TempoSheet({
           <h2 className="text-base font-semibold">Tempo</h2>
           <p className="truncate text-xs text-zinc-500 dark:text-zinc-500">{title}</p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="min-h-11 shrink-0 rounded-lg bg-accent px-4 text-sm font-medium text-accent-foreground"
-        >
-          Done
-        </button>
+        <DoneButton onClick={onClose} />
       </header>
 
       <div

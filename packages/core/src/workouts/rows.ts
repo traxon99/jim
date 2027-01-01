@@ -238,6 +238,7 @@ export interface AccountSettings {
   defaultBarWeight: string;
   availablePlates: string[];
   defaultRestSeconds: number;
+  defaultSetCount: number;
   weekStart: number;
   weeklyWorkoutGoal: number;
   colorScheme: "system" | "light" | "dark";
@@ -278,6 +279,8 @@ export interface AccountSettings {
   dprDefaultRepHigh: number;
   dprPromptDismissedAt: Date | null;
   dprTierOverrides: Record<string, "main" | "secondary" | "accessory">;
+  /** Corrected machine weight steps, by exercise and gym (issue #852). */
+  machineSteps: Record<string, Record<string, { start: number; step: number; units: "lb" | "kg" }>>;
   dprRotation: {
     count?: number | null;
     pins?: string[];

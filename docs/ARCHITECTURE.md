@@ -119,7 +119,7 @@ and an RLS policy of `user_id = auth.uid()`.
 ```
 users              id, email, username (unique, lowercase), created_at
                    settings: units(lb|kg), default_bar_weight, available_plates[],
-                             default_rest_seconds, week_start
+                             default_rest_seconds, default_set_count, week_start
 
 exercises          id, owner_id (NULL = global seed), name, aliases[]
                    primary_muscles[], secondary_muscles[], equipment,
@@ -241,7 +241,7 @@ implementations, so a number shown on the phone and a number reported by Claude 
 **PRP** (`packages/core/src/dpr/`, ADR-016 and ADR-027) is the same kind of pure code. A call is a
 function of the set history plus a small stored config, replayed on every read, so nothing PRP
 decides is stored and a late-synced or edited set changes it for free. The stored config is
-`programs.dpr_goal`, `users.dpr_tier_overrides`, `dpr_rotation` and `dpr_plateau`, `sets.calibration`,
+`programs.dpr_goal`, `users.dpr_tier_overrides`, `machine_steps`, `dpr_rotation` and `dpr_plateau`, `sets.calibration`,
 `dpr_blocks.rolling` and the block rows; the one logged output is `session_exercises.dpr_suggestion`,
 a record for the backtest that the engine never reads. Layers, bottom up: `e1rm` and `estimate` (the
 filtered e1RM with its band), `tier` and `profile` (what each lift's call follows), `decide` and

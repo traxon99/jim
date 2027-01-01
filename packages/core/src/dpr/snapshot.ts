@@ -53,6 +53,8 @@ export interface DprSourceRows {
     endedAt: Date | null;
     deletedAt: Date | null;
     intensity?: SessionIntensity | null;
+    /** Where it was (issue #852); absent on older rows. */
+    gymId?: string | null;
   }[];
   sessionExercises: readonly {
     id: string;
@@ -193,6 +195,7 @@ export function buildDprSnapshot(rows: DprSourceRows, defaultRange: RepRange): D
       sets,
       intensity: session.intensity ?? null,
       tempo: tempoKey(sessionExercise.tempo),
+      gymId: session.gymId ?? null,
     });
   }
 

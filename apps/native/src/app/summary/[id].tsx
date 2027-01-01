@@ -97,7 +97,10 @@ export default function Summary() {
     const context = progression?.dpr;
     if (!context) return null;
     const target = workout?.targets.find((item) => item.exerciseId === exerciseId);
-    const call = dprCallFor(context, exerciseId, target ?? null);
+    // Next time's weight is one this gym's machine has (issue #852), or with
+    // no gym picked, the one the lift was last done on.
+    const gymId = session.gymId ?? undefined;
+    const call = dprCallFor(context, exerciseId, target ?? null, undefined, undefined, gymId);
     return call && dprTargetLine(call, settings.units);
   }
 
