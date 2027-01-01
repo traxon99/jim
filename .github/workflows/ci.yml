@@ -65,6 +65,9 @@ jobs:
         run: npx vitest run --no-file-parallelism
         env:
           TEST_DATABASE_URL: postgres://postgres@localhost:5432/jim_test_web
+      - name: Test apps/native
+        working-directory: apps/native
+        run: npx vitest run
 
   # The self-hosted stack's images (issue #896): built, never pushed, so a
   # change that breaks either Dockerfile fails here rather than on deploy.

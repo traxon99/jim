@@ -1,5 +1,6 @@
 export * from "./access-tokens";
 export * from "./admin";
+export * from "./auth";
 export * from "./telemetry";
 export * from "./body";
 export * from "./cardio";
@@ -34,3 +35,6 @@ export * from "./units";
 export * from "./uuid";
 export * from "./warmups";
 export * from "./api";
+export * from "./settings";
+export * from "./workouts";
+export * from "./extensions";

@@ -13,6 +13,9 @@
       "**/build/**",
       "**/node_modules/**",
       "**/.turbo/**",
+      "**/.expo/**",
+      "apps/native/ios/**",
+      "apps/native/expo-env.d.ts",
       "pnpm-lock.yaml",
       "apps/web/public/sw.js"
     ]

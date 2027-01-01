@@ -1,13 +1,4 @@
-import type { NextWorkout } from "@jim/core";
-
-/**
- * Whether today is a rest day in the program: a sequence resting before it
- * carries on, or a weekly day with nothing scheduled. A weekly day whose
- * workouts are all done isn't a rest day — you trained.
- */
-export function isRestDay(next: Pick<NextWorkout, "reason" | "doneToday">): boolean {
-  return next.reason === "rest" || (next.reason === "next-scheduled" && !next.doneToday);
-}
+export { isRestDay } from "@jim/core";
 
 function storageKey(programId: string): string {
   return `jim:rest-day-skipped:${programId}`;

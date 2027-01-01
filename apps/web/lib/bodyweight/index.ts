@@ -1,5 +1,6 @@
 import { mutate } from "@/lib/db/mutate";
-import { type BodyMeasurementRow, type JimDatabase, type OutboxEntry, db } from "@/lib/db/schema";
+import { type BodyMeasurementRow, type JimDatabase, db } from "@/lib/db/schema";
+import { workoutStore } from "@/lib/sessions/store";
 import { getCachedSettings, patchSettings } from "@/lib/settings";
 import { getDeviceId } from "@/lib/sync/engine";
 import { readAppleHealthWeights } from "./apple-health";
@@ -10,10 +11,13 @@ import {
   type ImportedWeight,
   type MeasurementKind,
   type MeasurementUnit,
+  type OutboxEntry,
   type ParsedWeightCsv,
   type WeightCsvFormat,
   type WeightUnit,
   parseWeightCsv,
+  logMeasurement as saveMeasurement,
+  toStoredMeasurement,
   uuidv7,
   weightEntryKey,
 } from "@jim/core";
@@ -36,24 +40,8 @@ export {
  * convert to the user's current units.
  */
 
-/** `numeric(7, 2)` on the server: round here so the local row matches what syncs back. */
-function toStoredValue(value: number): string {
-  return String(Math.round(value * 100) / 100);
-}
-
-function sameLocalDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
-}
-
-/**
- * Logs one measurement. A day holds one entry per kind: logging again on a
- * day that already has one updates it instead of stacking a second point.
- */
-export async function logMeasurement(
+/** Logs one measurement; core's `logMeasurement` on this device's database. */
+export function logMeasurement(
   input: {
     userId: string;
     kind: MeasurementKind;
@@ -63,27 +51,7 @@ export async function logMeasurement(
   },
   database: JimDatabase = db,
 ): Promise<BodyMeasurementRow> {
-  const deviceId = await getDeviceId(database);
-  const now = new Date();
-  const rows = await database.bodyMeasurements.toArray();
-  const sameDay = rows.find(
-    (row) =>
-      row.kind === input.kind && !row.deletedAt && sameLocalDay(row.measuredAt, input.measuredAt),
-  );
-  const entity: BodyMeasurementRow = {
-    id: sameDay?.id ?? uuidv7(),
-    userId: input.userId,
-    kind: input.kind,
-    value: toStoredValue(input.value),
-    unit: input.unit,
-    measuredAt: sameDay?.measuredAt ?? input.measuredAt,
-    updatedAt: now,
-    deviceId,
-    deletedAt: null,
-    serverSeq: sameDay?.serverSeq ?? 0,
-  };
-  await mutate("bodyMeasurements", entity, database);
-  return entity;
+  return saveMeasurement(workoutStore(database), input);
 }
 
 /** Logs a weigh-in; see `logMeasurement`. */
@@ -241,7 +209,7 @@ export async function commitWeightImport(
       id: uuidv7(entry.measuredAt.getTime()),
       userId: input.userId,
       kind: BODYWEIGHT_KIND,
-      value: toStoredValue(entry.value),
+      value: toStoredMeasurement(entry.value),
       unit,
       measuredAt: entry.measuredAt,
       updatedAt: now,

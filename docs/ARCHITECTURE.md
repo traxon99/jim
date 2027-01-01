@@ -91,6 +91,19 @@ server sequence number, tombstones included. The new cursor is stored in `syncMe
 **Triggers** — app boot, `visibilitychange → visible`, `online`, a 60s interval while foregrounded,
 and session finalize. Never `sync` events; they do not fire on iOS.
 
+### One engine, one store per platform
+
+The protocol lives in `packages/core/src/sync` (ADR-031) and reaches the database only through the
+`LocalStore` interface. The web's is Dexie (`apps/web/lib/sync/dexie-store.ts`); the native app's
+is SQLite (`apps/native/src/lib/db/sqlite-store.ts`). Every store runs the same contract tests,
+`localStoreContract` from `@jim/core/sync-testing`. `apps/web/lib/sync/engine.ts` adds the web's
+triggers, photos and telemetry.
+
+Starting, logging, finishing and ending an idle workout are shared the same way, in
+`packages/core/src/workouts`; weigh-ins and sick days are in `body` and `sick-days`. Each app passes
+in its own store. Nothing else writes these rows on a phone: an iOS extension leaves a request in an
+inbox, and the app applies it with the same functions (`docs/NATIVE.md`).
+
 ### Sync status is user-visible
 
 A persistent indicator shows `synced` / `pending N` / `error`. Silent sync failure is the single

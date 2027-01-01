@@ -1,4 +1,9 @@
-import { IDLE_REMINDER_MINUTES, formatIdleMinutes } from "@jim/core";
+import {
+  IDLE_REMINDER_MINUTES,
+  IDLE_WORKOUT_ALERT,
+  REST_COMPLETE_ALERT,
+  workoutEndedAlert,
+} from "@jim/core";
 
 /**
  * Legacy per-browser "on" flag from before notifications moved to Web Push.
@@ -102,8 +107,7 @@ export function refreshPushMessage(): PushMessage {
  */
 export function restCompleteMessage(): PushMessage {
   return {
-    title: "Rest complete",
-    body: "Time for your next set.",
+    ...REST_COMPLETE_ALERT,
     url: "/",
     tag: "jim-rest-timer",
   };
@@ -116,8 +120,7 @@ export function restCompleteMessage(): PushMessage {
  */
 export function idleWorkoutMessage(sessionId: string): PushMessage {
   return {
-    title: "Still working out?",
-    body: `Nothing logged for ${formatIdleMinutes(IDLE_REMINDER_MINUTES)}. Open Jim to finish your workout.`,
+    ...IDLE_WORKOUT_ALERT,
     url: `/workout/${sessionId}`,
     tag: "jim-workout-idle",
   };
@@ -131,8 +134,7 @@ export function idleWorkoutMessage(sessionId: string): PushMessage {
  */
 export function workoutAutoEndedMessage(sessionId: string, autoEndMinutes: number): PushMessage {
   return {
-    title: "Workout ended",
-    body: `No activity for ${formatIdleMinutes(autoEndMinutes)}, so Jim ended your workout.`,
+    ...workoutEndedAlert(autoEndMinutes),
     url: `/workout/${sessionId}`,
     tag: "jim-workout-idle",
   };

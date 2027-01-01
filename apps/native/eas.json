@@ -1,0 +1,17 @@
+{
+  "cli": {
+    "version": ">=28.5.0",
+    "appVersionSource": "remote",
+    "requireCommit": true
+  },
+  "build": {
+    "production": {
+      "environment": "production",
+      "autoIncrement": true,
+      "pnpm": "9.15.9"
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

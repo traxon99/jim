@@ -133,3 +133,17 @@ export async function searchPlaces(
   if (!response.ok) throw new Error(`Place lookup failed (${response.status})`);
   return parsePlaceResults(await response.json());
 }
+
+/** Live gyms, home gym first, then in the order they were added. */
+export function sortGyms<
+  T extends { isDefault: boolean; position: number; createdAt: Date; deletedAt: Date | null },
+>(rows: readonly T[]): T[] {
+  return rows
+    .filter((row) => !row.deletedAt)
+    .sort(
+      (a, b) =>
+        Number(b.isDefault) - Number(a.isDefault) ||
+        a.position - b.position ||
+        a.createdAt.getTime() - b.createdAt.getTime(),
+    );
+}

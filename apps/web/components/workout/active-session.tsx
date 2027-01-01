@@ -56,6 +56,7 @@ import { ruleCallFor, ruleOf } from "@/lib/progression/calls";
 import { useRuleSnapshot } from "@/lib/progression/use-rule-snapshot";
 import { cancelSession, finalizeSession } from "@/lib/sessions/finalize-session";
 import { suggestExercisesFromDb } from "@/lib/sessions/smart-workout";
+import { workoutStore } from "@/lib/sessions/store";
 import { useRestTimer } from "@/lib/sessions/use-rest-timer";
 import { useSetTimer } from "@/lib/sessions/use-set-timer";
 import {
@@ -67,7 +68,6 @@ import {
   showsTempoCues,
 } from "@/lib/settings";
 import {
-  addExerciseItems,
   applySupersetChanges as applyItemSupersetChanges,
   formSupersetIn,
   reorderItemsIn,
@@ -81,32 +81,32 @@ import {
   SET_READY_SECONDS,
   type SupersetChange,
   type Tempo,
+  addSessionExercises,
+  afterSetLogged,
   coopLiftKey,
   exerciseDisplayName,
   exerciseInjuryGuidance,
-  formSuperset,
   injuryAreaLabel,
   isCardioExercise,
   isFocusExerciseComplete,
   isInjuryOpenOn,
-  isLastRemainingSet,
   isWarmupComplete,
   isWarmupExercise,
   isWorkoutComplete,
-  nextSupersetGroup,
-  normalizeSupersets,
   parseInjuryRules,
   parseTempo,
   partitionWarmups,
-  plateauWorkoutLift,
+  plannedSetCountFor,
+  removeSessionExercise,
+  replaceSessionExercise,
   resolveCurrentRows,
   resolveFocusedExerciseIndex,
   resolveNextSetExerciseIndex,
   supersetBlocks,
-  supersetFollowUp,
   supersetLabels,
   todaysPain,
-  uuidv7,
+  workoutProgress,
+  workoutTargets,
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import { useRouter } from "next/navigation";
@@ -125,21 +125,6 @@ import type { LongPressStart } from "./use-long-press";
 import { usePaceCalibration } from "./use-pace-calibration";
 import { WarmupBlock } from "./warmup-block";
 import { WarmupExerciseSection } from "./warmup-exercise-section";
-
-/**
- * How many sets an exercise plans: the routine's target plus any warm-up
- * sets added from its ⋯ menu (issue #271). Null when there's neither, and
- * with warm-ups but no target, at least one working set after them.
- */
-function plannedSetCountFor(
-  item: SessionExerciseRow,
-  target: Pick<RoutineExerciseRow, "targetSets"> | undefined,
-): number | null {
-  const targetSets = target?.targetSets ?? null;
-  const warmupSets = item.warmupSets ?? 0;
-  if (targetSets == null) return warmupSets > 0 ? warmupSets + 1 : null;
-  return targetSets + warmupSets;
-}
 
 export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   const router = useRouter();
@@ -315,22 +300,10 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     () => (plateauConfig && plateauToday ? { config: plateauConfig, today: plateauToday } : null),
     [plateauConfig, plateauToday],
   );
-  const targetByExerciseId = useMemo(() => {
-    const map = new Map<string, RoutineExerciseRow>();
-    for (const item of rawRoutineExercises ?? []) {
-      if (!item.deletedAt) map.set(item.exerciseId, item);
-    }
-    // A variant rung's exercise (issue #914) takes its lift's sets and reps.
-    if (plateau) {
-      for (const item of [...map.values()]) {
-        const { exerciseId } = plateauWorkoutLift(plateau.config, item.exerciseId, plateau.today);
-        if (exerciseId !== item.exerciseId && !map.has(exerciseId)) {
-          map.set(exerciseId, { ...item, exerciseId, targetWeight: null });
-        }
-      }
-    }
-    return map;
-  }, [rawRoutineExercises, plateau]);
+  const targetByExerciseId = useMemo(
+    () => workoutTargets(rawRoutineExercises ?? [], plateau),
+    [rawRoutineExercises, plateau],
+  );
   const hasRules = useMemo(
     () => [...targetByExerciseId.values()].some((item) => ruleOf(item) !== null),
     [targetByExerciseId],
@@ -392,38 +365,19 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     return map;
   }, [rawSets]);
 
-  // A main exercise is done once its working sets are: warm-up sets, from
-  // the ⋯ menu or a set switched to one, ride on top of the routine's
-  // target rather than counting toward it. A warm-up block's exercises log
-  // nothing but warm-ups, so there every set counts.
   const focusCandidates = useMemo<FocusViewExercise[]>(() => {
-    const warmupIds = new Set(warmupItems.map((se) => se.id));
-    return sessionExercises.map((se) => {
-      const target = targetByExerciseId.get(se.exerciseId);
-      const isWarmupItem = warmupIds.has(se.id);
-      return {
-        id: se.id,
-        name: (() => {
-          const exercise = exerciseById.get(se.exerciseId);
-          return exercise ? exerciseDisplayName(exercise) : "Exercise";
-        })(),
-        loggedSetCount: isWarmupItem
-          ? (setCompletedAtBySessionExerciseId.get(se.id)?.length ?? 0)
-          : (workingSetCountBySessionExerciseId.get(se.id) ?? 0),
-        targetSetCount: isWarmupItem
-          ? plannedSetCountFor(se, target)
-          : (dprVolumeSets(dprContext, se.exerciseId, target) ?? target?.targetSets ?? null),
-      };
+    const progress = workoutProgress({
+      items: sessionExercises,
+      warmupIds: new Set(warmupItems.map((se) => se.id)),
+      sets: resolveCurrentRows(rawSets ?? []).filter((set) => !set.deletedAt),
+      targets: targetByExerciseId,
+      dpr: dprContext,
     });
-  }, [
-    sessionExercises,
-    warmupItems,
-    exerciseById,
-    setCompletedAtBySessionExerciseId,
-    workingSetCountBySessionExerciseId,
-    targetByExerciseId,
-    dprContext,
-  ]);
+    return progress.map((entry, index) => {
+      const exercise = exerciseById.get(sessionExercises[index]?.exerciseId ?? "");
+      return { ...entry, name: exercise ? exerciseDisplayName(exercise) : "Exercise" };
+    });
+  }, [sessionExercises, warmupItems, exerciseById, rawSets, targetByExerciseId, dprContext]);
 
   // A finished exercise's working sets on one line, and which exercise was
   // logged to last: that one stays open so its last set can still be fixed.
@@ -615,10 +569,8 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     return map;
   }, [mainItems, exerciseById]);
 
-  // Issue #231: no rest after the workout's final set — there's no next set
-  // to rest for. Warm-ups don't count; they have their own timer. In a
-  // superset (issue #228) the rest comes after each round, not each set, and
-  // focus mode moves on to the next exercise in the round by itself.
+  // In a superset (issue #228) focus mode moves on to the next exercise in
+  // the round by itself.
   function handleSetLogged(itemId: string, restSeconds: number, remainingPlannedSets: number) {
     // Partner mode (issue #891): your set done, it's the partner's turn.
     if (partnerName) {
@@ -627,28 +579,20 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     }
     // The set's time (issue #634) went into the set just saved.
     setTimer.clear();
-    const mainIds = new Set(mainItems.map((se) => se.id));
-    const others = focusCandidates.filter(
-      (candidate) => candidate.id !== itemId && mainIds.has(candidate.id),
-    );
-    if (isLastRemainingSet(remainingPlannedSets, others)) {
-      // A rest still counting down from an earlier set would push "Time for
-      // your next set" with nothing left to do.
-      restTimer.skip();
-      return;
-    }
-    const candidateById = new Map(focusCandidates.map((candidate) => [candidate.id, candidate]));
-    const followUp = supersetFollowUp(mainItems, itemId, (id) => {
-      if (id === itemId) return remainingPlannedSets === 0;
-      const candidate = candidateById.get(id);
-      return candidate != null && isFocusExerciseComplete(candidate);
+    const next = afterSetLogged({
+      items: mainItems,
+      progress: focusCandidates,
+      loggedId: itemId,
+      restSeconds,
+      remaining: remainingPlannedSets,
     });
-    // A rest of 0 is the ⋯ menu's "Off" (issue #271).
-    if (followUp.rest && restSeconds > 0) restTimer.start(restSeconds);
+    // Skipping also stops a rest still counting down from an earlier set,
+    // which would push "Time for your next set".
+    if (next.rest) restTimer.start(restSeconds);
     else restTimer.skip();
-    setNextSetHintId(followUp.nextId ?? itemId);
-    if (focusMode && followUp.nextId) {
-      const nextIndex = sessionExercises.findIndex((se) => se.id === followUp.nextId);
+    setNextSetHintId(next.nextId ?? itemId);
+    if (focusMode && next.nextId) {
+      const nextIndex = sessionExercises.findIndex((se) => se.id === next.nextId);
       if (nextIndex !== -1) setFocusedIndex(nextIndex);
     }
   }
@@ -737,28 +681,13 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
 
   // Picking several exercises at once adds them as one superset (issue #269).
   async function handleAddExercises(exerciseIds: readonly string[]) {
-    await addExerciseItems(
-      "sessionExercises",
+    await addSessionExercises(workoutStore(db), {
+      userId,
+      sessionId: id,
       mainItems,
-      sessionExercises.length,
+      count: sessionExercises.length,
       exerciseIds,
-      ({ exerciseId, position, supersetGroup, now, deviceId }) => ({
-        id: uuidv7(),
-        userId,
-        sessionId: id,
-        exerciseId,
-        position,
-        supersetGroup,
-        notes: null,
-        stickyNote: null,
-        restSeconds: null,
-        warmupSets: null,
-        updatedAt: now,
-        deviceId,
-        deletedAt: null,
-        serverSeq: 0,
-      }),
-    );
+    });
     setPickerOpen(false);
   }
 
@@ -771,27 +700,10 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     return formSupersetIn("sessionExercises", mainItems, selectedIds, editingIds);
   }
 
-  // Only offered before a set is logged: logged sets belong to the exercise
-  // they were lifted on, and they're append-only (ADR-003).
+  // Only offered before a set is logged.
   async function handleReplaceExercise(itemId: string, exerciseId: string) {
-    const item = rawSessionExercises?.find((se) => se.id === itemId);
     setReplacingId(null);
-    if (!item) return;
-    const deviceId = await getDeviceId();
-    await mutate("sessionExercises", {
-      ...item,
-      exerciseId,
-      notes: null,
-      stickyNote: null,
-      restSeconds: null,
-      warmupSets: null,
-      addedSets: null,
-      skippedSetIndices: null,
-      // The tempo was set for the lift being replaced (issue #845).
-      tempo: null,
-      updatedAt: new Date(),
-      deviceId,
-    });
+    await replaceSessionExercise(workoutStore(db), itemId, exerciseId);
   }
 
   async function handleRemoveExercise(itemId: string) {
@@ -809,14 +721,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
       const sets = loggedCount === 1 ? "its logged set" : `its ${loggedCount} logged sets`;
       if (!confirm(`Remove ${name}? This deletes ${sets} from the workout.`)) return;
     }
-    const deviceId = await getDeviceId();
-    await mutate("sessionExercises", {
-      ...item,
-      deletedAt: new Date(),
-      updatedAt: new Date(),
-      deviceId,
-    });
-    await applySupersetChanges(normalizeSupersets(mainItems.filter((se) => se.id !== itemId)));
+    await removeSessionExercise(workoutStore(db), mainItems, itemId);
   }
 
   // Warm-ups and the main exercises are rearranged within their own block:

@@ -1044,3 +1044,59 @@ redirect URL `https://<app>/api/garmin/callback`. In the portal's endpoint confi
 offers push. The route also takes pings, which suit `activityDetails` better on the Enterprise tier:
 a very long activity's push can be larger than Vercel accepts, and then its heart rate is missing.
 Set the four `GARMIN_*` variables.
+
+---
+
+## ADR-031 — A native iOS app in Expo, sharing one sync engine with the web
+
+**Status:** Accepted · 2026-12-29 · issue #827
+
+**Context.** A PWA can't be on the App Store, write to Apple Health, run on a Watch, show a Live
+Activity or offer widgets, and its rest alert depends on a server push. #248 looked at wrapping the
+PWA; #827 asks for a real native app instead, with the PWA kept.
+
+**Decision.**
+
+- **Expo / React Native, TypeScript, in `apps/`.** It imports `@jim/core` as a workspace package, so
+  e1RM, PRP calls, volume and plate math are the same code everywhere. Watch, Live Activity and
+  widget extensions (#828, #830, #831) are Swift targets added by config plugins.
+- **One sync engine, in `packages/core/src/sync`.** It holds the whole protocol: batching, push with
+  mutation ids, paging pulls, last-write-wins, the cursor, status and the single-flight cycle. It
+  knows no platform: a `SyncContext` gives it `fetch`, the app version and optional attachments
+  (progress photos), and a `LocalStore` gives it the database.
+- **`LocalStore` is the only storage seam.** The web's is Dexie (`apps/web/lib/sync/dexie-store.ts`);
+  the native app's is SQLite (`apps/native/src/lib/db/sqlite-store.ts`). Each must pass
+  `localStoreContract` (`@jim/core/sync-testing`), so they can't drift apart. Triggers stay with the
+  platform.
+- **SQLite keeps each synced row as the server's JSON.** A push sends whole rows back, so an app
+  build older than a new column must carry that column through instead of dropping it.
+- **The native app signs in with a bearer token.** It holds a Supabase session in the Keychain and
+  sends its access token to the same `/api` routes the web calls with cookies. A request that has a
+  token never falls back to a cookie. Pages stay cookie-only.
+- **Whose data is on the phone is stored beside the data, not read from the session.** A session
+  that can't refresh without signal must not lock a lifter out of their own workouts, and a session
+  for another account never pushes them.
+- **Extensions get a snapshot and an inbox, not the database.** The app writes what they show to a
+  JSON file in the App Group, and applies what they append to another (`docs/NATIVE.md`). Sharing the
+  SQLite file instead would put the outbox, PR detection and PRP in Swift, and iOS kills an app
+  that's suspended while it holds a lock on a shared database.
+
+**What it changes elsewhere.**
+
+- **ADR-001:** the local store is IndexedDB on the web and SQLite in the native app. The principle,
+  local-first with an outbox in the same transaction, is unchanged.
+- **ADR-002:** the native app may add `BGAppRefreshTask` as an extra, best-effort trigger. Sync still
+  can't depend on it.
+- **ADR-010:** the install gate is for the web only.
+- **ADR-013 and ADR-014:** the native app schedules local notifications for the rest timer and idle
+  alerts. The server push stays for the PWA.
+- **ADR-009:** Apple Health becomes possible. #829 decides whether to supersede it.
+
+**Rejected: SwiftUI with `@jim/core` in JavaScriptCore.** Every number would cross a bridge, sync
+would be rewritten in Swift, and watchOS has no JavaScriptCore.
+
+**Rejected for now: Swift packages instead of CocoaPods.** Expo SDK 58 has an experimental switch
+(`experiments.swiftPackageManager`), but `expo-router` and `expo-sqlite` don't build with it yet.
+
+**Rejected: a Capacitor wrapper.** It keeps WebView storage and a web feel, and the extensions would
+still need Swift.

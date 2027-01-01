@@ -3,6 +3,7 @@ import { isCrossOriginMutation } from "@/lib/security/csrf";
 import { isPublicSharePath } from "@/lib/sharing/public-share";
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
+import { bearerToken } from "./bearer";
 import { supabaseEnv } from "./env";
 
 const PUBLIC_PATHS = [
@@ -70,7 +71,10 @@ export async function updateSession(request: NextRequest) {
 
   // Fail closed: any error (network blip, unreachable Supabase, invalid
   // token) is treated as "no session" rather than letting the request through.
-  const claims = await supabase.auth.getClaims().catch((error) => {
+  // The native app sends its access token instead of a cookie (ADR-031), on
+  // API routes only: pages stay cookie-only.
+  const token = request.nextUrl.pathname.startsWith("/api/") ? bearerToken(request.headers) : null;
+  const claims = await supabase.auth.getClaims(token ?? undefined).catch((error) => {
     console.error("[proxy] getClaims failed, treating as unauthenticated:", error);
     return null;
   });

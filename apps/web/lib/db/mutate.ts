@@ -1,5 +1,5 @@
 import { uuidv7 } from "@jim/core";
-import type { EntityTable } from "dexie";
+import { dexieStore } from "../sync/dexie-store";
 import { type JimDatabase, type SyncTableRowMap, db } from "./schema";
 
 /**
@@ -13,11 +13,5 @@ export async function mutate<K extends keyof SyncTableRowMap>(
   entity: SyncTableRowMap[K],
   database: JimDatabase = db,
 ): Promise<void> {
-  const entityTable = database[table] as unknown as EntityTable<SyncTableRowMap[K], "id">;
-  const mutationId = uuidv7();
-
-  await database.transaction("rw", entityTable, database.outbox, async () => {
-    await entityTable.put(entity);
-    await database.outbox.put({ id: mutationId, table, entity });
-  });
+  await dexieStore(database).commit({ id: uuidv7(), table, entity });
 }

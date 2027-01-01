@@ -18,8 +18,8 @@ import {
   type AchievementSet,
   type AchievementStrengthRecord,
   type TrainingStreak,
+  accountStreak,
   cardioKindOf,
-  dayKeyNoon,
   deletedSessionExerciseIds,
   deriveAchievements,
   distanceToMeters,
@@ -27,10 +27,7 @@ import {
   isCardioExercise,
   isStrengthExercise,
   resolveCurrentRows,
-  sickDayKeys,
   standardLiftForSlug,
-  trainingStreak,
-  weeklyStreakTarget,
   withoutDeletedSessionRecords,
 } from "@jim/core";
 
@@ -147,23 +144,14 @@ export function buildAchievementData(
     cardioSets,
   });
 
-  const activeProgram = tables.programs.find((program) => program.isActive && !program.deletedAt);
-  const streakTarget = weeklyStreakTarget(
-    activeProgram
-      ? {
-          mode: activeProgram.mode,
-          items: tables.programRoutines.filter((item) => item.programId === activeProgram.id),
-        }
-      : null,
-  );
-  const streak = trainingStreak(
-    finished.map((session) => session.startedAt),
-    streakTarget,
-    settings.weekStart,
+  const streak = accountStreak({
+    sessions: tables.sessions,
+    programs: tables.programs,
+    programRoutines: tables.programRoutines,
+    sickDays: tables.sickDays ?? [],
+    weekStart: settings.weekStart,
     now,
-    undefined,
-    sickDayKeys(tables.sickDays ?? []).map(dayKeyNoon),
-  );
+  });
 
   return { achievements, streak };
 }

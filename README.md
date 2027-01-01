@@ -17,6 +17,7 @@ self-hosted as one `docker compose` stack: see [docs/SELF-HOSTING.md](docs/SELF-
 
 ```
 apps/web      Next.js 16 App Router PWA
+apps/native   Expo iOS app (docs/NATIVE.md)
 apps/mcp      MCP server (streamable HTTP + OAuth) — stub until S8
 packages/core shared types + pure logic (1RM, volume, PRs, plate math)
 packages/db   Drizzle schema, migrations, RLS, catalog seed, Postgres scheduler

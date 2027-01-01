@@ -1,7 +1,6 @@
 import {
   type ExerciseRow,
   type JimDatabase,
-  type OutboxEntry,
   type PersonalRecordRow,
   type SessionExerciseRow,
   type SessionRow,
@@ -14,6 +13,7 @@ import { getDeviceId } from "@/lib/sync/engine";
 import {
   EMPTY_PRIOR_BESTS,
   type ImportedWorkout,
+  type OutboxEntry,
   type PriorBests,
   type WeightUnit,
   type WorkoutCsvFormat,

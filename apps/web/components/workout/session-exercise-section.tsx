@@ -18,7 +18,6 @@ import { type ExerciseInjury, InjuryHint, InjuryIcon } from "@/components/injuri
 import { SupersetBadge } from "@/components/supersets/superset-badge";
 import { UndoBar, useUndoable } from "@/components/undo-bar";
 import { type LongPressStart, useLongPress } from "@/components/workout/use-long-press";
-import { mutate } from "@/lib/db/mutate";
 import {
   type ExerciseRow,
   type RoutineExerciseRow,
@@ -31,22 +30,11 @@ import {
   type DprCallInfo,
   dprBadge,
   dprCalibrationLine,
-  dprCalibrationOrdinal,
-  dprRepsFallback,
-  dprRepsPlaceholder,
   dprTargetLine,
   dprVolumeLine,
-  dprWeightPlaceholder,
   dprWhyLine,
-  formatRepRange,
 } from "@/lib/dpr/calls";
-import {
-  type RuleCallInfo,
-  ruleBadge,
-  ruleRepsPlaceholder,
-  ruleWeightPlaceholder,
-  ruleWhyLine,
-} from "@/lib/progression/calls";
+import { type RuleCallInfo, ruleBadge, ruleWhyLine } from "@/lib/progression/calls";
 import { NO_PREVIOUS_SETS, loadPreviousSets } from "@/lib/sessions/previous-set-lookup";
 import {
   alertSetValueError,
@@ -57,8 +45,9 @@ import {
   updateSetCalibration,
   updateSetKind,
 } from "@/lib/sessions/set-actions";
-import { type SetKind, setNumberLabels } from "@/lib/sessions/set-kinds";
+import type { SetKind } from "@/lib/sessions/set-kinds";
 import { loadEarlierStickyNotes } from "@/lib/sessions/sticky-note";
+import { workoutStore } from "@/lib/sessions/store";
 import {
   showsInjuryHints,
   showsRpe,
@@ -68,15 +57,13 @@ import {
 } from "@/lib/settings/features";
 import { STRENGTH_TIER_LABELS } from "@/lib/strength-standards/labels";
 import { strengthProfileFromSettings } from "@/lib/strength-standards/profile";
-import { getDeviceId } from "@/lib/sync/engine";
 import { useLogGuard } from "@/lib/workout/log-guard";
 import {
   type PrCandidate,
-  type PreviousSet,
   type PreviousSetsByKind,
   STRENGTH_STANDARD_TIERS,
   WARMUP_RAMP_SET_COUNT,
-  dprSuggestionFrom,
+  addSetRow,
   exerciseDisplayName,
   formatTempo,
   isVisiblePrKind,
@@ -84,15 +71,16 @@ import {
   nearestLoadableWeight,
   normalizeDecimalInput,
   parseTempo,
-  plannedSetRowCount,
-  prefillWeightForSet,
-  remainingPlannedSetCount,
+  patchSessionExercise,
+  planSets,
+  recordDprSuggestion,
   resolveCurrentRows,
   resolveStickyNote,
-  setKindOrdinals,
+  restSecondsFor,
+  skipSetRow,
   standardLiftForSlug,
   suggestedWeightsByTier,
-  warmupRamp,
+  unskipSetRow,
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -102,7 +90,6 @@ import {
   type SessionSetDraftValues,
   lastTimeLine,
   parseSetDraftNumber,
-  parseSetDraftRpe,
   sessionSetTableSizes,
   unloggedSetDraft,
 } from "./session-set-ui";
@@ -165,7 +152,7 @@ interface Props {
   coopLines?: ReactNode;
 }
 
-/** Rest choices in the ⋯ menu's Update Rest Timers; 0 turns it off. */
+const store = workoutStore(db);
 
 export function SessionExerciseSection({
   sessionId,
@@ -222,14 +209,6 @@ export function SessionExerciseSection({
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   // The tombstone of the set just deleted, while its Undo is offered (issue #318).
   const undoableDelete = useUndoable<SetRowEntity>();
-  // Planned rows swiped away (issue #350), by set index, and sets added
-  // past the plan with "+ Add Set". Both are saved on the workout's exercise
-  // so a reload keeps them (issue #803).
-  const skippedIndices = useMemo<ReadonlySet<number>>(
-    () => new Set(item.skippedSetIndices ?? []),
-    [item.skippedSetIndices],
-  );
-  const addedSets = item.addedSets ?? 0;
   const closeSticky = useCallback(() => setStickyEditing(false), []);
   const closeRest = useCallback(() => setRestEditing(false), []);
   const closeTempo = useCallback(() => setTempoEditing(false), []);
@@ -265,12 +244,8 @@ export function SessionExerciseSection({
   useEffect(() => {
     if (!dpr || suggestionLogged.current || item.dprSuggestion != null) return;
     if (rawSets === undefined || rawSets.length > 0) return;
-    const suggestion = dprSuggestionFrom(dpr, settings.dprAggressiveness);
-    if (suggestion.weight === null) return;
     suggestionLogged.current = true;
-    void db.sessionExercises.get(item.id).then((current) => {
-      if (current && current.dprSuggestion == null) void saveItem({ dprSuggestion: suggestion });
-    });
+    void recordDprSuggestion(store, item.id, dpr, settings.dprAggressiveness);
   }, [dpr, item.dprSuggestion, item.id, rawSets, settings.dprAggressiveness]);
 
   const sets = useMemo(() => {
@@ -279,30 +254,36 @@ export function SessionExerciseSection({
       .sort((a, b) => a.setIndex - b.setIndex);
   }, [rawSets]);
 
-  // Warm-up sets added from the ⋯ menu (issue #271) are planned at the
-  // front. They ride on top of the working sets, as does a row switched to
-  // a warm-up from its set-type menu: a 3×10 still plans three working sets.
   const warmupCount = item.warmupSets ?? 0;
   // The tempo this workout started with (issue #845), or one set from the ⋯
   // menu, behind its Advanced switch. Warm-up exercises take none.
   const takesTempo = showsTempo(settings) && !(exercise && isWarmupExercise(exercise));
   const tempo = takesTempo ? parseTempo(item.tempo) : null;
-  // A custom rule's rep scheme can change set counts (GZCLP's 5×3 → 6×2 →
-  // 10×1), so its sets win over last time's.
-  const workingTarget =
-    (rule?.decision.targetSets ??
-      volumeSets ??
-      Math.max(target?.targetSets ?? 0, previousSets.working.length, 1)) + addedSets;
+  const restSeconds = restSecondsFor(item, target, settings);
 
-  const loggedByIndex = useMemo(() => new Map(sets.map((set) => [set.setIndex, set])), [sets]);
-  const loggedIndices = useMemo(() => new Set(loggedByIndex.keys()), [loggedByIndex]);
-  const restSeconds =
-    item.restSeconds ?? target?.targetRestSeconds ?? (Number(settings.defaultRestSeconds) || 90);
-
-  // The routine's target weight is the starting point for an exercise with
-  // no history yet (the weekly auto-increment it once drove is replaced by
-  // DPR, issue #217).
-  const targetWeight = target?.targetWeight == null ? null : Number(target.targetWeight);
+  const plan = planSets({
+    sets,
+    drafts: draftOverrides,
+    previousSets,
+    item,
+    target,
+    settings,
+    dpr,
+    rule,
+    volumeSets,
+  });
+  const {
+    workingTarget,
+    nextIndex,
+    lastSet,
+    previous,
+    rowLabels,
+    nextLabel,
+    calibrationLogged,
+    draftFor,
+    kindAt,
+    isCalibrationRow,
+  } = plan;
 
   // Strength-standard weight suggestions (#94): only for the four lifts
   // packages/core has published standards for, and only once sex + bodyweight
@@ -314,190 +295,15 @@ export function SessionExerciseSection({
   const showStrengthHints = showsStrengthHints(settings);
   const strengthProfile = useMemo(() => strengthProfileFromSettings(settings), [settings]);
 
-  function defaultDraft(index: number): SessionSetDraftValues {
-    return {
-      weight: "",
-      reps: "",
-      rpe: "",
-      kind: index < warmupCount ? "warmup" : "working",
-    };
-  }
-
-  function draftFor(index: number): SessionSetDraftValues {
-    return draftOverrides.get(index) ?? defaultDraft(index);
-  }
-
-  // A row's kind: its logged set's, else the one picked for the row to log.
-  function kindAt(index: number): string {
-    return loggedByIndex.get(index)?.kind ?? draftFor(index).kind;
-  }
-
-  // Preloaded sets (issue #121): every not-yet-logged set the routine or last
-  // time's workout calls for gets its own row, ready to log one tap at a
-  // time. `draftOverrides` holds only rows the lifter has actually edited;
-  // everything else is computed fresh from the plan/history on every render,
-  // so it stays current as `previousSets` loads in. Once the plan is logged
-  // there's no extra row, just "+ Add Set".
-  const lastLoggedIndex = sets.reduce((max, set) => Math.max(max, set.setIndex), -1);
-  const plannedTotal = plannedSetRowCount(
-    workingTarget,
-    Math.max(warmupCount, lastLoggedIndex + 1),
-    kindAt,
-  );
-  const allIndices = Array.from({ length: plannedTotal }, (_, index) => index);
-  const plannedIndices = allIndices.filter((index) => !loggedIndices.has(index));
-  const visiblePlannedIndices = plannedIndices.filter((index) => !skippedIndices.has(index));
-
-  // "Last time" for a row is last time's set of the same kind at the same
-  // position among its kind: working set 1 against working set 1, however
-  // many warm-ups either workout put in front.
-  const ordinals = setKindOrdinals(allIndices.map(kindAt));
-  function previousFor(index: number): PreviousSet | undefined {
-    const ordinal = ordinals[index];
-    if (ordinal === undefined) return undefined;
-    return kindAt(index) === "warmup"
-      ? previousSets.warmups[ordinal]
-      : previousSets.working[ordinal];
-  }
-
-  // The calibration set PRP asks for (issue #912) is the plan's top working
-  // set, until one is logged today; the set menu can mark or unmark any row.
-  const calibrationLogged = sets.some((set) => set.calibration === true);
-  const calibrationOrdinal = calibrationLogged ? null : dprCalibrationOrdinal(dpr, workingTarget);
-  function isCalibrationRow(index: number): boolean {
-    const kind = kindAt(index);
-    if (kind === "warmup") return false;
-    const marked = draftOverrides.get(index)?.calibration;
-    if (marked !== undefined) return marked;
-    return (
-      kind === "working" && calibrationOrdinal !== null && ordinals[index] === calibrationOrdinal
-    );
-  }
-  // The load and reps PRP asks for on the row, when it's the requested calibration set.
-  function calibrationTargetFor(index: number) {
-    if (!dpr?.calibration || !isCalibrationRow(index)) return null;
-    if (ruleWeightPlaceholder(rule, draftFor(index).kind) !== null) return null;
-    return dpr.calibration;
-  }
-
-  const nextIndex = visiblePlannedIndices[0] ?? lastLoggedIndex + 1;
-  // Last time's working set to beat next (warm-ups aside).
-  const previous =
-    (kindAt(nextIndex) === "warmup" ? undefined : previousFor(nextIndex)) ??
-    previousSets.working[0];
-  const lastSet = loggedByIndex.get(lastLoggedIndex);
-
-  // Suggested weight/reps for a not-yet-logged row (issue #159): last time's
-  // numbers at this position, or the routine's target, same source as before
-  // — but now shown only as a background suggestion (the input's placeholder,
-  // matching the warm-up logger) rather than typed into the field. Logging
-  // with the field left blank falls back to this suggestion, same as a
-  // warm-up set left blank falls back to its target. For a DPR-focused lift
-  // (issue #212), DPR's weight and rep target (issue #448) replace both on
-  // working sets, still just a placeholder.
-  function remainingAfterLogging(index: number): number {
-    return remainingPlannedSetCount(
-      plannedTotal,
-      0,
-      new Set([...loggedIndices, ...skippedIndices, index]),
-    );
-  }
-
-  // The ramp aims at the first working set's suggested weight. For a DPR
-  // lift the working sets themselves build up to DPR's weight (issue #385),
-  // so that's the lightest of them.
-  const firstWorkingWeight = parseSetDraftNumber(
-    ruleWeightPlaceholder(rule, "working") ??
-      dprWeightPlaceholder(dpr, "working", { ordinal: 0, count: workingTarget }) ??
-      prefillWeightForSet(0, previousSets.working[0], targetWeight),
-  );
-  const ramp = warmupRamp(
-    firstWorkingWeight,
-    Number(settings.defaultBarWeight) || 0,
-    settings.units === "kg" ? 2.5 : 5,
-  );
-
-  // A warm-up row suggests its step of the ramp, or past the ramp's end,
-  // last time's warm-up at the same spot.
-  function suggestedWeightFor(index: number): string {
-    const ordinal = ordinals[index] ?? 0;
-    if (kindAt(index) === "warmup") {
-      const weight = ramp[ordinal]?.weight ?? previousFor(index)?.weight;
-      return weight == null ? "" : String(weight);
-    }
-    const calibration = calibrationTargetFor(index);
-    if (calibration) return String(calibration.weight);
-    return (
-      ruleWeightPlaceholder(rule, draftFor(index).kind) ??
-      dprWeightPlaceholder(dpr, draftFor(index).kind, { ordinal, count: workingTarget }) ??
-      prefillWeightForSet(ordinal, previousFor(index), targetWeight, earlierWeightFor(index))
-    );
-  }
-  // The weight of the working row before this one (issue #803): its logged
-  // set's, else what's typed in it, else its own suggestion, so a weight
-  // logged or typed today carries down rows with no history of their own.
-  function earlierWeightFor(index: number): string {
-    for (let earlier = index - 1; earlier >= 0; earlier -= 1) {
-      if (kindAt(earlier) === "warmup") continue;
-      const logged = loggedByIndex.get(earlier);
-      if (logged) return logged.weight == null ? "" : String(Number(logged.weight));
-      if (skippedIndices.has(earlier)) continue;
-      return draftFor(earlier).weight || suggestedWeightFor(earlier);
-    }
-    return "";
-  }
-  // PRP's own suggestion, not a custom rule's or last time's: the box gets
-  // the call's dashed outline until something is typed in it (issue #712).
-  function dprSuggestsWeight(index: number, draft: SessionSetDraftValues): boolean {
-    if (draft.weight !== "" || kindAt(index) === "warmup") return false;
-    if (ruleWeightPlaceholder(rule, draft.kind) !== null) return false;
-    if (calibrationTargetFor(index)) return true;
-    const ordinal = ordinals[index] ?? 0;
-    return dprWeightPlaceholder(dpr, draft.kind, { ordinal, count: workingTarget }) !== null;
-  }
-  function dprSuggestsReps(index: number, draft: SessionSetDraftValues): boolean {
-    if (draft.reps !== "" || kindAt(index) === "warmup") return false;
-    if (ruleRepsPlaceholder(rule, draft.kind) !== null) return false;
-    if (calibrationTargetFor(index)) return true;
-    return dprRepsPlaceholder(dpr, draft.kind) !== null;
-  }
   function inputClassFor(dprSuggested: boolean): string {
     return dpr && dprSuggested
       ? `${sizes.input} border-dashed ${dprBadge(dpr.decision.call).borderClassName}`
       : `${sizes.input} ${sizes.inputBorder}`;
   }
-  function suggestedRepsFor(index: number): string {
-    if (kindAt(index) === "warmup") {
-      return String(ramp[ordinals[index] ?? 0]?.reps ?? previousFor(index)?.reps ?? "");
-    }
-    const calibration = calibrationTargetFor(index);
-    if (calibration) return formatRepRange(calibration.repsLow, calibration.repsHigh);
-    const dprReps =
-      ruleRepsPlaceholder(rule, draftFor(index).kind) ??
-      dprRepsPlaceholder(dpr, draftFor(index).kind);
-    if (dprReps !== null) return dprReps;
-    const priorAtIndex = previousFor(index);
-    return priorAtIndex?.reps != null
-      ? String(priorAtIndex.reps)
-      : (target?.targetRepsLow?.toString() ?? "");
-  }
-
-  // The reps a row logs with its box left blank: what the box suggests, or
-  // for a PRP range ("8–12") the top of it (issue #941).
-  function fallbackRepsFor(index: number): number | null {
-    if (kindAt(index) !== "warmup" && ruleRepsPlaceholder(rule, draftFor(index).kind) === null) {
-      const calibration = calibrationTargetFor(index);
-      if (calibration) return calibration.repsHigh;
-      const dprReps = dprRepsFallback(dpr, draftFor(index).kind);
-      if (dprReps !== null) return dprReps;
-    }
-    return parseSetDraftNumber(suggestedRepsFor(index));
-  }
-
   function updateDraft(index: number, patch: Partial<SessionSetDraftValues>) {
     setDraftOverrides((current) => {
       const next = new Map(current);
-      next.set(index, { ...(current.get(index) ?? defaultDraft(index)), ...patch });
+      next.set(index, { ...(current.get(index) ?? draftFor(index)), ...patch });
       return next;
     });
   }
@@ -506,7 +312,7 @@ export function SessionExerciseSection({
 
   // What the next set would log, typed or suggested: tempo cues run
   // for that many reps (issue #867).
-  const nextSetRepsValue = parseSetDraftNumber(nextDraft.reps) ?? fallbackRepsFor(nextIndex);
+  const nextSetRepsValue = plan.valuesFor(nextIndex).reps;
   const nextSetReps =
     tempo && nextSetRepsValue !== null && nextSetRepsValue >= 1
       ? Math.floor(nextSetRepsValue)
@@ -516,16 +322,6 @@ export function SessionExerciseSection({
     reportNextSetReps?.(item.id, nextSetReps);
   }, [reportNextSetReps, item.id, nextSetReps]);
 
-  // Warm-ups show "W" and working sets are numbered from 1 after them (issue
-  // #220), across logged rows followed by the planned rows still to log.
-  const rowLabels = setNumberLabels([
-    ...sets.map((set) => set.kind),
-    ...visiblePlannedIndices.map((index) => draftFor(index).kind),
-  ]);
-  const nextLabel =
-    rowLabels[sets.length] ??
-    setNumberLabels([...sets.map((set) => set.kind), nextDraft.kind]).at(-1) ??
-    "1";
   const suggestionReps =
     parseSetDraftNumber(nextDraft.reps) ?? previous?.reps ?? target?.targetRepsLow ?? 5;
   const barWeight = Number(settings.defaultBarWeight) || 0;
@@ -556,21 +352,13 @@ export function SessionExerciseSection({
   }
 
   async function saveRow(index: number) {
-    const draft = draftFor(index);
-    const weight =
-      parseSetDraftNumber(draft.weight) ?? parseSetDraftNumber(suggestedWeightFor(index));
-    const reps = parseSetDraftNumber(draft.reps) ?? fallbackRepsFor(index);
     const { set, prs } = await completeSet({
       userId,
       sessionExerciseId: item.id,
       exerciseId: item.exerciseId,
       setIndex: index,
-      kind: draft.kind,
-      weight,
-      reps,
-      rpe: parseSetDraftRpe(draft.rpe),
+      ...plan.valuesFor(index),
       workSeconds: workSeconds?.() ?? null,
-      calibration: isCalibrationRow(index),
     });
     dropUndoFor(index);
     setJustLoggedId(set.id);
@@ -583,7 +371,7 @@ export function SessionExerciseSection({
       next.delete(index);
       return next;
     });
-    onSetLogged(restSeconds, remainingAfterLogging(index));
+    onSetLogged(restSeconds, plan.remainingAfterLogging(index));
   }
 
   function repeatLast() {
@@ -608,7 +396,7 @@ export function SessionExerciseSection({
     if (prs.some((pr) => isVisiblePrKind(pr.kind))) {
       setPrsBySetId((map) => new Map(map).set(set.id, prs));
     }
-    onSetLogged(restSeconds, remainingAfterLogging(nextIndex));
+    onSetLogged(restSeconds, plan.remainingAfterLogging(nextIndex));
   }
 
   // Once a row is logged again, undoing its delete or unlog would bring back
@@ -637,9 +425,7 @@ export function SessionExerciseSection({
   async function handleDelete(original: SetRowEntity) {
     const tombstone = await deleteSet(original);
     if (original.kind === "warmup") {
-      await savePlan((row) => ({
-        skippedSetIndices: [...new Set([...(row.skippedSetIndices ?? []), original.setIndex])],
-      }));
+      await skipSetRow(store, item.id, original.setIndex);
     }
     undoableDelete.offer("Set deleted", tombstone);
   }
@@ -653,21 +439,15 @@ export function SessionExerciseSection({
     );
     if (justLoggedId === original.id) setJustLoggedId(null);
     const tombstone = await deleteSet(original);
-    await unskipIndex(original.setIndex);
+    await unskipSetRow(store, item.id, original.setIndex);
     undoableDelete.offer("Set unlogged", tombstone);
-  }
-
-  async function unskipIndex(index: number) {
-    const row = (await db.sessionExercises.get(item.id)) ?? item;
-    if (!row.skippedSetIndices?.includes(index)) return;
-    await saveItem({ skippedSetIndices: row.skippedSetIndices.filter((i) => i !== index) });
   }
 
   async function handleUndoDelete() {
     const tombstone = undoableDelete.take();
     if (!tombstone) return;
     const restored = await restoreSet(tombstone);
-    await unskipIndex(tombstone.setIndex);
+    await unskipSetRow(store, item.id, tombstone.setIndex);
     setDraftOverrides((current) => {
       if (!current.has(tombstone.setIndex)) return current;
       const next = new Map(current);
@@ -679,18 +459,8 @@ export function SessionExerciseSection({
     if (prs) setPrsBySetId((map) => new Map(map).set(restored.id, prs));
   }
 
-  // The plan edits read the row fresh, so two quick taps both count.
-  async function savePlan(
-    patch: (row: SessionExerciseRow) => Pick<SessionExerciseRow, "addedSets" | "skippedSetIndices">,
-  ) {
-    const row = (await db.sessionExercises.get(item.id)) ?? item;
-    await saveItem(patch(row));
-  }
-
   function skipPlannedRow(index: number) {
-    void savePlan((row) => ({
-      skippedSetIndices: [...new Set([...(row.skippedSetIndices ?? []), index])],
-    }));
+    void skipSetRow(store, item.id, index);
     setDraftOverrides((current) => {
       if (!current.has(index)) return current;
       const next = new Map(current);
@@ -699,28 +469,12 @@ export function SessionExerciseSection({
     });
   }
 
-  // "+ Add Set" brings back the first working row swiped away, if any,
-  // else plans one more working set past the program's. A skipped warm-up
-  // (a deleted one, issue #438) isn't what it adds.
   function addSet() {
-    void savePlan((row) => {
-      const skipped = row.skippedSetIndices ?? [];
-      const working = skipped.filter((index) => kindAt(index) !== "warmup");
-      if (working.length === 0) return { addedSets: (row.addedSets ?? 0) + 1 };
-      const first = Math.min(...working);
-      return { skippedSetIndices: skipped.filter((index) => index !== first) };
-    });
+    void addSetRow(store, item.id, kindAt);
   }
 
-  async function saveItem(patch: Partial<SessionExerciseRow>) {
-    const deviceId = await getDeviceId();
-    const current = (await db.sessionExercises.get(item.id)) ?? item;
-    await mutate("sessionExercises", {
-      ...current,
-      ...patch,
-      updatedAt: new Date(),
-      deviceId,
-    });
+  function saveItem(patch: Partial<SessionExerciseRow>) {
+    return patchSessionExercise(store, item.id, patch);
   }
 
   async function handleNotesBlur() {
@@ -798,13 +552,13 @@ export function SessionExerciseSection({
         id={index === nextIndex ? `${fieldId}-weight` : undefined}
         type="text"
         inputMode="decimal"
-        placeholder={suggestedWeightFor(index)}
-        aria-describedby={dprSuggestsWeight(index, draft) ? `${fieldId}-prp-target` : undefined}
+        placeholder={plan.suggestedWeightFor(index)}
+        aria-describedby={plan.dprSuggestsWeight(index) ? `${fieldId}-prp-target` : undefined}
         value={draft.weight}
         onChange={(event) =>
           updateDraft(index, { weight: normalizeDecimalInput(event.target.value) })
         }
-        className={inputClassFor(dprSuggestsWeight(index, draft))}
+        className={inputClassFor(plan.dprSuggestsWeight(index))}
       />
     );
   }
@@ -814,14 +568,14 @@ export function SessionExerciseSection({
         id={index === nextIndex ? `${fieldId}-reps` : undefined}
         type="number"
         inputMode="numeric"
-        placeholder={suggestedRepsFor(index)}
-        aria-describedby={dprSuggestsReps(index, draft) ? `${fieldId}-prp-target` : undefined}
+        placeholder={plan.suggestedRepsFor(index)}
+        aria-describedby={plan.dprSuggestsReps(index) ? `${fieldId}-prp-target` : undefined}
         value={draft.reps}
         onChange={(event) => updateDraft(index, { reps: event.target.value })}
         // A range ("10–14") is wider than one number: a smaller placeholder
         // keeps it inside the box (issue #941). Typed reps stay full size.
-        className={`${inputClassFor(dprSuggestsReps(index, draft))}${
-          suggestedRepsFor(index).includes("–")
+        className={`${inputClassFor(plan.dprSuggestsReps(index))}${
+          plan.suggestedRepsFor(index).includes("–")
             ? " placeholder:text-sm placeholder:tracking-tighter"
             : ""
         }`}
@@ -1055,7 +809,7 @@ export function SessionExerciseSection({
         sets={sets}
         lastSet={lastSet}
         rowLabels={rowLabels}
-        visiblePlannedIndices={visiblePlannedIndices}
+        visiblePlannedIndices={plan.toLog}
         nextIndex={nextIndex}
         nextLabel={nextLabel}
         justLoggedId={justLoggedId}
@@ -1091,7 +845,7 @@ export function SessionExerciseSection({
         renderLogButton={logButtonFor}
         repeatButton={repeatButton}
       />
-      {(!large || visiblePlannedIndices.length === 0) && addSetButton}
+      {(!large || plan.toLog.length === 0) && addSetButton}
 
       {undoableDelete.label && (
         <UndoBar label={undoableDelete.label} onUndo={() => void handleUndoDelete()} />

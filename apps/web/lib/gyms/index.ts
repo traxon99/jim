@@ -1,7 +1,7 @@
 import { mutate } from "@/lib/db/mutate";
 import { type GymRow, type JimDatabase, db } from "@/lib/db/schema";
 import { getDeviceId } from "@/lib/sync/engine";
-import { gymCoordinates, uuidv7 } from "@jim/core";
+import { gymCoordinates, sortGyms, uuidv7 } from "@jim/core";
 
 /**
  * Gyms (issue #451): the places a user trains. Each is a `gyms` row written
@@ -26,17 +26,7 @@ export interface GymInput {
   notes?: string | null;
 }
 
-/** Live gyms, home gym first, then in the order they were added. */
-export function sortGyms(rows: readonly GymRow[]): GymRow[] {
-  return rows
-    .filter((row) => !row.deletedAt)
-    .sort(
-      (a, b) =>
-        Number(b.isDefault) - Number(a.isDefault) ||
-        a.position - b.position ||
-        a.createdAt.getTime() - b.createdAt.getTime(),
-    );
-}
+export { sortGyms };
 
 function cleanText(value: string | null | undefined, max: number): string | null {
   const trimmed = value?.trim() ?? "";

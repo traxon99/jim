@@ -6,3 +6,5 @@ export * from "./search";
 export * from "./session-changes";
 export * from "./one-off";
 export * from "./tempo";
+export * from "./library";
+export * from "./last-done";

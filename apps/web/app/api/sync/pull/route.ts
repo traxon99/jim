@@ -1,8 +1,7 @@
 import { unauthenticated } from "@/lib/api/route-helpers";
 import { UnauthenticatedError, withUserDb } from "@/lib/db/user-scoped";
 import { openPulledGymCards } from "@/lib/gym-cards/seal";
-import { APP_VERSION_HEADER } from "@/lib/sync/app-version-header";
-import type { SyncTable } from "@jim/core";
+import { APP_VERSION_HEADER, type SyncTable } from "@jim/core";
 import {
   type DbOrTx,
   appOpens,

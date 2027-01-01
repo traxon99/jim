@@ -1,4 +1,4 @@
-import type { Mutation } from "@jim/core";
+import type { OutboxEntry, SyncMeta } from "@jim/core";
 import type {
   bodyMeasurements,
   dprBlockLifts,
@@ -156,26 +156,8 @@ export interface SyncTableRowMap {
   partnerSets: PartnerSetRow;
 }
 
-/** A pending outbox entry — its id (a UUIDv7) doubles as the FIFO drain order. */
-/**
- * `failures` counts pushes the server answered with "error" for this
- * mutation (issue #500), so one that keeps failing shows as a sync error
- * rather than sitting "pending" forever. It's never sent to the server.
- */
-export type OutboxEntry = Mutation & { failures?: number };
-
 /** Singleton row: sync cursor + this install's stable device id. */
-export interface SyncMetaRow {
-  id: "meta";
-  cursor: number;
-  deviceId: string;
-  /**
-   * The Dexie schema version the cursor was earned under (issue #501). A
-   * pull skips tables this version doesn't store yet, so after an upgrade
-   * adds one the cursor starts over to fetch that table's existing rows.
-   */
-  schemaVersion?: number;
-}
+export type SyncMetaRow = SyncMeta & { id: "meta" };
 
 /**
  * A local cache of the user's settings row (units, bar weight, available

@@ -9,8 +9,7 @@ import { dprCallsForRoutine } from "@/lib/dpr/calls";
 import { useDprContext } from "@/lib/dpr/use-dpr-calls";
 import { isRestDay, readRestDaySkipped, writeRestDaySkipped } from "@/lib/programs/rest-day";
 import { useNextWorkout } from "@/lib/programs/use-next-workout";
-import { WEEKDAY_NAMES } from "@/lib/programs/weekdays";
-import type { NextWorkout } from "@jim/core";
+import { upNextHeading, upcomingDayLabel } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
 import { useState } from "react";
@@ -20,27 +19,6 @@ interface Props {
   /** A one-off leads Lift today (issue #798): show the program's workout as one row. */
   compact?: boolean;
   onStart: (routineId: string, routineName: string) => void;
-}
-
-function dayLabel(date: Date): string {
-  const today = new Date();
-  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-  if (date.getTime() === tomorrow.getTime()) return "Tomorrow";
-  return WEEKDAY_NAMES[date.getDay()];
-}
-
-/** Heading for a workout to do — rest days get their own card instead. */
-function heading(next: NextWorkout): string {
-  switch (next.reason) {
-    case "sequence":
-    case "rest":
-      return "Up next";
-    case "scheduled-today":
-      return "Today";
-    case "next-scheduled":
-      if (!next.doneToday) return "Up next";
-      return `Done for today · Next: ${next.date ? dayLabel(next.date) : "Next"}`;
-  }
 }
 
 /** The active program's suggested workout, with a one-tap start. */
@@ -107,7 +85,7 @@ export function UpNextCard({ starting, onStart, compact = false }: Props) {
             </span>
             <span className="truncate text-xs text-zinc-500 dark:text-zinc-500">
               Next: {routine.name}
-              {next.date && ` · ${dayLabel(next.date)}`}
+              {next.date && ` · ${upcomingDayLabel(next.date, new Date())}`}
             </span>
           </div>
           <Link
@@ -136,7 +114,7 @@ export function UpNextCard({ starting, onStart, compact = false }: Props) {
     return (
       <section aria-label="Suggested workout" className="flex flex-col gap-2">
         <div className="-mb-1 flex items-center justify-between gap-2 px-1">
-          <h2 className={SECTION_LABEL}>{heading(next)}</h2>
+          <h2 className={SECTION_LABEL}>{upNextHeading(next, new Date())}</h2>
           <Link
             href={`/routines/programs/${program.id}`}
             className="flex min-h-11 min-w-0 items-center truncate text-[15px] font-medium text-accent"
@@ -193,7 +171,7 @@ export function UpNextCard({ starting, onStart, compact = false }: Props) {
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-[13px] font-semibold text-zinc-600 dark:text-zinc-300">
-            {heading(next)}
+            {upNextHeading(next, new Date())}
           </span>
           <span className="mt-1 flex min-w-0 items-center gap-2.5">
             <RoutineIconTile shape={routine.iconShape} color={routine.iconColor} />

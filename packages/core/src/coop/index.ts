@@ -11,7 +11,10 @@ const CODE_PATTERN = new RegExp(`^[${COOP_CODE_ALPHABET}]{${COOP_CODE_LENGTH}}$`
 
 /** A fresh random link code. */
 export function generateCoopCode(
-  random: (bytes: Uint8Array) => Uint8Array = (bytes) => globalThis.crypto.getRandomValues(bytes),
+  random: (bytes: Uint8Array) => Uint8Array = (bytes) => {
+    globalThis.crypto.getRandomValues(bytes as Uint8Array<ArrayBuffer>);
+    return bytes;
+  },
 ): string {
   const bytes = random(new Uint8Array(COOP_CODE_LENGTH));
   let code = "";
