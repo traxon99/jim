@@ -37,6 +37,7 @@ import {
   liftRepRanges,
   liftTier,
   markInjuredHistory,
+  parseMachineSteps,
   parsePlateauConfig,
   parseRotationConfig,
   parseTierOverrides,
@@ -46,6 +47,7 @@ import {
   plateauSuggestion,
   programDprGoal,
   rotationHolds,
+  stepSize,
 } from "@jim/core";
 import {
   type DbOrTx,
@@ -84,6 +86,8 @@ export interface DprStatusInput {
     injuriesAffectPrp?: boolean;
     /** Per-lift tier overrides, by exercise id (issue #907). */
     dprTierOverrides?: Record<string, LiftTier>;
+    /** Corrections to learned machine steps, by exercise and gym (issue #852). */
+    machineSteps?: unknown;
     /** PRP's rotation config (issue #910): manual count, pins and skips. */
     dprRotation?: unknown;
     /** 0 = Sunday … 6 = Saturday, where the rotation's weeks start. */
@@ -168,6 +172,7 @@ export function dprStatusFromRows(input: DprStatusInput) {
     defaultRange,
     plates: user.availablePlates,
     experience: user.dprExperience,
+    machineSteps: parseMachineSteps(user.machineSteps),
   };
   const block = currentBlockOf(input.blocks);
   const exerciseById = new Map(input.exercises.map((e) => [e.id, e]));
@@ -363,6 +368,9 @@ export function dprStatusFromRows(input: DprStatusInput) {
         e1rmBand,
         uncertain,
         calibration,
+        increment,
+        incrementSource,
+        gymId,
       } = callForLift({
         snapshot,
         exerciseId: doneId,
@@ -456,6 +464,15 @@ export function dprStatusFromRows(input: DprStatusInput) {
           // A deload week (issue #915): the same weight, about 40% fewer working sets.
           deloadWeek,
           reason: decision.reason,
+          // The gap between the weights this lift can be loaded in, its machine's
+          // lightest one, and where they came from, at the gym it was last done
+          // at (issue #852). set_weight_step corrects them.
+          weightStep: {
+            step: stepSize(increment),
+            start: typeof increment === "number" ? null : increment.start,
+            source: incrementSource ?? "default",
+            gymId: gymId ?? null,
+          },
           repRange,
           // The tempo the call's history is keyed on (issue #916); null for none.
           tempo,

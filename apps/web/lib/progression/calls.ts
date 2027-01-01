@@ -5,9 +5,10 @@ import {
   type IncrementOverrides,
   PROGRESSION_TYPE_LABELS,
   type ProgressionLiftCall,
+  liftLoadStep,
+  parseMachineSteps,
   parseProgressionRule,
   progressionCallForLift,
-  resolveIncrement,
 } from "@jim/core";
 
 /**
@@ -35,7 +36,10 @@ export function ruleCallFor(input: {
   exerciseId: string;
   target: RuleTarget | null | undefined;
   exercise: Pick<ExerciseRow, "equipment"> | undefined;
-  settings: Pick<SettingsRow, "units" | "dprEquipmentIncrements" | "availablePlates">;
+  settings: Pick<SettingsRow, "units" | "dprEquipmentIncrements" | "availablePlates"> &
+    Partial<Pick<SettingsRow, "machineSteps">>;
+  /** Where it's being done (issue #852); left out, where it was last done. */
+  gymId?: string | null;
 }): RuleCallInfo | null {
   const rule = ruleOf(input.target);
   if (!rule || !input.target) return null;
@@ -46,12 +50,16 @@ export function ruleCallFor(input: {
     rule,
     target: input.target,
     fallbackWeight: Number.isFinite(fallback) ? fallback : null,
-    loadStep: resolveIncrement(
-      input.exercise?.equipment,
-      input.settings.units,
-      input.settings.dprEquipmentIncrements as IncrementOverrides,
-      input.settings.availablePlates,
-    ),
+    loadStep: liftLoadStep({
+      history: input.snapshot.history,
+      exerciseId: input.exerciseId,
+      equipment: input.exercise?.equipment,
+      units: input.settings.units,
+      increments: input.settings.dprEquipmentIncrements as IncrementOverrides,
+      plates: input.settings.availablePlates,
+      machineSteps: parseMachineSteps(input.settings.machineSteps),
+      gymId: input.gymId,
+    }).loadStep,
   });
 }
 

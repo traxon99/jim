@@ -64,6 +64,7 @@ export const WRITE_TOOLS = new Set([
   "set_prp_rotation",
   "apply_prp_plateau_step",
   "set_prp_tier",
+  "set_weight_step",
   "start_prp_phase",
   "end_prp_phase",
   "renew_prp_phase",

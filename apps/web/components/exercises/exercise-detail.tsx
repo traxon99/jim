@@ -7,6 +7,7 @@ import {
   muscleSummary,
 } from "@/components/exercises/body-map";
 import { ExercisePreferenceControl } from "@/components/exercises/exercise-preference-control";
+import { MachineWeights } from "@/components/exercises/machine-weights";
 import { FloatingCard } from "@/components/floating-card";
 import { LiftLeaderboard } from "@/components/friends/lift-leaderboard";
 import { OneRepMaxChart } from "@/components/history/one-rep-max-chart";
@@ -16,7 +17,7 @@ import { RestStatsLine, SetRestTag } from "@/components/workout/rest-stats-line"
 import { db } from "@/lib/db/schema";
 import { useToday } from "@/lib/pwa/use-today";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
-import { showsMuscleDetail, showsRestStats } from "@/lib/settings/features";
+import { showsMachineWeights, showsMuscleDetail, showsRestStats } from "@/lib/settings/features";
 import {
   PULLEY_LABELS,
   bodyMapView,
@@ -105,6 +106,7 @@ export function ExerciseDetail({
     const sessionIdBySessionExerciseId = new Map(
       sessionExercises.map((se) => [se.id, se.sessionId]),
     );
+    const sessionById = new Map(sessions.flatMap((s) => (s ? [[s.id, s] as const] : [])));
     const allSets = await db.sets
       .where("sessionExerciseId")
       .anyOf(sessionExercises.map((se) => se.id))
@@ -112,10 +114,17 @@ export function ExerciseDetail({
 
     return resolveCurrentRows(allSets)
       .filter((set) => !set.deletedAt)
-      .map((set) => ({
-        ...set,
-        sessionId: sessionIdBySessionExerciseId.get(set.sessionExerciseId) ?? set.sessionExerciseId,
-      }))
+      .map((set) => {
+        const sessionId =
+          sessionIdBySessionExerciseId.get(set.sessionExerciseId) ?? set.sessionExerciseId;
+        const session = sessionById.get(sessionId);
+        return {
+          ...set,
+          sessionId,
+          gymId: session?.gymId ?? null,
+          sessionEnded: session?.endedAt != null,
+        };
+      })
       .sort((a, b) => b.completedAt.getTime() - a.completedAt.getTime());
   }, [id]);
 
@@ -253,6 +262,10 @@ export function ExerciseDetail({
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-3 pb-4">
             {!isCardio && <ExercisePreferenceControl userId={userId} slug={exercise.slug} />}
+
+            {showsMachineWeights(settings) && resolvedSets && (
+              <MachineWeights exercise={exercise} settings={settings} sets={resolvedSets} />
+            )}
 
             {exercise.imageUrls.length > 0 && (
               <div className="flex gap-2 overflow-x-auto">

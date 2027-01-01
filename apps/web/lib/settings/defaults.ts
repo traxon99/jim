@@ -48,6 +48,7 @@ export const DEFAULT_SETTINGS: SettingsRow = {
   dprDefaultRepHigh: 10,
   dprPromptDismissedAt: null,
   dprTierOverrides: {},
+  machineSteps: {},
   dprRotation: {},
   dprPlateau: {},
   onboardedAt: null,

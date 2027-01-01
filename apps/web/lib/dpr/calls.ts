@@ -51,6 +51,7 @@ import {
   liftProgress,
   markInjuredHistory,
   mesocycleVolumePlan,
+  parseMachineSteps,
   parsePlateauConfig,
   parseTierOverrides,
   phaseForecastDate,
@@ -282,6 +283,7 @@ export function dprUserSettings(settings: SettingsRow): DprUserSettings {
     defaultRange: defaultRepRange(settings),
     plates: settings.availablePlates,
     experience: settings.dprExperience,
+    machineSteps: parseMachineSteps(settings.machineSteps),
   };
 }
 
@@ -302,6 +304,8 @@ export function dprCallFor(
    * was last done at.
    */
   tempo?: string | null,
+  /** Where it's being done, for its machine's step (issue #852); left out, where it was last done. */
+  gymId?: string | null,
 ): DprCallInfo | null {
   // A variant rung's exercise stands in for its focused lift (issue #914).
   const liftId =
@@ -317,6 +321,7 @@ export function dprCallFor(
     settings: dprUserSettings(ctx.settings),
     target: target ?? null,
     tempo: tempo !== undefined ? tempo : target?.tempo,
+    gymId,
     fallbackWeight: Number.isFinite(fallback) ? fallback : null,
     block: ctx.block,
     intensity,

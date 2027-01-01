@@ -75,10 +75,34 @@ export function resolveIncrement(
   return Math.max(step, Math.round(2 * smallest * 100) / 100);
 }
 
+/**
+ * What a lift can be loaded in: every multiple of a step, or a machine's pins,
+ * which start at its lightest weight and go up by its step (issue #852).
+ */
+export type LoadStep = number | { readonly start: number; readonly step: number };
+
+/** The gap between two neighbouring weights. */
+export function stepSize(loadStep: LoadStep): number {
+  return typeof loadStep === "number" ? loadStep : loadStep.step;
+}
+
 export type RoundMode = "nearest" | "down" | "up";
 
-/** Rounds to a multiple of `increment`, tidying float noise to 2 decimals. */
-export function roundToIncrement(weight: number, increment: number, mode: RoundMode = "nearest") {
+/**
+ * Rounds to a weight the lift can be loaded in, tidying float noise to 2
+ * decimals. A machine never goes under its lightest weight, in any mode.
+ */
+export function roundToIncrement(
+  weight: number,
+  loadStep: LoadStep,
+  mode: RoundMode = "nearest",
+): number {
+  if (typeof loadStep !== "number") {
+    const { start, step } = loadStep;
+    if (weight <= start) return start;
+    return Math.round((start + roundToIncrement(weight - start, step, mode)) * 100) / 100;
+  }
+  const increment = loadStep;
   if (increment <= 0) return Math.round(weight * 100) / 100;
   // A small epsilon so 187.49999… (float noise) still counts as 187.5 steps.
   const steps = weight / increment;
@@ -92,7 +116,8 @@ export function roundToIncrement(weight: number, increment: number, mode: RoundM
 }
 
 /** How much an increase adds: a % of `weight` rounded to the step, min one step. */
-export function jumpFor(weight: number, preset: DprPreset, increment: number): number {
+export function jumpFor(weight: number, preset: DprPreset, loadStep: LoadStep): number {
+  const increment = stepSize(loadStep);
   if (preset.jumpPct === null) return increment;
   return Math.max(increment, roundToIncrement(weight * preset.jumpPct, increment, "nearest"));
 }

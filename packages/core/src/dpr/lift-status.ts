@@ -17,8 +17,7 @@ import {
   sessionsForKey,
 } from "./decide";
 import { rpeAdjustedE1rm } from "./e1rm";
-import { type IncrementOverrides, resolveIncrement } from "./equipment-increments";
-import { roundToIncrement } from "./equipment-increments";
+import { type IncrementOverrides, type LoadStep, roundToIncrement } from "./equipment-increments";
 import {
   E1RM_FILTER_TUNING,
   type E1rmBand,
@@ -29,6 +28,7 @@ import {
 import { type ExperienceLevel, type OnTrackStatus, layoffDays, onTrackStatus } from "./goal";
 import { HELD_RPE_CAP, applyHeld } from "./held";
 import { applyIntensity } from "./intensity";
+import { type LoadStepSource, type MachineSteps, liftLoadStep } from "./machine-steps";
 import { PLATEAU_TUNING } from "./plateau";
 import { DELOAD_RPE_CAP, DPR_PRESETS, type DprPresetName } from "./presets";
 import { type DprProfile, loadTargetReps, profileForLift, profilePreset } from "./profile";
@@ -52,6 +52,8 @@ export interface DprUserSettings {
   defaultRange: RepRange;
   /** The user's plate sizes, so barbell steps stay loadable (issue #496). */
   plates?: readonly (number | string)[];
+  /** The user's corrections to learned machine steps (issue #852). */
+  machineSteps?: MachineSteps | null;
   /** The lifter's level, for the e1RM estimate's expected gain (issue #909). */
   experience?: ExperienceLevel | null;
 }
@@ -78,7 +80,10 @@ export interface DprLiftCall {
   repRange: RepRange;
   /** The tempo the call's history is keyed on (issue #916); null for none. */
   tempo?: string | null;
-  increment: number;
+  increment: LoadStep;
+  /** Where the step came from, and the gym it's for (issue #852). */
+  incrementSource?: LoadStepSource;
+  gymId?: string | null;
   /** The RPE the lift's working sets should stay at or under to count toward UP (the preset's cap). */
   rpeCap: number;
   /** Held by this week's rotation (issue #911): STAY at the same weight, never UP. */
@@ -128,7 +133,7 @@ function plateauSeedWeight(input: {
   tempo: string | null;
   reps: number;
   rpeCap: number;
-  increment: number;
+  increment: LoadStep;
   settings: DprUserSettings;
   now: Date;
 }): number | null {
@@ -197,6 +202,8 @@ export function callForLift(input: {
    * it was last done at.
    */
   tempo?: string | null;
+  /** Where the lift will be done, for its machine's step (issue #852). Left out, where it was last done. */
+  gymId?: string | null;
   fallbackWeight?: number | null;
   block?: DprBlockInfo | null;
   /** The session's "how hard today?" pick (issue #235); ignored in a deload week. */
@@ -232,12 +239,14 @@ export function callForLift(input: {
       snapshot.routineRanges,
       profile?.repRange ?? settings.defaultRange,
     );
-  const increment = resolveIncrement(
-    input.equipment,
-    settings.units,
-    settings.increments,
-    settings.plates,
-  );
+  const machine = liftLoadStep({
+    ...settings,
+    history: snapshot.history,
+    exerciseId,
+    equipment: input.equipment,
+    gymId: input.gymId,
+  });
+  const increment = machine.loadStep;
   const basePreset = DPR_PRESETS[settings.aggressiveness];
   const preset = profile ? profilePreset(profile, basePreset) : basePreset;
   const tempo = plateau?.tempo
@@ -338,6 +347,8 @@ export function callForLift(input: {
     repRange,
     tempo,
     increment,
+    incrementSource: machine.source,
+    gymId: machine.gymId,
     rpeCap: deloadWeek
       ? Math.min(preset.rpeCap, DELOAD_RPE_CAP)
       : held
@@ -456,15 +467,17 @@ export function liftDecisionLog(input: {
   exerciseId: string;
   equipment: string | null | undefined;
   settings: DprUserSettings;
+  gymId?: string | null;
   now: Date;
 }): DprLogEntry[] {
   const { snapshot, exerciseId, settings, now } = input;
-  const increment = resolveIncrement(
-    input.equipment,
-    settings.units,
-    settings.increments,
-    settings.plates,
-  );
+  const increment = liftLoadStep({
+    ...settings,
+    history: snapshot.history,
+    exerciseId,
+    equipment: input.equipment,
+    gymId: input.gymId,
+  }).loadStep;
   const keys = new Map<string, { range: RepRange; tempo: string | null }>();
   for (const entry of snapshot.history) {
     if (entry.exerciseId !== exerciseId) continue;

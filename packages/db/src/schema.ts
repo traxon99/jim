@@ -343,6 +343,13 @@ export const users = pgTable(
       .$type<Record<string, "main" | "secondary" | "accessory">>()
       .notNull()
       .default({}),
+    // Corrections to the weight steps learned for a machine (issue #852):
+    // exercise id → gym id (or "none") → its lightest weight and step. Read
+    // it with @jim/core's `parseMachineSteps`; the learned steps are derived.
+    machineSteps: jsonb("machine_steps")
+      .$type<Record<string, Record<string, { start: number; step: number; units: "lb" | "kg" }>>>()
+      .notNull()
+      .default({}),
     // PRP's weekly rotation config (issue #910): a manual pushed-lift count
     // (null is automatic), pinned lifts and one-week skips. Read it with
     // @jim/core's `parseRotationConfig`; the rotation itself is derived.

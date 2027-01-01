@@ -263,6 +263,7 @@ describe("dpr_status", () => {
       held: false,
       deloadWeek: false,
       reason: call.decision.reason,
+      weightStep: expect.objectContaining({ step: 2.5, source: "default" }),
       repRange: call.repRange,
       tempo: call.tempo,
       profile: call.profile && {

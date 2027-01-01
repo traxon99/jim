@@ -1,6 +1,6 @@
 import { isShortRest } from "../sessions/rest-compliance";
 import { rpeAdjustedE1rm } from "./e1rm";
-import { jumpFor, roundToIncrement } from "./equipment-increments";
+import { type LoadStep, jumpFor, roundToIncrement, stepSize } from "./equipment-increments";
 import {
   type E1rmEstimate,
   type EstimateSession,
@@ -107,7 +107,7 @@ export interface DecideInput {
   sessions: readonly DprSession[];
   repRange: RepRange;
   preset: DprPreset;
-  increment: number;
+  increment: LoadStep;
   now: Date;
   /** Used when there is no usable history, e.g. the routine's `targetWeight`. */
   fallbackWeight?: number | null;
@@ -380,7 +380,8 @@ function outperformance(
 
   const top = latest.topWeight;
   const heavier =
-    top >= suggested + increment && latest.topSets.every((set) => set.reps >= repRange.low);
+    top >= suggested + stepSize(increment) &&
+    latest.topSets.every((set) => set.reps >= repRange.low);
   const moreReps = top >= suggested && latest.topSets.every((set) => set.reps > repRange.high);
   if (!heavier && !moreReps) return null;
 
@@ -415,7 +416,7 @@ function stayWeight(
   input: DecideInput,
   decisive: readonly Summary[],
   eligible: readonly Summary[],
-  increment: number,
+  increment: LoadStep,
   depth: number,
 ): number {
   const judged = eligible[0] as Summary;
@@ -793,6 +794,8 @@ export interface DprHistoryEntry extends DprSession {
    * session exercise. Absent or null is no tempo; PRP keys history on it.
    */
   tempo?: string | null;
+  /** The gym the workout was at (issue #852); absent or null is none. */
+  gymId?: string | null;
 }
 
 /**

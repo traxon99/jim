@@ -1,4 +1,5 @@
 import {
+  isMachineStep,
   isValidAutoEndMinutes,
   isValidDefaultSetCount,
   isValidPlateauConfig,
@@ -80,6 +81,7 @@ export interface SettingsPayload {
   dprDefaultRepHigh: number;
   dprPromptDismissedAt: string | null;
   dprTierOverrides: Record<string, "main" | "secondary" | "accessory">;
+  machineSteps: Record<string, Record<string, { start: number; step: number; units: "lb" | "kg" }>>;
   /** PRP's rotation config (issue #910): manual count, pins and skips. */
   dprRotation: {
     count?: number | null;
@@ -139,6 +141,7 @@ export function toSettingsPayload(row: typeof users.$inferSelect): SettingsPaylo
     dprDefaultRepHigh: row.dprDefaultRepHigh,
     dprPromptDismissedAt: row.dprPromptDismissedAt?.toISOString() ?? null,
     dprTierOverrides: row.dprTierOverrides,
+    machineSteps: row.machineSteps,
     dprRotation: row.dprRotation,
     dprPlateau: row.dprPlateau,
     onboardedAt: row.onboardedAt?.toISOString() ?? null,
@@ -312,6 +315,9 @@ export function isValidSettingsPatch(body: unknown): body is Partial<SettingsPay
   if ("dprTierOverrides" in candidate && !isValidTierOverrides(candidate.dprTierOverrides)) {
     return false;
   }
+  if ("machineSteps" in candidate && !isValidMachineSteps(candidate.machineSteps)) {
+    return false;
+  }
   if ("dprRotation" in candidate && !isValidRotationConfig(candidate.dprRotation)) {
     return false;
   }
@@ -343,6 +349,18 @@ function isValidTierOverrides(
 ): value is Record<string, "main" | "secondary" | "accessory"> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   return Object.values(value).every((tier) => LIFT_TIER_VALUES.has(tier as string));
+}
+
+/** `{ [exerciseId]: { [gymId | "none"]: { start, step, units } } }` (issue #852). */
+function isValidMachineSteps(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  return Object.values(value).every(
+    (gyms) =>
+      typeof gyms === "object" &&
+      gyms !== null &&
+      !Array.isArray(gyms) &&
+      Object.values(gyms).every(isMachineStep),
+  );
 }
 
 function isValidIncrements(value: unknown): value is Record<string, Record<string, number>> {
@@ -422,6 +440,7 @@ export function toSettingsColumns(
   if (body.dprDefaultRepHigh !== undefined) patch.dprDefaultRepHigh = body.dprDefaultRepHigh;
   if (body.dprTierOverrides !== undefined) patch.dprTierOverrides = body.dprTierOverrides;
   if (body.dprRotation !== undefined) patch.dprRotation = body.dprRotation;
+  if (body.machineSteps !== undefined) patch.machineSteps = body.machineSteps;
   if (body.dprPlateau !== undefined) patch.dprPlateau = body.dprPlateau;
   if (body.dprPromptDismissedAt !== undefined) {
     patch.dprPromptDismissedAt =

@@ -194,3 +194,14 @@ export function showsPrpPlateau(
 ): boolean {
   return settings.advancedFeatures !== false && settings.dprEnabled;
 }
+
+/**
+ * Whether a cable or machine lift's card shows its stack (issue #852): with
+ * PRP on, which is what uses it, and not in Simple mode. Targets land on the
+ * learned weights either way.
+ */
+export function showsMachineWeights(
+  settings: Pick<SettingsRow, "advancedFeatures" | "dprEnabled">,
+): boolean {
+  return settings.advancedFeatures !== false && settings.dprEnabled;
+}

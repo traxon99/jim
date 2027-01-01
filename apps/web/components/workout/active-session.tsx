@@ -1093,6 +1093,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
                 target,
                 session?.intensity,
                 item.tempo ?? null,
+                session ? (session.gymId ?? null) : undefined,
               )
             : null
         }
@@ -1106,6 +1107,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
                 target,
                 exercise,
                 settings,
+                gymId: session ? (session.gymId ?? null) : undefined,
               })
             : null
         }

@@ -1,5 +1,5 @@
 import type { DprDecision, SessionIntensity } from "./decide";
-import { roundToIncrement } from "./equipment-increments";
+import { type LoadStep, roundToIncrement } from "./equipment-increments";
 import { LIGHT_DAY_PCT } from "./presets";
 
 /**
@@ -34,7 +34,7 @@ function formatWeight(n: number): string {
 export function applyIntensity(
   decision: DprDecision,
   intensity: SessionIntensity | null | undefined,
-  increment: number,
+  increment: LoadStep,
 ): DprDecision {
   if (!intensity || intensity === "push") return decision;
 

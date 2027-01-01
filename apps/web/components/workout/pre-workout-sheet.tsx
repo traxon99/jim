@@ -126,8 +126,16 @@ export function PreWorkoutSheet({
     return new Map(rows.flatMap((row) => (row ? [[row.id, row] as const] : [])));
   }, [context, items]);
   const rows = useMemo(
-    () => buildPreWorkoutRows(context, items ?? [], intensity, context?.exercises ?? exercises),
-    [context, items, intensity, exercises],
+    () =>
+      buildPreWorkoutRows(
+        context,
+        items ?? [],
+        intensity,
+        context?.exercises ?? exercises,
+        // No gyms set up means nothing was picked, so use where each lift was last done.
+        gyms && gyms.length > 0 ? gymId : undefined,
+      ),
+    [context, items, intensity, exercises, gyms, gymId],
   );
   const units = context?.settings.units;
 
