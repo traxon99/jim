@@ -25,13 +25,12 @@ describe("groupExerciseWorkouts", () => {
     expect(s2?.volume).toBe(187.5 * 8 + 187.5 * 7);
   });
 
-  it("marks only workouts that beat every earlier one, never the first", () => {
-    const flags = groupExerciseWorkouts(sets).map((w) => [w.sessionId, w.isRecord]);
-    expect(flags).toEqual([
-      ["s3", false],
-      ["s2", true],
-      ["s1", false],
+  it("leaves warm-up sets out of the volume", () => {
+    const [only] = groupExerciseWorkouts([
+      { sessionId: "s", completedAt: at(1), weight: 95, reps: 5, kind: "warmup" },
+      { sessionId: "s", completedAt: at(1, 3), weight: 185, reps: 5, kind: "working" },
     ]);
+    expect(only?.volume).toBe(185 * 5);
   });
 
   it("gives a workout with no weighted set no e1RM", () => {
@@ -39,7 +38,6 @@ describe("groupExerciseWorkouts", () => {
       { sessionId: "s", completedAt: at(1), weight: null, reps: 12 },
     ]);
     expect(only?.oneRepMax).toBeNull();
-    expect(only?.isRecord).toBe(false);
   });
 });
 

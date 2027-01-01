@@ -1,6 +1,7 @@
 "use client";
 
 import { Avatar } from "@/components/friends/avatar";
+import { SEGMENTED_TRACK, segmentClass } from "@/components/routines/plan-nav";
 import { fetchLeaderboard } from "@/lib/friends/client";
 import type { LeaderboardPayload } from "@/lib/friends/types";
 import {
@@ -67,7 +68,7 @@ function BoardRow({
       </span>
     </>
   );
-  const base = `flex min-h-11 items-center gap-3 rounded-lg px-2 py-1 ${
+  const base = `flex min-h-11 items-center gap-3 rounded-row px-2 py-1 ${
     entry.isMe ? "bg-zinc-100 dark:bg-zinc-900" : ""
   }`;
   if (entry.isMe) {
@@ -168,11 +169,7 @@ export function LeaderboardBoard({
 
   return (
     <div className="flex flex-col gap-2">
-      <div
-        role="tablist"
-        aria-label="Rank by"
-        className="grid grid-cols-3 gap-1 rounded-lg bg-zinc-100 p-1 dark:bg-zinc-900"
-      >
+      <div role="tablist" aria-label="Rank by" className={SEGMENTED_TRACK}>
         {METRICS.map(({ id, label }) => (
           <button
             key={id}
@@ -180,11 +177,7 @@ export function LeaderboardBoard({
             role="tab"
             aria-selected={metric === id}
             onClick={() => setMetric(id)}
-            className={`press min-h-11 rounded-md text-sm font-medium transition-colors duration-150 ${
-              metric === id
-                ? "bg-white text-zinc-950 shadow-sm dark:bg-zinc-800 dark:text-zinc-50"
-                : "text-zinc-500 dark:text-zinc-500"
-            }`}
+            className={`press ${segmentClass(metric === id)}`}
           >
             {label}
           </button>

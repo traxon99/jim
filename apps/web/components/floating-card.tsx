@@ -155,7 +155,7 @@ export function FloatingCard({
             : bottom
               ? "bg-white dark:bg-zinc-900"
               : "bg-white dark:bg-zinc-950"
-        } ${grouped ? "rounded-[40px]" : bottom ? "rounded-[38px]" : "rounded-2xl"} ${tint ? "tinted-card" : ""}`}
+        } ${grouped ? "rounded-[calc(var(--radius-card)+0.75rem)]" : bottom ? "rounded-[38px]" : "rounded-2xl"} ${tint ? "tinted-card" : ""}`}
       >
         {children(requestClose)}
       </section>

@@ -39,6 +39,7 @@ import {
   cardioProfile,
   cardioRecordLabel,
   cardioRecordOrder,
+  countVisiblePrs,
   deletedSessionExerciseIds,
   distanceUnitFor,
   estimatedOneRepMaxSeries,
@@ -57,6 +58,7 @@ import {
   oneRepMaxGain,
   predictOneRepMaxNow,
   predictedOneRepMaxSeries,
+  repsAtWeightExerciseIds,
   resolveCurrentRows,
   setRunsLine,
   warmupFrequency,
@@ -174,6 +176,13 @@ export function ExerciseDetail({
   );
   const [chosenTab, setTab] = useState<Tab | null>(null);
 
+  // PR rows for this exercise, so a History row's chip matches the workout
+  // page's badges (countVisiblePrs, #510).
+  const personalRecords = useLiveQuery(
+    () => db.personalRecords.where("exerciseId").equals(id).toArray(),
+    [id],
+  );
+
   const oneRepMaxSets = useMemo(
     () =>
       (resolvedSets ?? []).map((set) => ({
@@ -280,6 +289,21 @@ export function ExerciseDetail({
     null,
   );
 
+  const repsExerciseIds = repsAtWeightExerciseIds([exercise]);
+  const hasPr = (workout: NonNullable<typeof lastWorkout>) =>
+    countVisiblePrs(
+      personalRecords ?? [],
+      new Set(workout.sets.map((set) => set.id)),
+      repsExerciseIds,
+    ) > 0;
+  // Working sets count 1, 2, 3 after any warm-ups ("W").
+  const lastSetLabels = (() => {
+    let working = 0;
+    return (lastWorkout?.sets ?? []).map((set) =>
+      set.kind === "warmup" ? "W" : String(++working),
+    );
+  })();
+
   function setLine(set: NonNullable<typeof lastWorkout>["sets"][number]): string {
     if (set.weight != null && set.reps != null) return `${set.weight} × ${set.reps}`;
     if (set.reps != null) return `${set.reps} reps`;
@@ -287,7 +311,10 @@ export function ExerciseDetail({
   }
 
   function workoutLine(workout: NonNullable<typeof lastWorkout>): string {
-    return setRunsLine(workout.sets) ?? workout.sets.map(setLine).join(", ");
+    // Warm-ups stay out of the line unless they're all there is.
+    const working = workout.sets.filter((set) => set.kind !== "warmup");
+    const shown = working.length > 0 ? working : workout.sets;
+    return setRunsLine(shown) ?? shown.map(setLine).join(", ");
   }
 
   const progress = (
@@ -432,10 +459,10 @@ export function ExerciseDetail({
             {lastWorkout.sets.map((set, index) => (
               <li
                 key={set.id}
-                className="flex flex-col items-center rounded-2xl bg-zinc-900/[0.06] px-1 pt-2 pb-2.5 dark:bg-white/[0.08]"
+                className="flex flex-col items-center rounded-control bg-zinc-900/[0.06] px-1 pt-2 pb-2.5 dark:bg-white/[0.08]"
               >
                 <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
-                  {set.kind === "warmup" ? "W" : index + 1}
+                  {lastSetLabels[index]}
                 </span>
                 <span className="text-base font-semibold tabular-nums">{setLine(set)}</span>
               </li>
@@ -483,7 +510,7 @@ export function ExerciseDetail({
                       {shortDate(workout.date)}
                     </span>
                   </span>
-                  {workout.isRecord && (
+                  {hasPr(workout) && (
                     <span className="flex h-5 items-center gap-0.5 rounded-full bg-amber-500/[0.16] px-1.5 text-[11px] font-extrabold tracking-[0.03em] text-amber-700 dark:text-amber-400">
                       <Trophy className="h-3 w-3" strokeWidth={2} aria-hidden="true" />
                       PR
@@ -668,6 +695,7 @@ export function ExerciseDetail({
                 <Link
                   href={`/exercises/${exercise.id}/edit`}
                   aria-label="Edit exercise"
+                  data-ripple
                   className="press -m-[5px] flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
                 >
                   <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-zinc-900/[0.07] text-zinc-500 dark:bg-white/[0.12] dark:text-zinc-400">
@@ -717,7 +745,7 @@ function RowTile({ icon: Icon }: { icon: typeof Play }) {
   return (
     <span
       aria-hidden="true"
-      className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[9px] bg-zinc-900/[0.07] dark:bg-white/[0.12]"
+      className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-control bg-zinc-900/[0.07] dark:bg-white/[0.12]"
     >
       <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
     </span>

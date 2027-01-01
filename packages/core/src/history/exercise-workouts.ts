@@ -6,6 +6,8 @@ export interface ExerciseWorkoutSet {
   completedAt: Date;
   weight: number | null;
   reps: number | null;
+  /** "warmup" sets stay out of the volume. */
+  kind?: string | null;
 }
 
 /** One workout's sets of one exercise, for the exercise card's History tab (#1032). */
@@ -17,15 +19,13 @@ export interface ExerciseWorkout<S extends ExerciseWorkoutSet> {
   sets: S[];
   /** The best estimated 1RM among its sets, or null without a weighted set. */
   oneRepMax: number | null;
-  /** Weight × reps over its sets. */
+  /** Weight × reps over its working sets (warm-ups left out, #395). */
   volume: number;
-  /** Its 1RM beat every earlier workout's (never the first one). */
-  isRecord: boolean;
 }
 
 /**
  * Groups one exercise's sets by workout, newest workout first, with each
- * workout's best e1RM, volume and whether that e1RM was a new best.
+ * workout's best e1RM and working-set volume.
  */
 export function groupExerciseWorkouts<S extends ExerciseWorkoutSet>(
   sets: readonly S[],
@@ -44,7 +44,7 @@ export function groupExerciseWorkouts<S extends ExerciseWorkoutSet>(
     let volume = 0;
     for (const set of ordered) {
       if (set.weight == null || set.reps == null || set.weight <= 0 || set.reps <= 0) continue;
-      volume += set.weight * set.reps;
+      if (set.kind !== "warmup") volume += set.weight * set.reps;
       const estimate = estimateOneRepMax(set.weight, set.reps, options);
       if (oneRepMax === null || estimate > oneRepMax) oneRepMax = estimate;
     }
@@ -54,18 +54,10 @@ export function groupExerciseWorkouts<S extends ExerciseWorkoutSet>(
       sets: ordered,
       oneRepMax,
       volume,
-      isRecord: false,
     };
   });
 
-  workouts.sort((a, b) => a.date.getTime() - b.date.getTime());
-  let best: number | null = null;
-  for (const workout of workouts) {
-    if (workout.oneRepMax === null) continue;
-    workout.isRecord = best !== null && workout.oneRepMax > best;
-    if (best === null || workout.oneRepMax > best) best = workout.oneRepMax;
-  }
-  return workouts.reverse();
+  return workouts.sort((a, b) => b.date.getTime() - a.date.getTime());
 }
 
 /**
