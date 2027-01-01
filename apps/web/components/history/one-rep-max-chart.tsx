@@ -2,6 +2,7 @@
 
 import { ChartTooltip, formatTooltipDate } from "@/components/charts/chart-tooltip";
 import { clientXToViewBox, formatSetLine, nearestIndexByX } from "@/lib/charts/chart-hover";
+import { smoothPath } from "@/lib/charts/smooth-path";
 import type { OneRepMaxPoint, PredictedOneRepMax, PredictedOneRepMaxPoint } from "@jim/core";
 import { type KeyboardEvent, type MouseEvent, useState } from "react";
 import { PredictedOneRepMaxStat } from "./predicted-one-rep-max-stat";
@@ -130,20 +131,14 @@ export function OneRepMaxChart({
       .join(", ");
   }
 
-  const path = points
-    .map(
-      (point, index) =>
-        `${index === 0 ? "M" : "L"}${x(point).toFixed(1)},${y(point.estimatedOneRepMax).toFixed(1)}`,
-    )
-    .join(" ");
+  const path = smoothPath(points.map((point) => [x(point), y(point.estimatedOneRepMax)] as const));
 
-  const predictedPath = points
-    .flatMap((point) => {
+  const predictedPath = smoothPath(
+    points.flatMap((point) => {
       const value = predictedBySession.get(point.sessionId);
-      return value === undefined ? [] : [`${x(point).toFixed(1)},${y(value).toFixed(1)}`];
-    })
-    .map((coordinates, index) => `${index === 0 ? "M" : "L"}${coordinates}`)
-    .join(" ");
+      return value === undefined ? [] : [[x(point), y(value)] as const];
+    }),
+  );
   const activePredicted = active ? predictedBySession.get(active.sessionId) : undefined;
 
   return (

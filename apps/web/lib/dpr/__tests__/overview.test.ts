@@ -67,7 +67,13 @@ describe("sparkline", () => {
       44,
       30,
     );
-    expect(line).toEqual({ points: "3,27 41,3", last: { x: 41, y: 3 } });
+    expect(line).toEqual({
+      xy: [
+        [3, 27],
+        [41, 3],
+      ],
+      last: { x: 41, y: 3 },
+    });
   });
 
   it("needs two points", () => {

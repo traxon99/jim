@@ -151,6 +151,12 @@ it from the disc size variable (`--day-disc` in `.calendar-week`), never from ro
   editor, so the picture is judged against neutral black. It's the one full-screen view that
   doesn't follow the theme; anything shared is drawn in fixed white ink, never themed colors.
 
+- **Graph lines are smooth curves, never straight segments** (#1034). Draw every line graph, band
+  and sparkline with `smoothPath` / `smoothBand` (`apps/web/lib/charts/smooth-path.ts`), a
+  monotone curve that passes through each point and never overshoots, so a peak on the curve is a
+  value that was really logged. Step lines that mean something (the pace tracker's logged sets)
+  stay steps.
+
 ## 5. Icons
 
 - **An icon replaces a word when the icon says it alone** (#1026). Sheets, cards and dialogs close

@@ -1,3 +1,4 @@
+import { smoothPath } from "@/lib/charts/smooth-path";
 import type { GarminSample, LiftBand } from "@jim/core";
 import { formatDuration } from "@jim/core";
 import type { ReactNode } from "react";
@@ -91,10 +92,8 @@ export function HeartRateChart({
           </Label>
         </g>
       ))}
-      <polyline
-        points={beats
-          .map((beat) => `${x(beat.seconds).toFixed(1)},${y(beat.bpm).toFixed(1)}`)
-          .join(" ")}
+      <path
+        d={smoothPath(beats.map((beat) => [x(beat.seconds), y(beat.bpm)] as const))}
         fill="none"
         strokeWidth="2"
         strokeLinejoin="round"

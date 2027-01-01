@@ -105,4 +105,10 @@ describe("lesson guards", () => {
       .map((file) => path.relative(repoRoot, file));
     expect(offenders).toEqual([]);
   });
+  it("draws graph lines with smoothPath, never a straight <polyline> (#1034)", () => {
+    const offenders = tagsIn(["app", "components"], ["polyline"]).map(({ file, tag }) =>
+      where(file, tag),
+    );
+    expect(offenders).toEqual([]);
+  });
 });

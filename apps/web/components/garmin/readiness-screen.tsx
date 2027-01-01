@@ -1,6 +1,7 @@
 "use client";
 
 import { PAGE_BODY, PageHeader } from "@/components/page-header";
+import { smoothPath } from "@/lib/charts/smooth-path";
 import {
   refreshGarminConnection,
   refreshGarminReadiness,
@@ -264,8 +265,8 @@ function HrvCard({
             <ChartLabel y={y(low) + 4}>{Math.round(low)}</ChartLabel>
           </>
         )}
-        <polyline
-          points={points.map((p) => `${x(p.at).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ")}
+        <path
+          d={smoothPath(points.map((p) => [x(p.at), y(p.value)] as const))}
           fill="none"
           strokeWidth="2"
           strokeLinejoin="round"

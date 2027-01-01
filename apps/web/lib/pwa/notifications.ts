@@ -27,8 +27,7 @@ export const NOTIFICATION_BADGE_URL = "/icons/badge";
  * unless they picked every deploy (scripts/send-release-push.ts,
  * `shouldSendReleasePush`).
  */
-export const LATEST_RELEASE_NOTE =
-  "Exercise cards open on your progress, with every workout in History and how to do the lift in How-to.";
+export const LATEST_RELEASE_NOTE = "Every graph now draws a smooth curve through your numbers.";
 
 /** At most one "What's new" push per this long (issue #668). */
 export const RELEASE_PUSH_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;
