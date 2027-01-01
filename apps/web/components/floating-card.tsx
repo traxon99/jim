@@ -19,6 +19,8 @@ interface Props {
    * "center" floats it mid-screen (#278).
    */
   anchor?: "center" | "bottom";
+  /** The grouped page grey behind `.surface` cards (the exercise card, #1032). */
+  grouped?: boolean;
   /** Gets `close`, which plays the exit fade before calling onClose. */
   children: (close: () => void) => ReactNode;
 }
@@ -61,7 +63,14 @@ export function lockPageScroll(): () => void {
  * card opened from a routine row was trapped under the rows after it, which
  * painted straight through the card (docs/PWA.md §4, issue #387).
  */
-export function FloatingCard({ labelledBy, onClose, tint, anchor = "center", children }: Props) {
+export function FloatingCard({
+  labelledBy,
+  onClose,
+  tint,
+  anchor = "center",
+  grouped = false,
+  children,
+}: Props) {
   const bottom = anchor === "bottom";
   // Closing plays the exit fade (globals.css .sheet-backdrop) before handing
   // control back; reduced motion skips straight to onClose, since no
@@ -140,9 +149,13 @@ export function FloatingCard({ labelledBy, onClose, tint, anchor = "center", chi
       <section
         aria-labelledby={labelledBy}
         data-tint={tint}
-        className={`sheet-panel relative flex max-h-full min-h-0 w-full max-w-md flex-col overflow-hidden border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 ${
-          bottom ? "rounded-[38px] dark:bg-zinc-900" : "rounded-2xl dark:bg-zinc-950"
-        } ${tint ? "tinted-card" : ""}`}
+        className={`sheet-panel relative flex max-h-full min-h-0 w-full max-w-md flex-col overflow-hidden border border-zinc-200 shadow-2xl dark:border-zinc-800 ${
+          grouped
+            ? "bg-background"
+            : bottom
+              ? "bg-white dark:bg-zinc-900"
+              : "bg-white dark:bg-zinc-950"
+        } ${grouped ? "rounded-[calc(var(--radius-card)+0.75rem)]" : bottom ? "rounded-[38px]" : "rounded-2xl"} ${tint ? "tinted-card" : ""}`}
       >
         {children(requestClose)}
       </section>

@@ -32,6 +32,7 @@ export function OneRepMaxChart({
   onSelectPoint,
   predicted,
   prediction,
+  compact = false,
 }: {
   points: OneRepMaxPoint[];
   /** The predicted 1RM after each workout, matched to `points` by session. */
@@ -42,6 +43,11 @@ export function OneRepMaxChart({
   /** The workout's title for a point's tooltip, when the caller knows it. */
   workoutTitle?: (sessionId: string) => string | undefined;
   onSelectPoint?: (point: OneRepMaxPoint) => void;
+  /**
+   * For a card that heads the chart itself (the exercise card's e1RM hero,
+   * #1032): no headline, value labels, Best or legend, and short dates.
+   */
+  compact?: boolean;
 }) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
 
@@ -142,7 +148,9 @@ export function OneRepMaxChart({
 
   return (
     <div className="text-zinc-900 dark:text-zinc-50">
-      <div className="mb-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+      <div
+        className={`mb-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 ${compact ? "hidden" : ""}`}
+      >
         <div className="flex items-baseline gap-1.5">
           <span className="text-2xl font-semibold tabular-nums">
             {Math.round(current).toLocaleString()}
@@ -180,9 +188,11 @@ export function OneRepMaxChart({
             strokeOpacity={0.15}
             strokeDasharray="2 3"
           />
-          <text x={PADDING} y={y(maxValue) + 9} fontSize={9} fill="currentColor" opacity={0.55}>
-            {Math.round(maxValue).toLocaleString()}
-          </text>
+          {!compact && (
+            <text x={PADDING} y={y(maxValue) + 9} fontSize={9} fill="currentColor" opacity={0.55}>
+              {Math.round(maxValue).toLocaleString()}
+            </text>
+          )}
           {maxValue !== minValue && (
             <>
               <line
@@ -194,9 +204,17 @@ export function OneRepMaxChart({
                 strokeOpacity={0.15}
                 strokeDasharray="2 3"
               />
-              <text x={PADDING} y={y(minValue) - 3} fontSize={9} fill="currentColor" opacity={0.55}>
-                {Math.round(minValue).toLocaleString()}
-              </text>
+              {!compact && (
+                <text
+                  x={PADDING}
+                  y={y(minValue) - 3}
+                  fontSize={9}
+                  fill="currentColor"
+                  opacity={0.55}
+                >
+                  {Math.round(minValue).toLocaleString()}
+                </text>
+              )}
             </>
           )}
           <path
@@ -272,11 +290,11 @@ export function OneRepMaxChart({
         )}
       </div>
       <div className="mt-1 flex justify-between text-xs text-zinc-500 dark:text-zinc-500">
-        <span>{points[0]?.date.toLocaleDateString()}</span>
-        <span>Best: {Math.round(bestDaily).toLocaleString()}</span>
-        <span>{points[points.length - 1]?.date.toLocaleDateString()}</span>
+        <span>{axisDate(points[0]?.date, compact)}</span>
+        {!compact && <span>Best: {Math.round(bestDaily).toLocaleString()}</span>}
+        <span>{axisDate(points[points.length - 1]?.date, compact)}</span>
       </div>
-      {predictedPath && (
+      {predictedPath && !compact && (
         <p className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-500">
           <svg viewBox="0 0 16 4" className="h-1 w-4 text-accent" aria-hidden="true">
             <line
@@ -294,4 +312,11 @@ export function OneRepMaxChart({
       )}
     </div>
   );
+}
+
+function axisDate(date: Date | undefined, short: boolean): string {
+  if (!date) return "";
+  return short
+    ? date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+    : date.toLocaleDateString();
 }
