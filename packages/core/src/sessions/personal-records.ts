@@ -123,27 +123,36 @@ function weightKey(weight: number): string {
  * both (time, distance, bodyweight) never produces a PR here.
  */
 export function computePriorBests(history: readonly WeightRepsSet[]): PriorBests {
-  let oneRepMax = 0;
-  let weight = 0;
-  let volume = 0;
-  const repsAtWeight: Record<string, number> = {};
+  const bests = { ...EMPTY_PRIOR_BESTS, repsAtWeight: {} };
+  for (const set of history) foldIntoPriorBests(bests, set);
+  return bests;
+}
 
-  for (const set of history) {
-    if (set.reps == null || set.reps <= 0) continue;
-    if (set.weight == null || set.weight <= 0) {
-      repsAtWeight[weightKey(0)] = Math.max(repsAtWeight[weightKey(0)] ?? 0, set.reps);
-      continue;
-    }
-
-    oneRepMax = Math.max(oneRepMax, estimateOneRepMax(set.weight, set.reps));
-    weight = Math.max(weight, set.weight);
-    volume = Math.max(volume, set.weight * set.reps);
-
-    const key = weightKey(set.weight);
-    repsAtWeight[key] = Math.max(repsAtWeight[key] ?? 0, set.reps);
+/**
+ * Adds one set to running bests in place, so a walk through a whole history
+ * in order (`recomputePersonalRecords`) needn't fold every earlier set again
+ * for each one.
+ */
+export function foldIntoPriorBests(
+  bests: {
+    oneRepMax: number;
+    weight: number;
+    volume: number;
+    repsAtWeight: Record<string, number>;
+  },
+  set: WeightRepsSet,
+): void {
+  if (set.reps == null || set.reps <= 0) return;
+  const { repsAtWeight } = bests;
+  if (set.weight == null || set.weight <= 0) {
+    repsAtWeight[weightKey(0)] = Math.max(repsAtWeight[weightKey(0)] ?? 0, set.reps);
+    return;
   }
-
-  return { oneRepMax, weight, volume, repsAtWeight };
+  bests.oneRepMax = Math.max(bests.oneRepMax, estimateOneRepMax(set.weight, set.reps));
+  bests.weight = Math.max(bests.weight, set.weight);
+  bests.volume = Math.max(bests.volume, set.weight * set.reps);
+  const key = weightKey(set.weight);
+  repsAtWeight[key] = Math.max(repsAtWeight[key] ?? 0, set.reps);
 }
 
 /**

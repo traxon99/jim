@@ -1,5 +1,6 @@
 import { mutate } from "@/lib/db/mutate";
 import { type JimDatabase, type PersonalRecordRow, type SetRow, db } from "@/lib/db/schema";
+import { writeSetAndRecheckPrs } from "@/lib/sessions/recheck-prs";
 import { DEFAULT_SETTINGS } from "@/lib/settings/defaults";
 import { getDeviceId } from "@/lib/sync/engine";
 import {
@@ -268,7 +269,12 @@ export interface EditSetInput {
   rpe?: number | null;
 }
 
-/** ADR-003: sets are append-only — an edit inserts a new row carrying `supersedesId` rather than UPDATEing. */
+/**
+ * ADR-003: sets are append-only — an edit inserts a new row carrying
+ * `supersedesId` rather than UPDATEing. The exercise's PRs are re-checked
+ * from the set on (issue #1041), so a typo fixed mid-workout takes its PR
+ * with it.
+ */
 export async function editSet(input: EditSetInput, database: JimDatabase = db): Promise<SetRow> {
   assertSetValuesFit(input);
   const updated: SetRow = {
@@ -281,7 +287,7 @@ export async function editSet(input: EditSetInput, database: JimDatabase = db): 
     supersedesId: input.original.id,
     deletedAt: null,
   };
-  await mutate("sets", updated, database);
+  await writeSetAndRecheckPrs(updated, database);
   return updated;
 }
 
@@ -302,7 +308,8 @@ export async function updateSetKind(
     supersedesId: original.id,
     deletedAt: null,
   };
-  await mutate("sets", updated, database);
+  // A set turned into a warm-up stops counting for PRs, and back again.
+  await writeSetAndRecheckPrs(updated, database);
   return updated;
 }
 
@@ -322,13 +329,14 @@ export async function updateSetCalibration(
     supersedesId: original.id,
     deletedAt: null,
   };
-  await mutate("sets", updated, database);
+  // Its PRs move to the new row, so the set keeps its 🎉.
+  await writeSetAndRecheckPrs(updated, database);
   return updated;
 }
 
 /**
  * Also append-only: "deleting" a set inserts a superseding row carrying a
- * `deletedAt` tombstone. Returns the tombstone so the delete can be undone
+ * `deletedAt` tombstone, and its PRs go with it (issue #1041). Returns the tombstone so the delete can be undone
  * (issue #318) with `restoreSet`.
  */
 export async function deleteSet(original: SetRow, database: JimDatabase = db): Promise<SetRow> {
@@ -338,7 +346,7 @@ export async function deleteSet(original: SetRow, database: JimDatabase = db): P
     supersedesId: original.id,
     deletedAt: new Date(),
   };
-  await mutate("sets", tombstone, database);
+  await writeSetAndRecheckPrs(tombstone, database);
   return tombstone;
 }
 
@@ -353,6 +361,6 @@ export async function restoreSet(tombstone: SetRow, database: JimDatabase = db):
     supersedesId: tombstone.id,
     deletedAt: null,
   };
-  await mutate("sets", restored, database);
+  await writeSetAndRecheckPrs(restored, database);
   return restored;
 }

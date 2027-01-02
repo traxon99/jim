@@ -1,6 +1,7 @@
 import { type JimDatabase, type SyncMetaRow, db } from "../db/schema";
 import { cacheMissingThumbs } from "../photos/cache";
 import { MAX_UPLOAD_FAILURES, drainPhotoUploads } from "../photos/upload-queue";
+import { healPersonalRecords } from "../sessions/recheck-prs";
 import { reportTelemetry } from "../telemetry/client";
 import { APP_VERSION } from "../version";
 import { APP_VERSION_HEADER } from "./app-version-header";
@@ -227,7 +228,7 @@ export function setRemoteCommandsHandler(handler: RemoteCommandsHandler): () => 
 export async function pullChanges(
   database: JimDatabase = db,
   fetchImpl: typeof fetch = fetch,
-): Promise<void> {
+): Promise<boolean> {
   await restartCursorAfterSchemaUpgrade(database);
   for (let page = 0; page < MAX_PULL_PAGES; page++) {
     const meta = await getMeta(database);
@@ -240,11 +241,11 @@ export async function pullChanges(
       });
     } catch {
       await reportFailure(database, { unreachable: true });
-      return;
+      return false;
     }
     if (!response.ok) {
       await reportFailure(database, { response });
-      return;
+      return false;
     }
 
     const body = await readJson<{
@@ -255,7 +256,7 @@ export async function pullChanges(
     }>(response);
     if (!body) {
       await reportFailure(database);
-      return;
+      return false;
     }
     for (const [tableName, rows] of Object.entries(body.changes)) {
       await applyPulledRows(database, tableName, rows);
@@ -266,6 +267,7 @@ export async function pullChanges(
   }
 
   await refreshStatusFromOutbox(database);
+  return true;
 }
 
 async function runSyncCycleOnce(database: JimDatabase, fetchImpl: typeof fetch): Promise<void> {
@@ -280,7 +282,13 @@ async function runSyncCycleOnce(database: JimDatabase, fetchImpl: typeof fetch):
   // couldn't reach the server would only wait out another timeout.
   const { kind } = getSyncStatus();
   if (kind === "signed-out" || kind === "offline") return;
-  await pullChanges(database, fetchImpl);
+  const pulled = await pullChanges(database, fetchImpl);
+  // After a pull that landed, so it checks against every device's sets (issue #1041).
+  if (pulled) {
+    await healPersonalRecords(database).catch((error: unknown) => {
+      console.error("[sync] PR heal failed:", error);
+    });
+  }
   await cacheMissingThumbs(database).catch((error: unknown) => {
     console.error("[sync] photo thumbnails failed:", error);
   });

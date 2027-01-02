@@ -1,24 +1,13 @@
 import { mutate } from "@/lib/db/mutate";
-import {
-  type JimDatabase,
-  type PainCheckinRow,
-  type PersonalRecordRow,
-  type SessionRow,
-  db,
-} from "@/lib/db/schema";
+import { type JimDatabase, type PainCheckinRow, type SessionRow, db } from "@/lib/db/schema";
+import { recheckPrs, recheckTables } from "@/lib/sessions/recheck-prs";
 import { getDeviceId } from "@/lib/sync/engine";
 import {
   type WorkoutDraft,
   dayKey,
-  deletedSessionExerciseIds,
   draftFromWorkout,
-  isCardioExercise,
-  isWarmupExercise,
   planPainEdit,
   planWorkoutEdit,
-  recomputePersonalRecords,
-  resolveCurrentRows,
-  tracksRepsAtWeight,
   undoDraftFor,
   uuidv7,
   workoutDraftProblem,
@@ -96,15 +85,7 @@ export async function saveWorkoutEdit(
   now = new Date(),
 ): Promise<SaveWorkoutEditResult> {
   const deviceId = await getDeviceId(database);
-  const tables = [
-    database.sessions,
-    database.sessionExercises,
-    database.sets,
-    database.personalRecords,
-    database.painCheckins,
-    database.exercises,
-    database.outbox,
-  ];
+  const tables = [...recheckTables(database), database.painCheckins];
   return database.transaction("rw", tables, async () => {
     const { session, sessionExercises, sets } = await workoutRows(sessionId, database);
     if (!session.endedAt) {
@@ -184,64 +165,4 @@ export async function saveWorkoutEdit(
     }
     return { undo: undoDraftFor(before, plan), undoPain, changed };
   });
-}
-
-/** Re-checks one exercise's stored PRs from `from` on (issue #882). */
-async function recheckPrs(
-  database: JimDatabase,
-  exerciseId: string,
-  from: Date,
-  deviceId: string,
-  now: Date,
-): Promise<void> {
-  const exercise = await database.exercises.get(exerciseId);
-  const eligible = !(exercise && (isWarmupExercise(exercise) || isCardioExercise(exercise)));
-  const items = await database.sessionExercises.where("exerciseId").equals(exerciseId).toArray();
-  const sessions = (
-    await database.sessions.bulkGet([...new Set(items.map((item) => item.sessionId))])
-  ).filter((row) => row != null);
-  const deleted = deletedSessionExerciseIds(sessions, items);
-  const liveIds = items.map((item) => item.id).filter((id) => !deleted.has(id));
-  const rawSets = liveIds.length
-    ? await database.sets.where("sessionExerciseId").anyOf(liveIds).toArray()
-    : [];
-  const history = resolveCurrentRows(rawSets)
-    .filter((set) => !set.deletedAt && set.kind !== "warmup")
-    .map((set) => ({
-      id: set.id,
-      weight: set.weight == null ? null : Number(set.weight),
-      reps: set.reps,
-      completedAt: set.completedAt,
-    }));
-  const existing = (
-    await database.personalRecords.where("exerciseId").equals(exerciseId).toArray()
-  ).filter((row) => !row.deletedAt);
-  const changes = recomputePersonalRecords({
-    history,
-    existing,
-    from,
-    repsAtWeight: tracksRepsAtWeight(exercise?.trackingType),
-    eligible,
-  });
-  for (const pr of changes.retire) {
-    await mutate("personalRecords", { ...pr, deletedAt: now, updatedAt: now, deviceId }, database);
-  }
-  const userId = sessions[0]?.userId;
-  if (!userId) return;
-  for (const added of changes.add) {
-    const record: PersonalRecordRow = {
-      id: uuidv7(),
-      userId,
-      exerciseId,
-      kind: added.candidate.kind,
-      value: String(added.candidate.value),
-      setId: added.setId,
-      achievedAt: added.achievedAt,
-      updatedAt: now,
-      deviceId,
-      deletedAt: null,
-      serverSeq: 0,
-    };
-    await mutate("personalRecords", record, database);
-  }
 }
