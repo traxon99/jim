@@ -1,5 +1,6 @@
 "use client";
 
+import { useLiveCardio } from "@/lib/cardio/live-store";
 import { db } from "@/lib/db/schema";
 import { cancelWorkoutIdlePush, scheduleWorkoutIdlePush } from "@/lib/pwa/push-client";
 import { autoEndIdleWorkouts, ownActiveWorkouts } from "@/lib/sessions/workout-idle";
@@ -49,9 +50,11 @@ export function WorkoutIdleWatcher() {
   // null once read and missing, so "not loaded yet" stays undefined.
   const settings = useLiveQuery(async () => (await db.settings.get("me")) ?? null, []);
   const autoEnd = autoEndWorkoutMinutes(settings ?? DEFAULT_SETTINGS);
+  // Starting, pausing or ending live cardio (#1040) changes when it was last active.
+  const live = useLiveCardio();
   const workouts = useLiveQuery(
     () => (deviceId ? ownActiveWorkouts(deviceId) : undefined),
-    [deviceId],
+    [deviceId, live?.runningSince, live?.pausedAt],
   );
   const queue = useRef<Promise<void>>(Promise.resolve());
   const ending = useRef(false);
@@ -66,7 +69,9 @@ export function WorkoutIdleWatcher() {
   const current = workouts
     ?.slice()
     .sort((a, b) => b.lastActivityAt.getTime() - a.lastActivityAt.getTime())[0];
-  const sessionId = current?.session.id ?? null;
+  // No "Still working out?" in the middle of a run: it's scheduled once it stops.
+  const timing = live?.runningSince != null && live.sessionId === current?.session.id;
+  const sessionId = timing ? null : (current?.session.id ?? null);
   const lastActivityIso = current?.lastActivityAt.toISOString() ?? null;
   const loaded = workouts !== undefined && settings !== undefined;
 

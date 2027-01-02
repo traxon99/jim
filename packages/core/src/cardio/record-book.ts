@@ -189,6 +189,48 @@ export function buildCardioRecordBook(
   return { bests, bySet };
 }
 
+export interface CardioRecordBeat {
+  id: CardioRecordId;
+  value: number;
+  /** The record it beat; null when nothing earlier is left. */
+  previous: number | null;
+}
+
+/** At most this many records per exercise are called out for one workout. */
+export const CARDIO_RECORDS_SHOWN = 2;
+
+/**
+ * The records one workout's sets of an exercise beat, standard distances
+ * first, as they stood when it ended: later workouts don't change them.
+ */
+export function cardioRecordsBeatenBy(
+  sets: readonly CardioRecordSet[],
+  here: (set: CardioRecordSet) => boolean,
+  kind: CardioKind,
+  unit: DistanceUnit,
+  tracksDistance: boolean,
+): CardioRecordBeat[] {
+  const mine = sets.filter(here);
+  if (mine.length === 0) return [];
+  const end = Math.max(...mine.map((set) => set.completedAt.getTime()));
+  const until = sets.filter((set) => set.completedAt.getTime() <= end);
+  const full = buildCardioRecordBook(until, kind, unit, tracksDistance);
+  const before = buildCardioRecordBook(
+    until.filter((set) => !here(set)),
+    kind,
+    unit,
+    tracksDistance,
+  );
+  const beaten = new Set(mine.flatMap((set) => full.bySet.get(set.id) ?? []));
+  return cardioRecordOrder(kind, tracksDistance)
+    .filter((id) => beaten.has(id))
+    .slice(0, CARDIO_RECORDS_SHOWN)
+    .flatMap((id) => {
+      const best = full.bests.get(id);
+      return best ? [{ id, value: best.value, previous: before.bests.get(id)?.value ?? null }] : [];
+    });
+}
+
 /** Display order on the exercise card. */
 export function cardioRecordOrder(kind: CardioKind, tracksDistance: boolean): CardioRecordId[] {
   if (!tracksDistance) return kind === "boxing" ? ["rounds"] : ["duration"];

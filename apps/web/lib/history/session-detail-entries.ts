@@ -1,7 +1,11 @@
 import type { ExerciseRow, PersonalRecordRow, SessionExerciseRow, SetRow } from "@/lib/db/schema";
 import {
+  type CardioKind,
+  type CardioWorkoutSummary,
+  type DistanceUnit,
   type PrKind,
   type WindowPr,
+  cardioKindOf,
   exerciseDisplayName,
   formatTempo,
   isCardioExercise,
@@ -10,6 +14,7 @@ import {
   parseTempo,
   repsAtWeightExerciseIds,
   resolveCurrentRows,
+  summarizeCardioWorkout,
 } from "@jim/core";
 
 export interface SessionDetailSet {
@@ -26,6 +31,8 @@ export interface SessionDetailSet {
   restTargetSeconds: number | null;
   /** How long the set took, from the working set timer (issue #634). */
   workSeconds?: number | null;
+  /** Seconds per full mile or km, when GPS tracked it (issue #1040). */
+  splitSeconds?: readonly number[] | null;
   /** PR kinds the set achieved that show outside the PR page (`isVisiblePr`). */
   prKinds: PrKind[];
   /** The 30/60/90 day PR the set earned when it has no visible PR (issue #1038). */
@@ -40,6 +47,8 @@ export interface SessionDetailExercise {
   isWarmup: boolean;
   /** A cardio exercise: distance and time rather than weight and reps. */
   isCardio: boolean;
+  /** Its sport, for its icon, color and units; null when it isn't cardio. */
+  cardioKind?: CardioKind | null;
   notes: string | null;
   /** The tempo the workout used (issue #845), canonical "3-1-1", or null. */
   tempo: string | null;
@@ -61,7 +70,7 @@ export function buildSessionDetailExercises(
   sessionId: string,
   sessionExercises: readonly SessionExerciseRow[],
   exercises: readonly (Pick<ExerciseRow, "id" | "name" | "category"> &
-    Partial<Pick<ExerciseRow, "trackingType">>)[],
+    Partial<Pick<ExerciseRow, "trackingType" | "slug">>)[],
   sets: readonly SetRow[],
   personalRecords: readonly PersonalRecordRow[],
   /** Window PRs by set id (`windowPrsFromRows`); none when left out. */
@@ -74,8 +83,8 @@ export function buildSessionDetailExercises(
     exercises.filter((exercise) => isWarmupExercise(exercise)).map((exercise) => exercise.id),
   );
 
-  const cardioExerciseIds = new Set(
-    exercises.filter((exercise) => isCardioExercise(exercise)).map((exercise) => exercise.id),
+  const cardioKinds = new Map(
+    exercises.filter(isCardioExercise).map((exercise) => [exercise.id, cardioKindOf(exercise)]),
   );
 
   const resolvedSets = resolveCurrentRows(sets).filter((set) => !set.deletedAt);
@@ -111,7 +120,8 @@ export function buildSessionDetailExercises(
       exerciseId: sessionExercise.exerciseId,
       exerciseName: exerciseNames.get(sessionExercise.exerciseId) ?? "Unknown exercise",
       isWarmup: warmupExerciseIds.has(sessionExercise.exerciseId),
-      isCardio: cardioExerciseIds.has(sessionExercise.exerciseId),
+      isCardio: cardioKinds.has(sessionExercise.exerciseId),
+      cardioKind: cardioKinds.get(sessionExercise.exerciseId) ?? null,
       notes: sessionExercise.notes,
       tempo: canonicalTempo(sessionExercise.tempo),
       sets: (setsBySessionExercise.get(sessionExercise.id) ?? [])
@@ -128,6 +138,7 @@ export function buildSessionDetailExercises(
           restSeconds: set.restSeconds ?? null,
           restTargetSeconds: set.restTargetSeconds ?? null,
           workSeconds: set.workSeconds ?? null,
+          splitSeconds: set.splitSeconds ?? null,
           prKinds: prKindsBySetId.get(set.id) ?? [],
           windowPr: prKindsBySetId.has(set.id) ? null : (windowPrs?.get(set.id) ?? null),
         })),
@@ -163,5 +174,22 @@ export function countWindowPrs(
   return groups.reduce(
     (count, group) => count + group.sets.filter((set) => set.windowPr != null).length,
     0,
+  );
+}
+
+/**
+ * A workout's cardio as a whole, when cardio is all it was (issue #1040):
+ * those lead with distance and time rather than "0 lb". Null for a workout
+ * that lifted something too, or logged nothing.
+ */
+export function cardioOnlySummary(
+  groups: readonly Pick<SessionDetailExercise, "isWarmup" | "cardioKind" | "sets">[],
+  unit: DistanceUnit,
+): CardioWorkoutSummary | null {
+  const logged = groups.filter((group) => !group.isWarmup && group.sets.length > 0);
+  if (logged.some((group) => !group.cardioKind)) return null;
+  return summarizeCardioWorkout(
+    logged.map((group) => ({ kind: group.cardioKind as CardioKind, sets: group.sets })),
+    unit,
   );
 }

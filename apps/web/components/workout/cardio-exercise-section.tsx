@@ -1,11 +1,18 @@
 "use client";
 
-import { CardioSportTile } from "@/components/cardio/cardio-sport";
+import { CARDIO_SPORT_COLOR, CardioSportTile } from "@/components/cardio/cardio-sport";
 import { type ExerciseAction, ExerciseActionsMenu } from "@/components/exercise-actions-menu";
 import { ExerciseDetail } from "@/components/exercises/exercise-detail";
-import { Check, Trophy } from "@/components/icons/solar";
+import { Check, Play, Square, Trophy } from "@/components/icons/solar";
 import { UndoBar, useUndoable } from "@/components/undo-bar";
 import { type LongPressStart, useLongPress } from "@/components/workout/use-long-press";
+import { type LiveCardioValues, liveCardioValues } from "@/lib/cardio/finish-cardio";
+import {
+  setLiveCardio,
+  updateLiveCardio,
+  useLiveCardio,
+  useLiveElapsed,
+} from "@/lib/cardio/live-store";
 import type {
   ExerciseRow,
   RoutineExerciseRow,
@@ -30,20 +37,26 @@ import {
   cardioRecordLabel,
   cardioRecordOrder,
   cardioStandards,
+  cardioUsesGps,
   deletedSessionExerciseIds,
   distanceToMeters,
   distanceUnitFor,
   durationDigitsText,
   durationFromDigits,
   exerciseDisplayName,
+  formatCardioMetric,
   formatCardioRecordValue,
   formatCardioSetFor,
   formatDuration,
+  livePace,
+  metersToDistance,
   normalizeDecimalInput,
   resolveCurrentRows,
+  startLiveCardio,
+  stopLive,
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CardioRecordToast, type CardioRecordToastData } from "./cardio-record-toast";
 import { PrBadge } from "./pr-badge";
 import { canUnlogSet, sessionSetTableSizes } from "./session-set-ui";
@@ -59,6 +72,8 @@ interface Props {
   /** The ⋯ menu's items (issue #269). */
   actions: readonly ExerciseAction[];
   onSetLogged: (restSeconds: number, remainingPlannedSets: number) => void;
+  /** Play was tapped: this row is being timed from now on (issue #1040). */
+  onLiveStart?: () => void;
   /**
    * Press and hold the exercise name to rearrange the workout (issue #658);
    * the finger is still down when it's called.
@@ -74,6 +89,10 @@ function toRecordSet(set: SetRow): CardioRecordSet {
     distance: set.distance,
     durationSeconds: set.durationSeconds,
   };
+}
+
+function durationDigits(seconds: number): string {
+  return formatDuration(seconds).replace(/\D/g, "").replace(/^0+/, "");
 }
 
 /**
@@ -112,7 +131,8 @@ function recordToBeat(
  * rows on the green done wash, and the record to beat under the name. A set
  * that beats a record raises a toast. Leaving the boxes empty logs what the
  * placeholders show (this workout's last set, else the routine's target,
- * else last time), so repeating an interval or a round is one tap.
+ * else last time). Play times the row as it happens (issue #1040), with the
+ * distance from GPS outdoors; typing a value turns it back into ✓.
  */
 export function CardioExerciseSection({
   userId,
@@ -123,6 +143,7 @@ export function CardioExerciseSection({
   large = false,
   actions,
   onSetLogged,
+  onLiveStart,
   onNameLongPress,
 }: Props) {
   const nameLongPress = useLongPress(onNameLongPress);
@@ -142,11 +163,7 @@ export function CardioExerciseSection({
   async function handleUnlog(set: SetRow) {
     if (!canUnlogSet(set.completedAt, new Date())) return;
     setDistance(cardioDistanceValue(set.distance, unit, profile) ?? "");
-    setTimeDigits(
-      set.durationSeconds
-        ? formatDuration(set.durationSeconds).replace(/\D/g, "").replace(/^0+/, "")
-        : "",
-    );
+    setTimeDigits(set.durationSeconds ? durationDigits(set.durationSeconds) : "");
     undoableDelete.offer("Set unlogged", await deleteSet(set));
   }
 
@@ -240,12 +257,86 @@ export function CardioExerciseSection({
   const logGuard = useLogGuard(sets);
 
   function log() {
+    if (!canLog) return;
     setValueError.clear();
-    return logGuard.run(save).catch(setValueError.catcher);
+    const values = { distance: nextDistance, durationSeconds: nextDuration, splitSeconds: null };
+    return logGuard.run(() => save(values)).catch(setValueError.catcher);
   }
 
-  async function save() {
-    if (!canLog) return;
+  // Timed as it happens (issue #1040): one exercise at a time, on this phone.
+  const live = useLiveCardio();
+  const mine = live && !live.full && live.sessionExerciseId === item.id ? live : null;
+  const running = mine && !mine.stopped ? mine : null;
+  const elapsedMs = useLiveElapsed(mine);
+  const byGps = running?.gps === "on";
+
+  function play() {
+    if (live) return;
+    onLiveStart?.();
+    setLiveCardio(
+      startLiveCardio(
+        {
+          sessionId: item.sessionId,
+          sessionExerciseId: item.id,
+          exerciseId: item.exerciseId,
+          kind,
+          full: false,
+          unit,
+          gps: tracksDistance && cardioUsesGps(exercise) ? "on" : "off",
+          rounds: null,
+        },
+        Date.now(),
+      ),
+    );
+  }
+
+  // Stopping, here or on the pill, logs the set. A machine's distance still
+  // has to be typed, so without one the time waits in its box for the ✓.
+  const takenRef = useRef<number | null>(null);
+  // ▶ and ✓ wait a second in the spot Stop was, so a double tap on it can't
+  // start a new timer or log the time without its distance (#318).
+  const [justStopped, setJustStopped] = useState(false);
+  useEffect(() => {
+    if (!justStopped) return;
+    const timer = window.setTimeout(() => setJustStopped(false), 1000);
+    return () => window.clearTimeout(timer);
+  }, [justStopped]);
+  const takeStopped = () => {
+    if (!mine?.stopped || history === undefined || takenRef.current === mine.startedAt) return;
+    takenRef.current = mine.startedAt;
+    setJustStopped(true);
+    const values = liveCardioValues(mine, Date.now());
+    const wait = () => {
+      setDistance(cardioDistanceValue(values.distance, unit, profile)?.replace(/,/g, "") ?? "");
+      setTimeDigits(values.durationSeconds ? durationDigits(values.durationSeconds) : "");
+    };
+    setLiveCardio(null);
+    if (values.durationSeconds == null) return;
+    if (tracksDistance && values.distance == null) {
+      wait();
+      return;
+    }
+    setValueError.clear();
+    logGuard
+      .run(() => save(values))
+      .then((saved) => {
+        if (!saved) wait();
+      })
+      .catch((error) => {
+        wait();
+        setValueError.catcher(error);
+      });
+  };
+  const takeStoppedRef = useRef(takeStopped);
+  takeStoppedRef.current = takeStopped;
+  const stoppedAt = mine?.stopped ? mine.startedAt : null;
+  const ready = history !== undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once the stopped time and the history are both here.
+  useEffect(() => {
+    takeStoppedRef.current();
+  }, [stoppedAt, ready]);
+
+  async function save(values: LiveCardioValues) {
     const { set: logged } = await completeSet({
       userId,
       sessionExerciseId: item.id,
@@ -254,8 +345,9 @@ export function CardioExerciseSection({
       kind: "working",
       weight: null,
       reps: null,
-      distance: tracksDistance ? nextDistance : null,
-      durationSeconds: tracksTime ? nextDuration : null,
+      distance: tracksDistance ? values.distance : null,
+      durationSeconds: tracksTime ? values.durationSeconds : null,
+      splitSeconds: values.splitSeconds,
     });
     setDistance("");
     setTimeDigits("");
@@ -320,6 +412,22 @@ export function CardioExerciseSection({
   const valueText = "text-center text-xl font-semibold tabular-nums";
   const metricText = "text-center text-[15px] font-semibold tabular-nums";
   const nextLabel = sets.length + 1;
+  const liveBox = `flex min-h-11 items-center justify-center gap-1.5 rounded-control ring-2 ring-(--sport) ring-inset ${valueText}`;
+  const runningTyped = running ? Number(running.typedDistance) : 0;
+  const runningMetric = !running
+    ? null
+    : byGps
+      ? ((pace) => (pace == null ? null : formatCardioMetric(pace, unit, profile)))(
+          livePace(running, elapsedMs),
+        )
+      : runningTyped > 0
+        ? cardioMetricValue(
+            elapsedMs / 1000,
+            cardioInputToDistance(runningTyped, unit, profile),
+            unit,
+            profile,
+          )
+        : null;
 
   return (
     <section
@@ -420,9 +528,27 @@ export function CardioExerciseSection({
             );
           })}
 
-          <div className={`grid ${gridClass} min-h-13 items-center gap-x-2 px-1`}>
-            <span className="pl-1 text-xs font-medium text-zinc-500">{nextLabel}</span>
-            {tracksDistance && (
+          <div
+            className={`grid ${gridClass} min-h-13 items-center gap-x-2 rounded-2xl px-1 ${CARDIO_SPORT_COLOR[kind]} ${
+              running ? "bg-(--sport)/12" : ""
+            }`}
+          >
+            <span
+              className={`pl-1 text-xs ${running ? "font-semibold text-(--sport)" : "font-medium text-zinc-500"}`}
+            >
+              {nextLabel}
+            </span>
+            {tracksDistance && byGps && running && (
+              <span className={liveBox}>
+                {metersToDistance(running.meters, unit).toFixed(2)}
+                <span
+                  role="img"
+                  aria-label={running.anchor ? "GPS" : "Finding GPS"}
+                  className={`h-1.5 w-1.5 rounded-full ${running.anchor ? "bg-done" : "bg-zinc-400"}`}
+                />
+              </span>
+            )}
+            {tracksDistance && !byGps && (
               <span>
                 <label htmlFor={`${fieldId}-distance`} className="sr-only">
                   Distance ({distanceLabel})
@@ -438,19 +564,24 @@ export function CardioExerciseSection({
                         ? "m"
                         : unit
                   }
-                  value={distance}
-                  onChange={(event) =>
-                    setDistance(
-                      profile.meters
-                        ? event.target.value.replace(/\D/g, "")
-                        : normalizeDecimalInput(event.target.value),
-                    )
-                  }
+                  value={running ? running.typedDistance : distance}
+                  onChange={(event) => {
+                    const text = profile.meters
+                      ? event.target.value.replace(/\D/g, "")
+                      : normalizeDecimalInput(event.target.value);
+                    if (running) updateLiveCardio((state) => ({ ...state, typedDistance: text }));
+                    else setDistance(text);
+                  }}
                   className={`${sizes.input} ${sizes.inputBorder}`}
                 />
               </span>
             )}
-            {tracksTime && (
+            {tracksTime && running && (
+              <span role="timer" aria-label="Time" className={liveBox}>
+                {formatDuration(Math.floor(elapsedMs / 1000))}
+              </span>
+            )}
+            {tracksTime && !running && (
               <span>
                 <label htmlFor={`${fieldId}-time`} className="sr-only">
                   Time
@@ -469,21 +600,44 @@ export function CardioExerciseSection({
             {tracksDistance && tracksTime && (
               <span
                 aria-live="polite"
-                className={`${metricText} ${typedAnything ? "" : "text-zinc-400 dark:text-zinc-500"}`}
+                className={`${metricText} ${typedAnything || running ? "" : "text-zinc-400 dark:text-zinc-500"}`}
               >
-                {liveMetric ?? "—"}
+                {(running ? runningMetric : liveMetric) ?? "—"}
               </span>
             )}
             <span className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => void log()}
-                disabled={!canLog}
-                aria-label={`Log ${profile.setLabel.toLowerCase()} ${nextLabel}`}
-                className={`${sizes.logButton} disabled:opacity-40`}
-              >
-                <Check className={sizes.rowIcon} strokeWidth={2.25} aria-hidden="true" />
-              </button>
+              {running ? (
+                // Held for the first second, so a double tap on Play can't stop it (#318).
+                <button
+                  type="button"
+                  onClick={() => updateLiveCardio((state) => stopLive(state, Date.now()))}
+                  disabled={elapsedMs < 1000}
+                  aria-label={`Stop ${profile.setLabel.toLowerCase()} ${nextLabel}`}
+                  className="press flex min-h-11 min-w-11 items-center justify-center rounded-full bg-(--sport) text-white disabled:opacity-50"
+                >
+                  <Square className="h-4 w-4" fill="currentColor" aria-hidden="true" />
+                </button>
+              ) : tracksTime && !typedAnything ? (
+                <button
+                  type="button"
+                  onClick={play}
+                  disabled={live !== null || justStopped}
+                  aria-label={`Start ${profile.setLabel.toLowerCase()} ${nextLabel}`}
+                  className={`${sizes.logButton} disabled:opacity-40`}
+                >
+                  <Play className="ml-0.5 h-4 w-4" fill="currentColor" aria-hidden="true" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void log()}
+                  disabled={!canLog || justStopped}
+                  aria-label={`Log ${profile.setLabel.toLowerCase()} ${nextLabel}`}
+                  className={`${sizes.logButton} disabled:opacity-40`}
+                >
+                  <Check className={sizes.rowIcon} strokeWidth={2.25} aria-hidden="true" />
+                </button>
+              )}
             </span>
           </div>
         </div>

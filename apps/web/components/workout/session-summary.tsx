@@ -1,7 +1,8 @@
 "use client";
 
 import { AchievementBadge } from "@/components/achievements/achievement-badge";
-import { CARDIO_SPORT_ICON } from "@/components/cardio/cardio-sport";
+import { CARDIO_SPORT_ICON, CardioSportTile } from "@/components/cardio/cardio-sport";
+import { CardioHero, CardioSplits } from "@/components/cardio/cardio-summary";
 import { CallMark } from "@/components/dpr/call-mark";
 import { ExerciseNameButton } from "@/components/exercises/exercise-name-button";
 import { PostToFriendsButton } from "@/components/friends/post-to-friends-button";
@@ -35,6 +36,7 @@ import {
 } from "@/lib/friends/post-drafts";
 import {
   buildSessionDetailExercises,
+  cardioOnlySummary,
   countWindowPrs,
   summaryInputSets,
 } from "@/lib/history/session-detail-entries";
@@ -225,13 +227,11 @@ export function SessionSummary({ session, sessionExercises }: Props) {
 
   const distanceUnit = distanceUnitFor(settings.units);
   const cardioRecords = useSessionCardioRecords(sessionExercises, rawExercises, distanceUnit);
-  // A cardio-only workout lifted nothing, so the strip shows how far it went.
-  const totalDistance = useMemo(() => {
-    if (!rawSets) return 0;
-    return resolveCurrentRows(rawSets)
-      .filter((set) => !set.deletedAt && set.completedAt)
-      .reduce((sum, set) => sum + Number(set.distance ?? 0), 0);
-  }, [rawSets]);
+  // A cardio-only workout lifted nothing, so it leads with how far it went (#1040).
+  const cardio = useMemo(
+    () => cardioOnlySummary(exerciseGroups, distanceUnit),
+    [exerciseGroups, distanceUnit],
+  );
   const exerciseRows = useMemo(
     () => buildSummaryExerciseRows(exerciseGroups, distanceUnitFor(settings.units)),
     [exerciseGroups, settings.units],
@@ -363,7 +363,11 @@ export function SessionSummary({ session, sessionExercises }: Props) {
     <main className="route-fade flex flex-1 flex-col gap-4 px-4 py-4">
       <header className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-3">
-          <RoutineIconTileById routineId={session.routineId} />
+          {cardio && !session.routineId ? (
+            <CardioSportTile kind={cardio.kind} size="md" />
+          ) : (
+            <RoutineIconTileById routineId={session.routineId} />
+          )}
           <div className="min-w-0">
             <h1 className="truncate text-2xl font-bold tracking-tight">
               {session.name ?? "Workout"}
@@ -398,20 +402,20 @@ export function SessionSummary({ session, sessionExercises }: Props) {
         <PostWorkoutInsights session={session} settings={settings} />
       ) : (
         <>
-          <dl className="surface allow-pwa-select grid grid-cols-4 px-1 py-3.5">
-            <Stat value={String(minutes)} unit="m" label="Time" />
-            {summary.totalVolume === 0 && totalDistance > 0 ? (
-              <Stat
-                value={formatNumber(Math.round(totalDistance * 10) / 10)}
-                unit={distanceUnit}
-                label="Distance"
-              />
-            ) : (
+          {cardio ? (
+            <CardioHero summary={cardio} />
+          ) : (
+            <dl className="surface allow-pwa-select grid grid-cols-4 px-1 py-3.5">
+              <Stat value={String(minutes)} unit="m" label="Time" />
               <Stat value={volume.value} unit={volume.unit} label={`${units} lifted`} />
-            )}
-            <Stat value={String(summary.setCount)} label="Sets" />
-            <Stat value={String(prCount)} label={prCount === 1 ? "PR" : "PRs"} gold={prCount > 0} />
-          </dl>
+              <Stat value={String(summary.setCount)} label="Sets" />
+              <Stat
+                value={String(prCount)}
+                label={prCount === 1 ? "PR" : "PRs"}
+                gold={prCount > 0}
+              />
+            </dl>
+          )}
 
           <FinishHeartRate session={session} />
 
@@ -531,7 +535,10 @@ export function SessionSummary({ session, sessionExercises }: Props) {
             </ul>
           )}
 
-          {exerciseRows.length > 0 && (
+          <CardioSplits groups={exerciseGroups} unit={distanceUnit} />
+
+          {/* One run is already the whole screen above. */}
+          {exerciseRows.length > (cardio ? 1 : 0) && (
             <section aria-label="Exercises" className="flex flex-col gap-2">
               <h2 className={`px-1 ${SECTION_LABEL}`}>Exercises</h2>
               <ul className="surface allow-pwa-select divide-y divide-zinc-900/10 dark:divide-white/10">
@@ -585,7 +592,7 @@ export function SessionSummary({ session, sessionExercises }: Props) {
 
           <div className="grid grid-cols-3 gap-2.5">
             <PostToFriendsButton
-              draft={workoutPostDraft(session, summary, units)}
+              draft={workoutPostDraft(session, summary, units, cardio)}
               label="Post to friends"
               className={TILE}
             >

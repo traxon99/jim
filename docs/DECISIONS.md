@@ -1045,3 +1045,26 @@ redirect URL `https://<app>/api/garmin/callback`. In the portal's endpoint confi
 offers push. The route also takes pings, which suit `activityDetails` better on the Enterprise tier:
 a very long activity's push can be larger than Vercel accepts, and then its heart rate is missing.
 Set the four `GARMIN_*` variables.
+
+## ADR-031 — Live cardio runs on the phone and saves one set
+
+**Status:** Accepted · 2027-01-02 · issue #1040
+
+**Context.** Tracking a run means a clock and GPS for an hour, on a PWA iOS can suspend or reload at
+any moment. Web apps get no location while the screen is off or another app is in front.
+
+**Decision.**
+
+- **The running state is one small object in `localStorage`** (`jim:live-cardio`), not a synced row.
+  It holds timestamps, meters and the splits so far, so a reload picks the run up where it was and
+  nothing half-finished syncs. Elapsed time is always worked out from timestamps, never counted.
+- **Ending writes one ordinary set** (distance, duration), so records, badges, History and the MCP
+  needed nothing new. Its full mile or km times go in `sets.split_seconds`. Boxing writes one set per round.
+- **Positions are never stored or sent.** Only the sum of the distances between them is kept.
+- **The screen stays on while GPS runs** (Screen Wake Lock). If iOS pauses the app anyway, the next
+  position is joined to the last with a straight line, unless that would be faster than the sport allows.
+- **Splits show only while they fit the set.** An edited distance or time drops them.
+- **MCP reads splits and can't start live cardio** (ADR-007); `log_past_workout` logs finished cardio.
+
+**Rejected: storing the route.** Maps are planned for the native iOS app, which can track in the
+background. A route recorded with gaps isn't worth keeping private location data for.

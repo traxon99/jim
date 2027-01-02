@@ -1,4 +1,5 @@
 import { BottomTabBar } from "@/components/bottom-tab-bar";
+import { LiveCardioEngine } from "@/components/cardio/live-cardio-engine";
 import { ExercisesList } from "@/components/exercises/exercises-list";
 import { HistoryHome } from "@/components/history/history-home";
 import { HomeScreen } from "@/components/home/home-screen";
@@ -51,6 +52,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
     <div data-edge-to-edge className="relative flex min-h-0 flex-1 flex-col">
       <SyncEngineBoot />
       <WorkoutIdleWatcher />
+      <LiveCardioEngine />
       <NightBeforeWatcher />
       <SetupGate />
       <ShellScroller>

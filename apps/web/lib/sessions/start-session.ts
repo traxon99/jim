@@ -20,6 +20,7 @@ import {
 export async function startEmptySession(
   userId: string,
   database: JimDatabase = db,
+  name: string | null = null,
 ): Promise<string> {
   const deviceId = await getDeviceId(database);
   const now = new Date();
@@ -27,7 +28,7 @@ export async function startEmptySession(
     id: uuidv7(),
     userId,
     routineId: null,
-    name: null,
+    name,
     startedAt: now,
     endedAt: null,
     notes: null,

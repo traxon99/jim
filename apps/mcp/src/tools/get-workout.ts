@@ -214,6 +214,7 @@ export async function getWorkout(context: UserContext, sessionId: string) {
             restTargetSeconds: set.restTargetSeconds,
             shortRest: isShortRest(set.restSeconds, set.restTargetSeconds),
             workSeconds: set.workSeconds,
+            splitSeconds: set.splitSeconds,
             // A calibration set PRP asked for (issue #912).
             calibration: set.calibration,
             completedAt: set.completedAt.toISOString(),
