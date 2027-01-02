@@ -195,3 +195,48 @@ export async function cancelWorkoutIdlePush(): Promise<void> {
   const response = await fetch("/api/push/workout-idle", { method: "DELETE", keepalive: true });
   if (!response.ok) throw new Error(`Cancelling the workout idle push failed (${response.status})`);
 }
+
+/**
+ * Hands the week's "Tomorrow's workout" reminders to the server (issue
+ * #1036), replacing whatever it held; an empty list clears them. Resolves
+ * false when this device can't receive pushes.
+ */
+export async function scheduleNightBeforePushes(
+  reminders: readonly {
+    forDay: string;
+    routineId: string | null;
+    remindAt: Date;
+    title: string;
+    body: string;
+  }[],
+): Promise<boolean> {
+  if (process.env.NODE_ENV !== "production") return false;
+  if (currentPushSupport() !== "supported" || !VAPID_PUBLIC_KEY) return false;
+  if (Notification.permission !== "granted") return false;
+
+  const registration = await navigator.serviceWorker.getRegistration();
+  const subscription = await registration?.pushManager.getSubscription();
+  if (!subscription) return false;
+
+  const response = await fetch("/api/push/night-before", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      endpoint: subscription.endpoint,
+      reminders: reminders.map((reminder) => ({
+        forDay: reminder.forDay,
+        routineId: reminder.routineId,
+        remindAt: reminder.remindAt.toISOString(),
+        title: reminder.title,
+        body: reminder.body,
+      })),
+    }),
+  });
+  return response.ok;
+}
+
+/** Clears every reminder scheduled by scheduleNightBeforePushes (the switch went off). */
+export async function cancelNightBeforePushes(): Promise<void> {
+  const response = await fetch("/api/push/night-before", { method: "DELETE", keepalive: true });
+  if (!response.ok) throw new Error(`Cancelling night-before pushes failed (${response.status})`);
+}

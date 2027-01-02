@@ -2,6 +2,7 @@ import { BottomTabBar } from "@/components/bottom-tab-bar";
 import { ExercisesList } from "@/components/exercises/exercises-list";
 import { HistoryHome } from "@/components/history/history-home";
 import { HomeScreen } from "@/components/home/home-screen";
+import { NightBeforeWatcher } from "@/components/night-before-watcher";
 import { ResetNotice } from "@/components/reset-notice";
 import { RoutinesList } from "@/components/routines/routines-list";
 import { SetupGate } from "@/components/setup/setup-gate";
@@ -50,6 +51,7 @@ export default async function ShellLayout({ children }: { children: React.ReactN
     <div data-edge-to-edge className="relative flex min-h-0 flex-1 flex-col">
       <SyncEngineBoot />
       <WorkoutIdleWatcher />
+      <NightBeforeWatcher />
       <SetupGate />
       <ShellScroller>
         {/* The tab bar floats over the bottom of this scroller (content blurs

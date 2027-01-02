@@ -35,6 +35,12 @@ const DPR_EQUIPMENT_BUCKETS = new Set([
   "other",
 ]);
 const BIRTHDATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+/** A 24-hour "HH:MM" local time (issue #1036). */
+const REMINDER_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function isReminderTime(value: unknown): boolean {
+  return typeof value === "string" && REMINDER_TIME_PATTERN.test(value);
+}
 
 export interface SettingsPayload {
   units: "lb" | "kg";
@@ -69,6 +75,10 @@ export interface SettingsPayload {
   pushWorkoutReminders: boolean;
   pushWhatsNew: boolean;
   pushWhatsNewEveryDeploy: boolean;
+  pushNightBefore: boolean;
+  /** "HH:MM" local, or null for Smart (issue #1036). */
+  nightBeforeTime: string | null;
+  nightBeforePrp: boolean;
   sex: "male" | "female" | null;
   birthdate: string | null;
   heightCm: string | null;
@@ -129,6 +139,9 @@ export function toSettingsPayload(row: typeof users.$inferSelect): SettingsPaylo
     pushWorkoutReminders: row.pushWorkoutReminders,
     pushWhatsNew: row.pushWhatsNew,
     pushWhatsNewEveryDeploy: row.pushWhatsNewEveryDeploy,
+    pushNightBefore: row.pushNightBefore,
+    nightBeforeTime: row.nightBeforeTime,
+    nightBeforePrp: row.nightBeforePrp,
     sex: row.sex,
     birthdate: row.birthdate,
     heightCm: row.heightCm,
@@ -252,8 +265,17 @@ export function isValidSettingsPatch(body: unknown): body is Partial<SettingsPay
     "pushWorkoutReminders",
     "pushWhatsNew",
     "pushWhatsNewEveryDeploy",
+    "pushNightBefore",
+    "nightBeforePrp",
   ] as const) {
     if (key in candidate && typeof candidate[key] !== "boolean") return false;
+  }
+  if (
+    "nightBeforeTime" in candidate &&
+    candidate.nightBeforeTime !== null &&
+    !isReminderTime(candidate.nightBeforeTime)
+  ) {
+    return false;
   }
   if (
     "autoEndWorkoutMinutes" in candidate &&
@@ -419,6 +441,9 @@ export function toSettingsColumns(
   if (body.pushWhatsNew !== undefined) patch.pushWhatsNew = body.pushWhatsNew;
   if (body.pushWhatsNewEveryDeploy !== undefined)
     patch.pushWhatsNewEveryDeploy = body.pushWhatsNewEveryDeploy;
+  if (body.pushNightBefore !== undefined) patch.pushNightBefore = body.pushNightBefore;
+  if (body.nightBeforeTime !== undefined) patch.nightBeforeTime = body.nightBeforeTime;
+  if (body.nightBeforePrp !== undefined) patch.nightBeforePrp = body.nightBeforePrp;
   if (body.autoEndWorkoutMinutes !== undefined) {
     patch.autoEndWorkoutMinutes = body.autoEndWorkoutMinutes;
   }

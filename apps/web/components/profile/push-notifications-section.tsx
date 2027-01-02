@@ -1,7 +1,10 @@
 "use client";
 
+import { ChevronRight } from "@/components/icons/solar";
+import { NightBeforeSheet, nightBeforeValue } from "@/components/profile/night-before-sheet";
 import { SWITCH_CLASS } from "@/components/switch-class";
 import { type SettingsRow, db } from "@/lib/db/schema";
+import { useNightBeforePlan } from "@/lib/programs/night-before";
 import { VAPID_PUBLIC_KEY } from "@/lib/pwa/notifications";
 import { type InstallPlatform, detectInstallPlatform } from "@/lib/pwa/platform";
 import { currentPushSupport, subscribeToPush, unsubscribeFromPush } from "@/lib/pwa/push-client";
@@ -13,13 +16,14 @@ type PushKindKey =
   | "pushRestTimer"
   | "pushWorkoutReminders"
   | "pushWhatsNew"
-  | "pushWhatsNewEveryDeploy";
+  | "pushWhatsNewEveryDeploy"
+  | "pushNightBefore";
 
 /** One switch per kind of push (issue #668), saved to the account like any setting. */
 const PUSH_KINDS: {
   key: Exclude<PushKindKey, "pushWhatsNewEveryDeploy">;
   label: string;
-  detail: string;
+  detail?: string;
 }[] = [
   { key: "pushRestTimer", label: "Rest timer", detail: "When a rest ends and Jim is closed" },
   {
@@ -27,6 +31,8 @@ const PUSH_KINDS: {
     label: "Workout reminders",
     detail: "When a workout's been left open, and when Jim ends it for you",
   },
+  // Off unless picked (issue #1036), so an older cached row reads as off.
+  { key: "pushNightBefore", label: "Tomorrow's workout" },
   { key: "pushWhatsNew", label: "What's new", detail: "After Jim updates" },
 ];
 
@@ -68,8 +74,12 @@ export function PushNotificationsSection() {
   const [error, setError] = useState<string | null>(null);
   const cached = useLiveQuery(() => db.settings.get("me"), []);
   const settings = cached ?? DEFAULT_SETTINGS;
+  const [nightBeforeOpen, setNightBeforeOpen] = useState(false);
+  const nightBefore = useNightBeforePlan();
 
-  async function saveKind(patch: Partial<Pick<SettingsRow, PushKindKey>>) {
+  async function saveKind(
+    patch: Partial<Pick<SettingsRow, PushKindKey | "nightBeforeTime" | "nightBeforePrp">>,
+  ) {
     setError(null);
     const result = await patchSettings(patch);
     if (!result.ok) setError(result.error);
@@ -194,7 +204,10 @@ export function PushNotificationsSection() {
           {enabled && (
             <div className="flex flex-col gap-1 border-l border-zinc-200 pl-3 dark:border-zinc-800">
               {PUSH_KINDS.map((kind) => {
-                const checked = settings[kind.key] !== false;
+                const checked =
+                  kind.key === "pushNightBefore"
+                    ? settings.pushNightBefore === true
+                    : settings[kind.key] !== false;
                 const switchRow = (
                   <label
                     key={kind.key}
@@ -202,9 +215,11 @@ export function PushNotificationsSection() {
                   >
                     <span className="flex min-w-0 flex-col gap-0.5">
                       {kind.label}
-                      <span className="font-normal text-zinc-500 dark:text-zinc-500">
-                        {kind.detail}
-                      </span>
+                      {kind.detail && (
+                        <span className="font-normal text-zinc-500 dark:text-zinc-500">
+                          {kind.detail}
+                        </span>
+                      )}
                     </span>
                     <input
                       type="checkbox"
@@ -216,6 +231,30 @@ export function PushNotificationsSection() {
                     />
                   </label>
                 );
+                if (kind.key === "pushNightBefore") {
+                  if (!checked) return switchRow;
+                  return (
+                    <div key={kind.key} className="flex flex-col gap-1">
+                      {switchRow}
+                      <button
+                        type="button"
+                        data-ripple
+                        onClick={() => setNightBeforeOpen(true)}
+                        className="ml-3 flex min-h-11 items-center justify-between gap-3 border-l border-zinc-200 pl-3 text-left text-xs font-medium dark:border-zinc-800"
+                      >
+                        Remind at
+                        <span className="flex items-center gap-0.5 font-normal text-zinc-500 dark:text-zinc-500">
+                          {nightBeforeValue(settings.nightBeforeTime, nightBefore?.smartTime)}
+                          <ChevronRight
+                            className="h-3.5 w-3.5"
+                            strokeWidth={2}
+                            aria-hidden="true"
+                          />
+                        </span>
+                      </button>
+                    </div>
+                  );
+                }
                 if (kind.key !== "pushWhatsNew" || !checked) return switchRow;
                 // Opt back in to a push per deploy (issue #702), as before #668.
                 const everyDeploy = settings.pushWhatsNewEveryDeploy === true;
@@ -255,6 +294,14 @@ export function PushNotificationsSection() {
           )}
 
           {error && <p className="text-xs text-red-600 dark:text-red-500">{error}</p>}
+          {nightBeforeOpen && (
+            <NightBeforeSheet
+              settings={settings}
+              plan={nightBefore}
+              onSave={(patch) => void saveKind(patch)}
+              onClose={() => setNightBeforeOpen(false)}
+            />
+          )}
         </>
       )}
     </div>

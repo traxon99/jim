@@ -373,6 +373,20 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("MCP parity with the app (#435)"
     const eager = await updateSettings(context, { pushWhatsNewEveryDeploy: true });
     expect(eager.changed).toEqual(["pushWhatsNewEveryDeploy"]);
     expect(eager.settings.pushWhatsNewEveryDeploy).toBe(true);
+    // Tomorrow's workout (issue #1036) starts off, on Smart, with PRP targets.
+    expect(await getSettings(context)).toMatchObject({
+      pushNightBefore: false,
+      nightBeforeTime: null,
+      nightBeforePrp: true,
+    });
+    const nightly = await updateSettings(context, {
+      pushNightBefore: true,
+      nightBeforeTime: "20:30",
+    });
+    expect(nightly.changed.sort()).toEqual(["nightBeforeTime", "pushNightBefore"]);
+    expect(nightly.settings).toMatchObject({ pushNightBefore: true, nightBeforeTime: "20:30" });
+    const smart = await updateSettings(context, { nightBeforeTime: null });
+    expect(smart.settings.nightBeforeTime).toBeNull();
     await expect(updateSettings(context, { dprDefaultRepLow: 20 })).rejects.toThrow(/above/);
     await expect(updateSettings(context, {})).rejects.toThrow(/Nothing to change/);
   });

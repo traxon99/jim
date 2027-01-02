@@ -307,6 +307,13 @@ export const users = pgTable(
     // What's new on every deploy with a new note instead of at most once a
     // day (issue #702). Off unless the user picks it.
     pushWhatsNewEveryDeploy: boolean("push_whats_new_every_deploy").notNull().default(false),
+    // "Tomorrow's workout" the night before a program day (issue #1036). Off
+    // unless the user picks it. `nightBeforeTime` is "HH:MM" local time, or
+    // null for Smart (from when they usually lift); the phone works out each
+    // reminder and hands them to the server (night_before_pushes below).
+    pushNightBefore: boolean("push_night_before").notNull().default(false),
+    nightBeforeTime: text("night_before_time"),
+    nightBeforePrp: boolean("night_before_prp").notNull().default(true),
     // When the user finished or skipped the setup walkthrough (issue #464).
     // Null means a new user who hasn't seen it yet; existing rows were
     // backfilled so only new sign-ups get it.
@@ -1394,6 +1401,36 @@ export const workoutIdlePushes = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [...ownRowPolicies("workout_idle_pushes", table.userId)],
+).enableRLS();
+
+// ---------------------------------------------------------------------------
+// night_before_pushes — the week's "Tomorrow's workout" reminders (issue
+// #1036), one per user and training day. The phone computes them from its
+// local program, sessions and sick days and posts the whole list; POST
+// /api/push/night-before replaces the user's rows and schedules a delayed
+// callback for each new or moved one. A callback only sends while its row
+// still holds the same `remind_at` (ADR-014), then deletes it.
+// ---------------------------------------------------------------------------
+
+export const nightBeforePushes = pgTable(
+  "night_before_pushes",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** The training day the reminder is for, YYYY-MM-DD local. */
+    forDay: date("for_day").notNull(),
+    routineId: uuid("routine_id"),
+    endpoint: text("endpoint").notNull(),
+    remindAt: timestamp("remind_at", { withTimezone: true }).notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.forDay] }),
+    ...ownRowPolicies("night_before_pushes", table.userId),
+  ],
 ).enableRLS();
 
 // ---------------------------------------------------------------------------
