@@ -33,7 +33,7 @@ async function loadWindowPrs(tx: DbOrTx, exerciseIds: readonly string[]) {
     .from(sessionExercises)
     .where(inArray(sessionExercises.exerciseId, [...new Set(exerciseIds)]));
   if (historyExercises.length === 0) return new Map();
-  const [historySessions, historySets, exerciseRows] = await Promise.all([
+  const [historySessions, historySets, exerciseRows, prRows] = await Promise.all([
     tx
       .select({ id: sessions.id, deletedAt: sessions.deletedAt })
       .from(sessions)
@@ -55,12 +55,23 @@ async function loadWindowPrs(tx: DbOrTx, exerciseIds: readonly string[]) {
       })
       .from(exercises)
       .where(inArray(exercises.id, [...new Set(exerciseIds)])),
+    tx
+      .select({
+        setId: personalRecords.setId,
+        kind: personalRecords.kind,
+        exerciseId: personalRecords.exerciseId,
+        deletedAt: personalRecords.deletedAt,
+      })
+      .from(personalRecords)
+      .where(inArray(personalRecords.exerciseId, [...new Set(exerciseIds)])),
   ]);
   return windowPrsFromRows({
     sessions: historySessions,
     sessionExercises: historyExercises,
     sets: historySets,
     exercises: exerciseRows,
+    // A set with a visible all-time PR is that PR, never also a window PR.
+    personalRecords: prRows,
   });
 }
 
@@ -207,9 +218,7 @@ export async function getWorkout(context: UserContext, sessionId: string) {
             calibration: set.calibration,
             completedAt: set.completedAt.toISOString(),
             prKinds: prKindsBySetId.get(set.id) ?? [],
-            windowPr: windowPrOutput(
-              prKindsBySetId.has(set.id) ? undefined : windowPrs.get(set.id),
-            ),
+            windowPr: windowPrOutput(windowPrs.get(set.id)),
           })),
       })),
     };

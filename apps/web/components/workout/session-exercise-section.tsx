@@ -209,11 +209,14 @@ export function SessionExerciseSection({
   const [prsBySetId, setPrsBySetId] = useState<Map<string, PrCandidate[]>>(new Map());
   // 30/60/90 day PRs logged this workout (issue #1038), and the latest one for the capsule.
   const [windowPrsBySetId, setWindowPrsBySetId] = useState<Map<string, WindowPr>>(new Map());
-  const [latestWindowPr, setLatestWindowPr] = useState<WindowPr | null>(null);
+  // Keyed by the set that earned it: the capsule goes with that set (delete, unlog, edit).
+  const [latestWindowPr, setLatestWindowPr] = useState<{ setId: string; pr: WindowPr } | null>(
+    null,
+  );
   function noteWindowPr(setId: string, prs: PrCandidate[], windowPr: WindowPr | null) {
     if (windowPr) {
       setWindowPrsBySetId((map) => new Map(map).set(setId, windowPr));
-      setLatestWindowPr(windowPr);
+      setLatestWindowPr({ setId, pr: windowPr });
     } else if (prs.some((pr) => isVisiblePrKind(pr.kind))) {
       setLatestWindowPr(null);
     }
@@ -753,6 +756,9 @@ export function SessionExerciseSection({
       ? windowPrsBySetId.get(tombstone.supersedesId)
       : undefined;
     if (windowPr) setWindowPrsBySetId((map) => new Map(map).set(restored.id, windowPr));
+    if (windowPr && latestWindowPr?.setId === tombstone.supersedesId) {
+      setLatestWindowPr({ setId: restored.id, pr: windowPr });
+    }
   }
 
   // The plan edits read the row fresh, so two quick taps both count.
@@ -1137,7 +1143,9 @@ export function SessionExerciseSection({
         </div>
       )}
 
-      {latestWindowPr && <WindowPrCapsule pr={latestWindowPr} units={settings.units} />}
+      {latestWindowPr && sets.some((set) => set.id === latestWindowPr.setId) && (
+        <WindowPrCapsule pr={latestWindowPr.pr} units={settings.units} />
+      )}
 
       <SessionSetTable
         fieldId={fieldId}

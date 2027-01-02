@@ -182,8 +182,9 @@ export function PrList() {
         sessionExercises: rawSessionExercises ?? [],
         sets: rawSets ?? [],
         exercises: exercises ?? [],
+        personalRecords: rawPersonalRecords ?? [],
       }),
-    [rawSessions, rawSessionExercises, rawSets, exercises],
+    [rawSessions, rawSessionExercises, rawSets, exercises, rawPersonalRecords],
   );
   const windowThisMonth = useMemo(() => {
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();

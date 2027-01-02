@@ -14,7 +14,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a workout's 30/60/90 day PRs (#
     context = testContext(USER_A);
     await admin`
       INSERT INTO exercises (slug, name, tracking_type, primary_muscles)
-      VALUES ('barbell-row', 'Barbell Row', 'weight_reps', '{lats}')
+      VALUES ('barbell-row', 'Barbell Row', 'weight_reps', '{lats}'),
+        ('leg-press', 'Leg Press', 'weight_reps', '{quadriceps}')
     `;
   });
 
@@ -42,11 +43,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("a workout's 30/60/90 day PRs (#
 
   it("leaves an all-time PR's window empty", async () => {
     const best = await logPastWorkout(context, {
-      startedAt: "2027-01-02T17:00:00Z",
+      startedAt: "2027-01-01T20:00:00Z",
       exercises: row(195),
     });
     const set = (await getWorkout(context, best.id)).exercises[0]?.sets[0];
     expect(set?.prKinds).toContain("1rm");
     expect(set?.windowPr).toBeNull();
+  });
+
+  it("still marks a set whose only all-time PR is a hidden kind (volume)", async () => {
+    const press = (weight: number, reps: number) => [
+      { exercise: "leg press", sets: [{ weight, reps }] },
+    ];
+    await logPastWorkout(context, { startedAt: "2026-08-14T17:00:00Z", exercises: press(300, 5) });
+    await logPastWorkout(context, { startedAt: "2026-11-20T17:00:00Z", exercises: press(250, 5) });
+    const today = await logPastWorkout(context, {
+      startedAt: "2027-01-01T18:00:00Z",
+      exercises: press(200, 15),
+    });
+    const set = (await getWorkout(context, today.id)).exercises[0]?.sets[0];
+    expect(set?.prKinds).toContain("volume");
+    expect(set?.windowPr).toMatchObject({ days: 90, kind: "1rm" });
   });
 });

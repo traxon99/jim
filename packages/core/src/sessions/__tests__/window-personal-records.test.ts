@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { estimateOneRepMax } from "../../one-rep-max";
-import { detectWindowPr, windowPersonalRecords } from "../window-personal-records";
+import {
+  detectWindowPr,
+  windowPersonalRecords,
+  windowPrsFromRows,
+} from "../window-personal-records";
 
 const LOADED = { repsAtWeight: false };
 const BODYWEIGHT = { repsAtWeight: true };
@@ -78,5 +82,47 @@ describe("windowPersonalRecords", () => {
     expect([...prs.keys()]).toEqual(["b", "c"]);
     expect(prs.get("b")?.days).toBe(90);
     expect(prs.get("c")?.days).toBe(90);
+  });
+});
+
+describe("windowPrsFromRows", () => {
+  const sessions = [{ id: "w", deletedAt: null }];
+  const sessionExercises = [{ id: "se", sessionId: "w", exerciseId: "dip", deletedAt: null }];
+  const row = (id: string, weight: number, reps: number, days: number) => ({
+    id,
+    supersedesId: null,
+    sessionExerciseId: "se",
+    kind: "working",
+    weight: String(weight),
+    reps,
+    completedAt: daysAgo(days),
+    deletedAt: null,
+  });
+  const sets = [row("old", 90, 8, 140), row("mid", 45, 8, 20), row("new", 60, 12, 0)];
+  const exercises = [
+    { id: "dip", category: "strength" as const, trackingType: "weighted_bodyweight" },
+  ];
+
+  it("finds window PRs across the rows", () => {
+    expect([...windowPrsFromRows({ sessions, sessionExercises, sets, exercises }).keys()]).toEqual([
+      "mid",
+      "new",
+    ]);
+  });
+
+  it("leaves out a set that holds a visible all-time PR", () => {
+    const personalRecords = [
+      { setId: "new", kind: "reps_at_weight" as const, exerciseId: "dip", deletedAt: null },
+    ];
+    const prs = windowPrsFromRows({ sessions, sessionExercises, sets, exercises, personalRecords });
+    expect([...prs.keys()]).toEqual(["mid"]);
+  });
+
+  it("still marks a set whose only PR is a hidden kind", () => {
+    const personalRecords = [
+      { setId: "new", kind: "volume" as const, exerciseId: "dip", deletedAt: null },
+    ];
+    const prs = windowPrsFromRows({ sessions, sessionExercises, sets, exercises, personalRecords });
+    expect(prs.has("new")).toBe(true);
   });
 });

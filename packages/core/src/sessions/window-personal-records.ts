@@ -2,7 +2,14 @@ import { deletedSessionExerciseIds } from "../history/deleted-sessions";
 import { estimateOneRepMax } from "../one-rep-max";
 import { resolveCurrentRows } from "../sync/supersede";
 import { type ExerciseCategory, isCardioExercise, isWarmupExercise } from "../warmups/category";
-import { type DetectOptions, type WeightRepsSet, tracksRepsAtWeight } from "./personal-records";
+import {
+  type DetectOptions,
+  type PrKind,
+  type WeightRepsSet,
+  isVisiblePr,
+  repsAtWeightExerciseIds,
+  tracksRepsAtWeight,
+} from "./personal-records";
 
 /**
  * 30, 60 and 90 day PRs (issue #1038): small wins between all-time PRs. A
@@ -137,6 +144,16 @@ export function windowPrsFromRows(rows: {
     category?: ExerciseCategory | null;
     trackingType?: string | null;
   }[];
+  /**
+   * The lifts' stored PR rows: a set with a visible all-time PR
+   * (`isVisiblePr`) is that PR, never also a window PR.
+   */
+  personalRecords?: readonly {
+    setId: string | null;
+    kind: PrKind;
+    exerciseId: string;
+    deletedAt: Date | null;
+  }[];
 }): Map<string, SetWindowPr> {
   const exerciseById = new Map(rows.exercises.map((exercise) => [exercise.id, exercise]));
   const deleted = deletedSessionExerciseIds(rows.sessions, rows.sessionExercises);
@@ -164,11 +181,19 @@ export function windowPrsFromRows(rows: {
     else byExercise.set(exerciseId, [entry]);
   }
 
+  const repsExerciseIds = repsAtWeightExerciseIds(rows.exercises);
+  const visiblePrSetIds = new Set(
+    (rows.personalRecords ?? []).flatMap((pr) =>
+      !pr.deletedAt && pr.setId && isVisiblePr(pr, repsExerciseIds) ? [pr.setId] : [],
+    ),
+  );
+
   const result = new Map<string, SetWindowPr>();
   for (const [exerciseId, sets] of byExercise) {
     const repsAtWeight = tracksRepsAtWeight(exerciseById.get(exerciseId)?.trackingType);
     const completedAt = new Map(sets.map((set) => [set.id, set.completedAt]));
     for (const [setId, pr] of windowPersonalRecords(sets, { repsAtWeight })) {
+      if (visiblePrSetIds.has(setId)) continue;
       result.set(setId, {
         ...pr,
         exerciseId,

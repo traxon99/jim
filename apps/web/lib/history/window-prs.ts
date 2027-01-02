@@ -23,19 +23,21 @@ export async function loadWindowPrs(
     .anyOf([...exerciseIds])
     .toArray();
   if (sessionExercises.length === 0) return new Map();
-  const [sessions, sets, exercises] = await Promise.all([
+  const [sessions, sets, exercises, personalRecords] = await Promise.all([
     database.sessions.bulkGet([...new Set(sessionExercises.map((se) => se.sessionId))]),
     database.sets
       .where("sessionExerciseId")
       .anyOf(sessionExercises.map((se) => se.id))
       .toArray(),
     database.exercises.bulkGet([...exerciseIds]),
+    database.personalRecords.filter((pr) => exerciseIds.includes(pr.exerciseId)).toArray(),
   ]);
   return windowPrsFromRows({
     sessions: sessions.filter((session) => session != null),
     sessionExercises,
     sets,
     exercises: exercises.filter((exercise) => exercise != null),
+    personalRecords,
   });
 }
 
