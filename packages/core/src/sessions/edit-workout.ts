@@ -1,6 +1,11 @@
 import type { SessionIntensity } from "../dpr/decide";
 import { resolveCurrentRows } from "../sync/supersede";
-import { type PrCandidate, computePriorBests, detectPersonalRecords } from "./personal-records";
+import {
+  EMPTY_PRIOR_BESTS,
+  type PrCandidate,
+  detectPersonalRecords,
+  foldIntoPriorBests,
+} from "./personal-records";
 import { RPE_MAX, RPE_MIN } from "./rpe";
 import { setValuesProblem } from "./set-limits";
 
@@ -586,19 +591,21 @@ export function recomputePersonalRecords<P extends ExistingPr>(
 
   const wanted = new Map<string, { setId: string; candidate: PrCandidate; achievedAt: Date }>();
   if (input.eligible) {
-    history.forEach((set, index) => {
-      if (set.completedAt.getTime() < fromMs) return;
-      const prior = computePriorBests(history.slice(0, index));
-      for (const candidate of detectPersonalRecords(set, prior, {
-        repsAtWeight: input.repsAtWeight,
-      })) {
-        wanted.set(`${set.id}|${candidate.kind}`, {
-          setId: set.id,
-          candidate,
-          achievedAt: set.completedAt,
-        });
+    const prior = { ...EMPTY_PRIOR_BESTS, repsAtWeight: {} };
+    for (const set of history) {
+      if (set.completedAt.getTime() >= fromMs) {
+        for (const candidate of detectPersonalRecords(set, prior, {
+          repsAtWeight: input.repsAtWeight,
+        })) {
+          wanted.set(`${set.id}|${candidate.kind}`, {
+            setId: set.id,
+            candidate,
+            achievedAt: set.completedAt,
+          });
+        }
       }
-    });
+      foldIntoPriorBests(prior, set);
+    }
   }
 
   const completedAtById = new Map(history.map((set) => [set.id, set.completedAt.getTime()]));

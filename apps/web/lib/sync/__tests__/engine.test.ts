@@ -340,7 +340,7 @@ describe("an expired session (#487)", () => {
   it("keeps the cursor and reports error when a pull answers with HTML", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("<html></html>", { status: 200 }));
 
-    await expect(pullChanges(testDb, fetchMock)).resolves.toBeUndefined();
+    await expect(pullChanges(testDb, fetchMock)).resolves.toBe(false);
     expect((await testDb.syncMeta.get("meta"))?.cursor).toBe(0);
     expect(getSyncStatus()).toEqual({ kind: "error", count: 0 });
   });

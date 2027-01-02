@@ -175,6 +175,8 @@ export interface SyncMetaRow {
    * adds one the cursor starts over to fetch that table's existing rows.
    */
   schemaVersion?: number;
+  /** When this device last re-checked every stored PR (issue #1041), epoch ms. */
+  prsHealedAt?: number;
 }
 
 /**

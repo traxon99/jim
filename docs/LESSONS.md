@@ -130,7 +130,9 @@ Answer each one that your diff touches. If you can't verify one from here, say s
       (`kind === "warmup"`), warm-up exercises and non-strength exercises (filter where sets are
       loaded). A set counts when it has reps **or** seconds (#395, #494, #513, #516).
 - [ ] Counting PRs? Use `countVisiblePrs`. Estimating a 1RM? Reps cap at `MAX_ESTIMATE_REPS`.
-      Writing history into the past? Re-check the PR rows after it (#510, #537, #538).
+      Writing history into the past, or superseding, deleting or restoring a set anywhere? Re-check
+      the PR rows after it in the same transaction (`writeSetAndRecheckPrs` / `recheckPrs`), never
+      a bare `mutate("sets", …)` (#510, #537, #538, #1041).
 - [ ] Creating or editing an exercise (app form or MCP)? A strength exercise must keep at least one
       primary muscle (`muscleTagsError`), and a muscle is primary or secondary, never both
       (`withoutPrimary`). Holds are `time`, not reps (#456, #643).
