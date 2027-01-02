@@ -148,7 +148,7 @@ function Distance({
                       : normalizeDecimalInput(event.target.value);
                     updateLiveCardio((state) => ({ ...state, typedDistance: text }));
                   }}
-                  className="w-full min-w-0 border-b-2 border-zinc-900/15 bg-transparent outline-none placeholder:text-zinc-400 focus:border-(--sport) dark:border-white/20"
+                  className="w-full min-w-0 border-b-2 border-zinc-900/15 bg-transparent text-[34px]! leading-tight outline-none placeholder:text-zinc-400 focus:border-(--sport) dark:border-white/20"
                 />
                 <Unit>{cardioDistanceUnitLabel(profile, unit)}</Unit>
               </>
