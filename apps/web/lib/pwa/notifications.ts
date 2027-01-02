@@ -28,7 +28,7 @@ export const NOTIFICATION_BADGE_URL = "/icons/badge";
  * `shouldSendReleasePush`).
  */
 export const LATEST_RELEASE_NOTE =
-  "Turn on Tomorrow's workout in Notifications to get a heads-up the night before each program day.";
+  "Beat your best from the last 30, 60 or 90 days and the set earns a bronze, silver or gold PR plate.";
 
 /** At most one "What's new" push per this long (issue #668). */
 export const RELEASE_PUSH_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;

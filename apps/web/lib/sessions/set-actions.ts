@@ -5,10 +5,13 @@ import { getDeviceId } from "@/lib/sync/engine";
 import {
   type PrCandidate,
   type SetValuesToCheck,
+  type WindowPr,
   computePriorBests,
   deletedSessionExerciseIds,
   detectPersonalRecords,
+  detectWindowPr,
   isCardioExercise,
+  isVisiblePrKind,
   isWarmupExercise,
   resolveCurrentRows,
   restTakenSeconds,
@@ -21,7 +24,7 @@ async function historicalWeightReps(
   database: JimDatabase,
   exerciseId: string,
   excludeSetId?: string,
-): Promise<{ weight: number | null; reps: number | null }[]> {
+): Promise<{ weight: number | null; reps: number | null; completedAt: Date }[]> {
   const sessionExercises = await database.sessionExercises
     .where("exerciseId")
     .equals(exerciseId)
@@ -43,7 +46,11 @@ async function historicalWeightReps(
     .toArray();
   return resolveCurrentRows(rawSets)
     .filter((set) => !set.deletedAt && set.kind !== "warmup" && set.id !== excludeSetId)
-    .map((set) => ({ weight: set.weight == null ? null : Number(set.weight), reps: set.reps }));
+    .map((set) => ({
+      weight: set.weight == null ? null : Number(set.weight),
+      reps: set.reps,
+      completedAt: set.completedAt,
+    }));
 }
 
 async function detectAndRecordPrs(
@@ -54,11 +61,15 @@ async function detectAndRecordPrs(
   repsAtWeight: boolean,
   deviceId: string,
   now: Date,
-): Promise<PrCandidate[]> {
+): Promise<{ prs: PrCandidate[]; windowPr: WindowPr | null }> {
   const history = await historicalWeightReps(database, exerciseId, set.id);
   const prior = computePriorBests(history);
   const candidate = { weight: set.weight == null ? null : Number(set.weight), reps: set.reps };
   const prs = detectPersonalRecords(candidate, prior, { repsAtWeight });
+  // A 30/60/90 day PR (issue #1038) only when the set shows no all-time PR.
+  const windowPr = prs.some((pr) => isVisiblePrKind(pr.kind))
+    ? null
+    : detectWindowPr({ ...candidate, completedAt: set.completedAt }, history, { repsAtWeight });
 
   for (const pr of prs) {
     const record: PersonalRecordRow = {
@@ -77,7 +88,7 @@ async function detectAndRecordPrs(
     await mutate("personalRecords", record, database);
   }
 
-  return prs;
+  return { prs, windowPr };
 }
 
 interface RestBefore {
@@ -183,6 +194,8 @@ export interface CompleteSetInput {
 export interface CompleteSetResult {
   set: SetRow;
   prs: PrCandidate[];
+  /** The 30/60/90 day PR the set earned, when it's no all-time PR (issue #1038). */
+  windowPr: WindowPr | null;
 }
 
 /**
@@ -228,9 +241,11 @@ export async function completeSet(
   // Cardio's records (longest distance/time, fastest pace) are computed
   // from set history where they're shown (issue #423), not stored as PRs.
   const exerciseIsCardio = exercise != null && isCardioExercise(exercise);
-  if (exerciseIsWarmup || exerciseIsCardio || set.kind === "warmup") return { set, prs: [] };
+  if (exerciseIsWarmup || exerciseIsCardio || set.kind === "warmup") {
+    return { set, prs: [], windowPr: null };
+  }
 
-  const prs = await detectAndRecordPrs(
+  const { prs, windowPr } = await detectAndRecordPrs(
     database,
     input.userId,
     input.exerciseId,
@@ -239,7 +254,7 @@ export async function completeSet(
     deviceId,
     now,
   );
-  return { set, prs };
+  return { set, prs, windowPr };
 }
 
 export interface EditSetInput {

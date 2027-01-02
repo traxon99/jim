@@ -3,6 +3,7 @@
 import type { SetRow as SetRowEntity } from "@/lib/db/schema";
 import { needsRpeNudge } from "@/lib/dpr/calls";
 import type { SetKind } from "@/lib/sessions/set-kinds";
+import type { PrWindowDays } from "@jim/core";
 import type { ReactNode } from "react";
 import { RpeInfoMenu } from "./rpe-info-menu";
 import type { SessionSetTableSizes } from "./session-set-ui";
@@ -24,6 +25,8 @@ interface Props {
   nextLabel: string;
   justLoggedId: string | null;
   prSetIds: ReadonlySet<string>;
+  /** Sets that earned a 30/60/90 day PR this workout, and which window (issue #1038). */
+  windowPrDays?: ReadonlyMap<string, PrWindowDays>;
   sizes: SessionSetTableSizes;
   /** The Weight column's heading: the user's unit ("lb" or "kg"). */
   weightLabel: string;
@@ -62,6 +65,7 @@ export function SessionSetTable({
   nextLabel,
   justLoggedId,
   prSetIds,
+  windowPrDays,
   sizes,
   weightLabel,
   kindFor,
@@ -101,6 +105,7 @@ export function SessionSetTable({
         set={set}
         label={label}
         isPr={set.kind !== "warmup" && prSetIds.has(set.id)}
+        windowPrDays={set.kind === "warmup" ? null : (windowPrDays?.get(set.id) ?? null)}
         rpeNudge={needsRpeNudge(hasDpr, set)}
         showRpe={showRpe}
         showSetTypes={showSetTypes}

@@ -4,9 +4,9 @@ import { Check } from "@/components/icons/solar";
 import type { SetRow as SetRowEntity } from "@/lib/db/schema";
 import type { SetKind } from "@/lib/sessions/set-kinds";
 import { type SetField, formatSetValue, setFieldEditPatch } from "@/lib/workout/set-field-edit";
-import { normalizeDecimalInput } from "@jim/core";
+import { type PrWindowDays, normalizeDecimalInput } from "@jim/core";
 import { useEffect, useRef, useState } from "react";
-import { PrBadge } from "./pr-badge";
+import { PrBadge, WindowPrPlate } from "./pr-badge";
 import { canUnlogSet } from "./session-set-ui";
 import { SetKindMenu } from "./set-kind-menu";
 import { SwipeDeleteReveal, useSwipeToDelete } from "./use-swipe-to-delete";
@@ -16,6 +16,8 @@ interface Props {
   /** The Set column's label: the set's number, or "W" for a warm-up. */
   label: string;
   isPr: boolean;
+  /** The 30/60/90 day PR the set earned (issue #1038), shown when it's no all-time PR. */
+  windowPrDays?: PrWindowDays | null;
   /** A focused lift's working set logged without RPE doesn't count for DPR (issue #212). */
   rpeNudge?: boolean;
   /** False in Simple mode without PRP (issue #464): the RPE column is left out. */
@@ -168,6 +170,7 @@ export function SetRow({
   set,
   label,
   isPr,
+  windowPrDays = null,
   rpeNudge = false,
   showRpe = true,
   showSetTypes = true,
@@ -251,6 +254,9 @@ export function SetRow({
       <td className={`relative ${sizes.cell}`}>
         <div className="font-medium">{editable("weight", "weight", set.weight)}</div>
         {isPr && editingField !== "weight" && <PrBadge className="absolute top-0.5 right-0.5" />}
+        {!isPr && windowPrDays != null && editingField !== "weight" && (
+          <WindowPrPlate days={windowPrDays} className="absolute top-0.5 right-0.5" />
+        )}
       </td>
       <td className={sizes.cell}>{editable("reps", "reps", set.reps)}</td>
       {showRpe && (

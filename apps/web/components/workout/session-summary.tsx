@@ -13,9 +13,11 @@ import { RoutineIconTileById } from "@/components/routines/routine-icon-by-id";
 import { AchievementShareButton } from "@/components/share-card/achievement-share-button";
 import { WorkoutPhotoButton } from "@/components/share-card/workout-photo-editor";
 import { PostWorkoutInsights } from "@/components/workout/post-workout-insights";
+import { WindowPrPlate } from "@/components/workout/pr-badge";
 import { SaveRoutineChangesCard } from "@/components/workout/save-routine-changes-card";
 import { ShareWorkoutButton } from "@/components/workout/share-workout-button";
 import { StravaPostRow } from "@/components/workout/strava-post-row";
+import { windowPrValue } from "@/components/workout/window-pr-capsule";
 import {
   type RoutineExerciseRow,
   type SessionExerciseRow,
@@ -33,9 +35,11 @@ import {
 } from "@/lib/friends/post-drafts";
 import {
   buildSessionDetailExercises,
+  countWindowPrs,
   summaryInputSets,
 } from "@/lib/history/session-detail-entries";
 import { useAchievements } from "@/lib/history/use-achievements";
+import { useWindowPrs } from "@/lib/history/window-prs";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
 import { showsTempo } from "@/lib/settings/features";
 import { type CardExtras, workoutCardInput } from "@/lib/share-card/build";
@@ -44,6 +48,7 @@ import { PR_KIND_LABELS, buildSummaryExerciseRows } from "@/lib/workout/summary-
 import { useSessionCardioRecords } from "@/lib/workout/use-session-cardio-records";
 import {
   type PrKind,
+  type WindowPr,
   achievementsEarnedInSession,
   distanceUnitFor,
   isVisiblePr,
@@ -77,6 +82,14 @@ interface PrHighlight {
   /** The record it beat, or null for a first. */
   previous: number | null;
   /** The set that set it, "195 × 8". */
+  set: string | null;
+}
+
+/** A lift whose best set this workout was a 30/60/90 day PR rather than an all-time one. */
+interface WindowPrHighlight {
+  exerciseId: string;
+  exerciseName: string;
+  pr: WindowPr;
   set: string | null;
 }
 
@@ -158,6 +171,7 @@ export function SessionSummary({ session, sessionExercises }: Props) {
     [session.routineId],
   );
   const dprContext = useDprContext();
+  const windowPrs = useWindowPrs(sessionExercises.map((se) => se.exerciseId));
 
   const sets = useMemo(
     () => resolveCurrentRows(rawSets ?? []).filter((set) => !set.deletedAt),
@@ -180,8 +194,9 @@ export function SessionSummary({ session, sessionExercises }: Props) {
         rawExercises ?? [],
         rawSets ?? [],
         rawPersonalRecords ?? [],
+        windowPrs,
       ),
-    [session.id, sessionExercises, rawExercises, rawSets, rawPersonalRecords],
+    [session.id, sessionExercises, rawExercises, rawSets, rawPersonalRecords, windowPrs],
   );
 
   const summary = useMemo(
@@ -190,7 +205,8 @@ export function SessionSummary({ session, sessionExercises }: Props) {
         summaryInputSets(exerciseGroups),
         session.startedAt,
         session.endedAt ?? new Date(),
-        sessionPrs.length,
+        // 30/60/90 day PRs count too (issue #1038).
+        sessionPrs.length + countWindowPrs(exerciseGroups),
       ),
     [exerciseGroups, session.startedAt, session.endedAt, sessionPrs.length],
   );
@@ -261,6 +277,37 @@ export function SessionSummary({ session, sessionExercises }: Props) {
     return result;
   }, [exerciseGroups, sessionPrs, rawPersonalRecords, setIds]);
 
+  // Lifts with no all-time PR today but a window PR: their longest window's best set.
+  const windowHighlights = useMemo<WindowPrHighlight[]>(() => {
+    const prLifts = new Set(sessionPrs.map((pr) => pr.exerciseId));
+    const result: WindowPrHighlight[] = [];
+    for (const group of exerciseGroups) {
+      if (prLifts.has(group.exerciseId)) continue;
+      let best: (typeof group.sets)[number] | null = null;
+      for (const set of group.sets) {
+        if (!set.windowPr) continue;
+        if (
+          !best?.windowPr ||
+          set.windowPr.days > best.windowPr.days ||
+          (set.windowPr.days === best.windowPr.days && set.windowPr.value > best.windowPr.value)
+        ) {
+          best = set;
+        }
+      }
+      if (!best?.windowPr) continue;
+      result.push({
+        exerciseId: group.exerciseId,
+        exerciseName: group.exerciseName,
+        pr: best.windowPr,
+        set:
+          best.weight != null && best.reps != null
+            ? `${formatNumber(best.weight)} × ${best.reps}`
+            : null,
+      });
+    }
+    return result;
+  }, [exerciseGroups, sessionPrs]);
+
   const nextCalls = useMemo(() => {
     const calls = new Map<string, DprCallInfo>();
     if (!dprContext) return calls;
@@ -307,7 +354,10 @@ export function SessionSummary({ session, sessionExercises }: Props) {
   const volume = compactVolume(summary.totalVolume);
   const units = settings.units;
   const prCount = summary.prCount + (cardioRecords?.length ?? 0);
-  const prLiftIds = new Set(sessionPrs.map((pr) => pr.exerciseId));
+  const prLiftIds = new Set([
+    ...sessionPrs.map((pr) => pr.exerciseId),
+    ...windowHighlights.map((highlight) => highlight.exerciseId),
+  ]);
 
   return (
     <main className="route-fade flex flex-1 flex-col gap-4 px-4 py-4">
@@ -365,7 +415,10 @@ export function SessionSummary({ session, sessionExercises }: Props) {
 
           <FinishHeartRate session={session} />
 
-          {(prHighlights.length > 0 || earned.length > 0 || (cardioRecords?.length ?? 0) > 0) && (
+          {(prHighlights.length > 0 ||
+            windowHighlights.length > 0 ||
+            earned.length > 0 ||
+            (cardioRecords?.length ?? 0) > 0) && (
             <ul
               aria-label="Highlights"
               className="surface allow-pwa-select divide-y divide-zinc-900/10 py-1 dark:divide-white/10"
@@ -403,6 +456,27 @@ export function SessionSummary({ session, sessionExercises }: Props) {
                   </li>
                 );
               })}
+              {windowHighlights.map((highlight) => (
+                <li
+                  key={`window-${highlight.exerciseId}`}
+                  className="flex min-h-[60px] items-center gap-3 py-2.5 pr-4 pl-4"
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-400/20">
+                    <WindowPrPlate days={highlight.pr.days} size="md" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">
+                      {highlight.exerciseName} {PR_KIND_LABELS[highlight.pr.kind]}
+                    </p>
+                    <p className="truncate text-sm text-zinc-500 tabular-nums">
+                      {highlight.set ? `${highlight.set} · ` : ""}
+                      {windowPrValue(highlight.pr.value, highlight.pr.kind)}
+                      {highlight.pr.kind === "1rm" ? ` ${units}` : ""} · All-time{" "}
+                      {windowPrValue(highlight.pr.allTimeBest, highlight.pr.kind)}
+                    </p>
+                  </div>
+                </li>
+              ))}
               {cardioRecords?.map((record) => {
                 const Icon = CARDIO_SPORT_ICON[record.kind];
                 return (
