@@ -293,9 +293,18 @@ export function CardioExerciseSection({
   // Stopping, here or on the pill, logs the set. A machine's distance still
   // has to be typed, so without one the time waits in its box for the ✓.
   const takenRef = useRef<number | null>(null);
+  // ▶ and ✓ wait a second in the spot Stop was, so a double tap on it can't
+  // start a new timer or log the time without its distance (#318).
+  const [justStopped, setJustStopped] = useState(false);
+  useEffect(() => {
+    if (!justStopped) return;
+    const timer = window.setTimeout(() => setJustStopped(false), 1000);
+    return () => window.clearTimeout(timer);
+  }, [justStopped]);
   const takeStopped = () => {
     if (!mine?.stopped || history === undefined || takenRef.current === mine.startedAt) return;
     takenRef.current = mine.startedAt;
+    setJustStopped(true);
     const values = liveCardioValues(mine, Date.now());
     const wait = () => {
       setDistance(cardioDistanceValue(values.distance, unit, profile)?.replace(/,/g, "") ?? "");
@@ -612,7 +621,7 @@ export function CardioExerciseSection({
                 <button
                   type="button"
                   onClick={play}
-                  disabled={live !== null}
+                  disabled={live !== null || justStopped}
                   aria-label={`Start ${profile.setLabel.toLowerCase()} ${nextLabel}`}
                   className={`${sizes.logButton} disabled:opacity-40`}
                 >
@@ -622,7 +631,7 @@ export function CardioExerciseSection({
                 <button
                   type="button"
                   onClick={() => void log()}
-                  disabled={!canLog}
+                  disabled={!canLog || justStopped}
                   aria-label={`Log ${profile.setLabel.toLowerCase()} ${nextLabel}`}
                   className={`${sizes.logButton} disabled:opacity-40`}
                 >

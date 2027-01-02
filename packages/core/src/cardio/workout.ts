@@ -17,6 +17,8 @@ export interface CardioWorkoutSet {
   distance: number | string | null;
   durationSeconds: number | null;
   splitSeconds?: readonly number[] | null;
+  /** Warm-up sets never count, like in every other total. */
+  kind?: string;
 }
 
 export interface CardioWorkoutGroup {
@@ -51,6 +53,10 @@ interface Totals {
   sets: number;
 }
 
+function workingSets(sets: readonly CardioWorkoutSet[]): CardioWorkoutSet[] {
+  return sets.filter((set) => set.kind !== "warmup");
+}
+
 function totals(sets: readonly CardioWorkoutSet[]): Totals {
   const sum: Totals = { distance: 0, seconds: 0, pacedSeconds: 0, pacedDistance: 0, sets: 0 };
   for (const set of sets) {
@@ -76,7 +82,9 @@ export function summarizeCardioWorkout(
   groups: readonly CardioWorkoutGroup[],
   unit: DistanceUnit,
 ): CardioWorkoutSummary | null {
-  const logged = groups.filter((group) => group.sets.length > 0);
+  const logged = groups
+    .map((group) => ({ kind: group.kind, sets: workingSets(group.sets) }))
+    .filter((group) => group.sets.length > 0);
   if (logged.length === 0) return null;
   const byKind = new Map<CardioKind, CardioWorkoutSet[]>();
   for (const group of logged) {
@@ -145,7 +153,7 @@ export function formatCardioTotal(
   unit: DistanceUnit,
 ): string {
   const profile = cardioProfile(kind);
-  const sum = totals(sets);
+  const sum = totals(workingSets(sets));
   const distance = cardioDistanceValue(sum.distance, unit, profile);
   const parts = [
     kind === "boxing" ? `${sum.sets} ${rounds(sum.sets)}` : null,

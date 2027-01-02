@@ -94,7 +94,11 @@ describe("lesson guards", () => {
   });
 
   it("keeps the page still while typing: scrollers with set inputs hold their place (#858)", () => {
-    const holders = ["components/shell-scroller.tsx", "components/workout/focus-view.tsx"];
+    const holders = [
+      "components/shell-scroller.tsx",
+      "components/workout/focus-view.tsx",
+      "components/cardio/live-cardio-screen.tsx",
+    ];
     const missing = holders.filter(
       (file) => !/useKeepScrollOnKeyboard\(/.test(readCode(path.join(webRoot, file))),
     );

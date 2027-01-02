@@ -6,6 +6,8 @@ import { Check, Pause, Play, Square, Trash2 } from "@/components/icons/solar";
 import { playRestAlert } from "@/lib/audio/rest-alert";
 import { logFinishedRounds } from "@/lib/cardio/finish-cardio";
 import { updateLiveCardio, useLiveCardio, useLiveElapsed } from "@/lib/cardio/live-store";
+import { useKeepScrollOnKeyboard } from "@/lib/pwa/use-keep-scroll-on-keyboard";
+import { useHideTabBarForKeyboard } from "@/lib/pwa/use-keyboard-open";
 import {
   type LiveCardio,
   METERS_PER_UNIT,
@@ -308,6 +310,11 @@ export function LiveCardioScreen({
 
   useEffect(() => lockPageScroll(), []);
 
+  // Typing a distance never moves the screen, and the buttons step aside for the keyboard (#858, #729).
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  useKeepScrollOnKeyboard(scrollerRef);
+  const typing = useHideTabBarForKeyboard();
+
   const position = live?.rounds ? roundPositionAt(live.rounds, elapsedMs) : null;
   const stage = position ? `${position.phase}:${position.round}` : null;
   const completed = position?.completed ?? 0;
@@ -386,7 +393,10 @@ export function LiveCardioScreen({
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1">
+      <div
+        ref={scrollerRef}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1"
+      >
         {live.rounds ? (
           <Rounds live={live} elapsedMs={elapsedMs} />
         ) : (
@@ -399,7 +409,9 @@ export function LiveCardioScreen({
           {error}
         </p>
       )}
-      <footer className="grid touch-none grid-cols-3 items-center justify-items-center px-8 pt-4">
+      <footer
+        className={`grid touch-none grid-cols-3 items-center justify-items-center px-8 pt-4 ${typing ? "invisible" : ""}`}
+      >
         <span>
           {paused && !ending && (
             <button

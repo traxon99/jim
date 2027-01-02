@@ -81,6 +81,8 @@ describe("weekBandClass (issue #950)", () => {
 describe("calendar labels for a screen reader (issue #950)", () => {
   it("names a PR day alongside its sick day", () => {
     expect(dayAriaLabel(date, 1, false, true, true)).toMatch(/, 1 workout, PR, sick day$/);
+    // The ring's color alone says which sport (#1040).
+    expect(dayAriaLabel(date, 1, false, false, false, "run")).toMatch(/, 1 workout, run$/);
   });
 
   it("names a met week and the open week's progress", () => {

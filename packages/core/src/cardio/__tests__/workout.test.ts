@@ -67,6 +67,16 @@ describe("summarizeCardioWorkout", () => {
     expect(summary?.stats.at(-1)).toMatchObject({ label: "Avg pace", value: "8:00" });
   });
 
+  it("leaves warm-up sets out", () => {
+    const sets = [
+      { ...set(0.5, 400), kind: "warmup" },
+      { ...set(3, 1500), kind: "working" },
+    ];
+    expect(summarizeCardioWorkout([{ kind: "run", sets }], "mi")?.distance).toBe(3);
+    expect(formatCardioTotal(sets, "run", "mi")).toBe("3 mi · 25:00");
+    expect(summarizeCardioWorkout([{ kind: "run", sets: sets.slice(0, 1) }], "mi")).toBeNull();
+  });
+
   it("is null with nothing logged", () => {
     expect(summarizeCardioWorkout([{ kind: "run", sets: [] }], "mi")).toBeNull();
   });

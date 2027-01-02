@@ -3,6 +3,7 @@
 import { CARDIO_SPORT_COLOR } from "@/components/cardio/cardio-sport";
 import { ChevronLeft, ChevronRight, Flame, Star, Thermometer } from "@/components/icons/solar";
 import {
+  CARDIO_STARTS,
   type CardioKind,
   type TrainingDay,
   type WeekSeal,
@@ -61,12 +62,15 @@ export function dayAriaLabel(
   isSelected: boolean,
   isSick = false,
   hasPr = false,
-  hasCardio = false,
+  cardio?: CardioKind,
 ): string {
   const parts = [LABEL_DATE_FORMAT.format(date)];
   if (sessionCount > 0) parts.push(`${sessionCount} workout${sessionCount === 1 ? "" : "s"}`);
   if (hasPr) parts.push("PR");
-  if (hasCardio) parts.push("cardio");
+  if (cardio) {
+    const sport = CARDIO_STARTS.find((start) => start.kind === cardio);
+    parts.push(sport?.name.toLowerCase() ?? "cardio");
+  }
   if (isSick) parts.push("sick day");
   if (isSelected) parts.push("selected");
   return parts.join(", ");
@@ -246,7 +250,7 @@ export function TrainingCalendarMonth({
                         isSelected,
                         isSick,
                         prDays?.has(key) ?? false,
-                        cardio !== undefined,
+                        cardio,
                       ),
                       weekGroupLabel(seal),
                     ]
