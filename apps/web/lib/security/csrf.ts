@@ -8,6 +8,7 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const CSRF_EXEMPT_PATHS = [
   "/api/push/rest-timer/fire",
   "/api/push/workout-idle/fire",
+  "/api/push/night-before/fire",
   "/api/strava/webhook",
   "/api/strava/post",
 ];
