@@ -1,4 +1,5 @@
 import type { Muscle } from "../exercises/muscles";
+import type { CardioKind } from "./kind";
 
 export interface CardioCatalogEntry {
   slug: string;
@@ -118,4 +119,45 @@ export const CARDIO_EXERCISES: readonly CardioCatalogEntry[] = [
       "Log the total distance and time for each swim, or each interval as its own set.",
     ],
   },
+];
+
+export interface CardioStart {
+  kind: CardioKind;
+  /** On the Cardio sheet's tile. */
+  label: string;
+  /** The workout's name, and "Start run". */
+  name: string;
+  /** Catalog slugs; two when it can be done outside or on a machine. */
+  slug: string;
+  indoor?: { slug: string; label: string };
+}
+
+/** The sports the Cardio sheet on Lift starts (issue #1040), in its order. */
+export const CARDIO_STARTS: readonly CardioStart[] = [
+  {
+    kind: "run",
+    label: "Run",
+    name: "Run",
+    slug: "cardio-running-outdoor",
+    indoor: { slug: "running-treadmill", label: "Treadmill" },
+  },
+  {
+    kind: "ride",
+    label: "Ride",
+    name: "Ride",
+    slug: "bicycling",
+    indoor: { slug: "bicycling-stationary", label: "Stationary" },
+  },
+  {
+    kind: "walk",
+    label: "Walk",
+    name: "Walk",
+    slug: "cardio-walking-outdoor",
+    indoor: { slug: "walking-treadmill", label: "Treadmill" },
+  },
+  { kind: "row", label: "Row", name: "Row", slug: "rowing-stationary" },
+  { kind: "swim", label: "Swim", name: "Swim", slug: "cardio-swimming" },
+  { kind: "stairs", label: "Stairs", name: "Stairs", slug: "stairmaster" },
+  { kind: "boxing", label: "Box", name: "Boxing", slug: "cardio-boxing-bag" },
+  { kind: "rope", label: "Rope", name: "Jump rope", slug: "rope-jumping" },
 ];

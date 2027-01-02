@@ -75,6 +75,8 @@ export async function exerciseHistory(context: UserContext, input: ExerciseHisto
         completedAt: set.completedAt,
         weight: set.weight == null ? null : Number(set.weight),
         reps: set.reps,
+        durationSeconds: set.durationSeconds,
+        distance: set.distance == null ? null : Number(set.distance),
         rpe: set.rpe == null ? null : Number(set.rpe),
         kind: set.kind,
       }));
@@ -106,6 +108,7 @@ export async function exerciseHistory(context: UserContext, input: ExerciseHisto
         restTargetSeconds: set.restTargetSeconds,
         shortRest: isShortRest(set.restSeconds, set.restTargetSeconds),
         workSeconds: set.workSeconds,
+        splitSeconds: set.splitSeconds,
         // A calibration set PRP asked for (issue #912).
         calibration: set.calibration,
         completedAt: set.completedAt.toISOString(),

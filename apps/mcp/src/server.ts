@@ -298,7 +298,7 @@ export function createMcpServer(context: UserContext): McpServer {
     {
       title: "Get workout",
       description:
-        "Full detail for one workout session: every exercise, every set (with rest taken vs target), PRs achieved (each set's `prKinds`, or its `windowPr`: a 30, 60 or 90 day PR, the longest window whose every earlier set it beat while trailing the all-time best, with that best and when it was set), the session's intensity pick, the gym it was at, each exercise's `prpSuggestion` (what PRP suggested when its rows were prefilled: call, weight, target reps, RPE cap, rep range, preset and engine version), and `partner`: a training partner's name and sets when partner mode logged them (never part of the user's own stats).",
+        "Full detail for one workout session: every exercise, every set (with rest taken vs target, and for a GPS-tracked run `splitSeconds`, the seconds each full mile or km took), PRs achieved (each set's `prKinds`, or its `windowPr`: a 30, 60 or 90 day PR, the longest window whose every earlier set it beat while trailing the all-time best, with that best and when it was set), the session's intensity pick, the gym it was at, each exercise's `prpSuggestion` (what PRP suggested when its rows were prefilled: call, weight, target reps, RPE cap, rep range, preset and engine version), and `partner`: a training partner's name and sets when partner mode logged them (never part of the user's own stats).",
       inputSchema: { sessionId: z.string().describe("Session id") },
     },
     handle(({ sessionId }) => getWorkout(context, sessionId)),
@@ -309,7 +309,7 @@ export function createMcpServer(context: UserContext): McpServer {
     {
       title: "Exercise history",
       description:
-        "Every set logged for one exercise over time (with rest taken vs target), plus its per-session estimated-1RM series and its predicted 1RM (from RPE, reps, recent PRs, recency, consistency and trend, with trend per week and confidence) and the prediction after each session.",
+        "Every set logged for one exercise over time (with rest taken vs target; cardio sets carry distance, time and, when GPS tracked them, `splitSeconds` per full mile or km), plus its per-session estimated-1RM series and its predicted 1RM (from RPE, reps, recent PRs, recency, consistency and trend, with trend per week and confidence) and the prediction after each session.",
       inputSchema: {
         exercise: z.string().describe("Exercise name or id"),
         from: z.string().datetime({ offset: true }).optional(),

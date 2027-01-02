@@ -1,6 +1,13 @@
 import type { SessionDetailExercise, SessionDetailSet } from "@/lib/history/session-detail-entries";
+import { cardioOnlySummary } from "@/lib/history/session-detail-entries";
 import { setKindLabel } from "@/lib/sessions/set-kinds";
-import { type DistanceUnit, type SessionSummary, distanceUnitFor, formatTimedSet } from "@jim/core";
+import {
+  type DistanceUnit,
+  type SessionSummary,
+  cardioStatsLine,
+  distanceUnitFor,
+  formatTimedSet,
+} from "@jim/core";
 
 export interface BuildWorkoutShareTextInput {
   name: string | null;
@@ -47,12 +54,16 @@ export function buildWorkoutShareText({
 }: BuildWorkoutShareTextInput): string {
   const minutes = Math.round(summary.durationSeconds / 60);
   const prLabel = `${summary.prCount} PR${summary.prCount === 1 ? "" : "s"}`;
+  const distanceUnit = distanceUnitFor(units === "kg" ? "kg" : "lb");
+  // Cardio on its own says how far and how fast, never "0 lb" (issue #1040).
+  const cardio = cardioOnlySummary(exercises, distanceUnit);
   const lines = [
     name ?? "Workout",
-    `${DATE_FORMAT.format(startedAt)} · ${minutes} min · ${Math.round(summary.totalVolume).toLocaleString("en-US")} ${units} · ${summary.setCount} sets · ${prLabel}`,
+    cardio
+      ? `${DATE_FORMAT.format(startedAt)} · ${cardioStatsLine(cardio)}`
+      : `${DATE_FORMAT.format(startedAt)} · ${minutes} min · ${Math.round(summary.totalVolume).toLocaleString("en-US")} ${units} · ${summary.setCount} sets · ${prLabel}`,
   ];
 
-  const distanceUnit = distanceUnitFor(units === "kg" ? "kg" : "lb");
   for (const exercise of exercises) {
     if (exercise.isWarmup) continue;
     const sets = exercise.sets.filter((set) => set.kind !== "warmup");

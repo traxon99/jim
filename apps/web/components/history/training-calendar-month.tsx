@@ -1,7 +1,9 @@
 "use client";
 
+import { CARDIO_SPORT_COLOR } from "@/components/cardio/cardio-sport";
 import { ChevronLeft, ChevronRight, Flame, Star, Thermometer } from "@/components/icons/solar";
 import {
+  type CardioKind,
   type TrainingDay,
   type WeekSeal,
   buildCalendarMonth,
@@ -33,8 +35,14 @@ export function intensityClass(volume: number, maxVolume: number): string {
 /** A sick day (issue #779): a dashed outline, so it never reads as a volume shade. */
 export const SICK_DAY_CLASS = "border border-dashed border-zinc-500 dark:border-zinc-400";
 
-/** A day with cardio and no lifting (issue #966): a neutral fill, apart from the volume shades. */
-export const CARDIO_DAY_CLASS = "bg-zinc-500/35";
+/**
+ * A day with cardio (issue #1040): a ring in the sport's color, inside the
+ * disc's edge with a gap, so a day lifted too keeps its shade under it.
+ */
+export const CARDIO_RING_CLASS =
+  "pointer-events-none absolute size-(--day-disc) rounded-full border-[2.5px] border-(--sport)";
+/** The gap between that ring and a shaded disc. */
+const CARDIO_RING_GAP = "shadow-[inset_0_0_0_1.5px_#fff] dark:shadow-[inset_0_0_0_1.5px_#18181b]";
 
 /**
  * A day cell's fill: the volume shade and, on a sick day, the dashed outline
@@ -110,8 +118,8 @@ interface Props {
   sickDays?: ReadonlySet<string>;
   /** Days with a PR, as YYYY-MM-DD keys. */
   prDays?: ReadonlySet<string>;
-  /** Days with cardio from Garmin (issue #966), as YYYY-MM-DD keys. */
-  cardioDays?: ReadonlySet<string>;
+  /** Days with cardio, as YYYY-MM-DD keys, with the sport most of it was (#966, #1040). */
+  cardioDays?: ReadonlyMap<string, CardioKind>;
   /** Each week's seal against the streak target, by week start (ms). */
   seals?: ReadonlyMap<number, SealInfo>;
   /** Current streak in weeks. */
@@ -146,6 +154,11 @@ export function TrainingCalendarMonth({
   const sealOf = (date: Date | undefined) =>
     date ? seals?.get(startOfWeek(date, weekStart).getTime()) : undefined;
   const thisWeek = sealOf(today);
+  // The legend's ring takes the color of the latest cardio, one that's on the calendar.
+  const latestCardio = [...(cardioDays ?? [])].reduce<[string, CardioKind]>(
+    (latest, day) => (day[0] > latest[0] ? day : latest),
+    ["", "run"],
+  )[1];
 
   const weekdayLabels = useMemo(() => {
     const reference = new Date(2024, 0, 7 + weekStart); // a Sunday, offset to weekStart
@@ -219,7 +232,7 @@ export function TrainingCalendarMonth({
                 const isSick = sickDays?.has(key) ?? false;
                 const isFuture = key > todayKey;
                 const shade = intensityClass(day?.totalVolume ?? 0, maxVolume);
-                const hasCardio = cardioDays?.has(key) ?? false;
+                const cardio = cardioDays?.get(key);
 
                 return (
                   <button
@@ -233,7 +246,7 @@ export function TrainingCalendarMonth({
                         isSelected,
                         isSick,
                         prDays?.has(key) ?? false,
-                        hasCardio,
+                        cardio !== undefined,
                       ),
                       weekGroupLabel(seal),
                     ]
@@ -244,15 +257,15 @@ export function TrainingCalendarMonth({
                   >
                     <span
                       className={`calendar-day flex size-(--day-disc) items-center justify-center rounded-full text-sm tabular-nums ${dayFillClass(
-                        shade || (hasCardio ? CARDIO_DAY_CLASS : ""),
+                        shade,
                         isSick,
-                      )} ${shade ? "font-semibold" : ""} ${
+                      )} ${shade || cardio ? "font-semibold" : ""} ${
                         !inMonth
                           ? "text-zinc-400 dark:text-zinc-600"
                           : isFuture
                             ? "text-zinc-500"
                             : ""
-                      } ${isToday && !shade ? "font-bold ring-[1.5px] ring-current ring-inset" : ""} ${
+                      } ${isToday && !shade && !cardio ? "font-bold ring-[1.5px] ring-current ring-inset" : ""} ${
                         isSelected
                           ? "ring-2 ring-accent ring-offset-2 ring-offset-white dark:ring-offset-zinc-900"
                           : ""
@@ -267,11 +280,12 @@ export function TrainingCalendarMonth({
                         aria-hidden="true"
                       />
                     )}
-                    {/* Lifted that day too: the shade keeps the disc, a dot adds the cardio (#781). */}
-                    {hasCardio && shade && (
+                    {cardio && (
                       <span
                         aria-hidden="true"
-                        className="pointer-events-none absolute bottom-0.5 h-1.5 w-1.5 rounded-full bg-cyan-500 ring-2 ring-white dark:ring-zinc-900"
+                        className={`${CARDIO_RING_CLASS} ${CARDIO_SPORT_COLOR[cardio]} ${
+                          shade ? CARDIO_RING_GAP : ""
+                        }`}
                       />
                     )}
                     {isSick && (
@@ -303,7 +317,7 @@ export function TrainingCalendarMonth({
         </span>
         {thisWeek && (
           <span
-            className="flex items-center gap-1 text-[13px] font-bold tabular-nums text-zinc-500 dark:text-zinc-400"
+            className="flex min-w-0 items-center gap-1 text-[13px] font-bold tabular-nums text-zinc-500 dark:text-zinc-400"
             aria-label={`${thisWeek.count} of ${thisWeek.needed} workouts this week`}
           >
             {Array.from({ length: Math.min(thisWeek.needed, 7) }, (_, i) => (
@@ -311,7 +325,7 @@ export function TrainingCalendarMonth({
                 // biome-ignore lint/suspicious/noArrayIndexKey: fixed-length pips
                 key={i}
                 aria-hidden="true"
-                className={`h-1.5 w-4 rounded-full ${
+                className={`h-1.5 w-4 min-w-1.5 shrink rounded-full ${
                   i < thisWeek.count ? "bg-accent" : "bg-zinc-900/[0.08] dark:bg-white/[0.12]"
                 }`}
               />
@@ -321,11 +335,27 @@ export function TrainingCalendarMonth({
             </span>
           </span>
         )}
-        <span className="flex gap-0.5" aria-hidden="true">
-          {INTENSITY_LEVELS.map((level) => (
-            <span key={level} className={`h-2.5 w-2.5 rounded-full ${level}`} />
-          ))}
-        </span>
+        {cardioDays && cardioDays.size > 0 ? (
+          <span className="flex shrink-0 items-center gap-2.5 text-[13px] font-medium text-zinc-500 dark:text-zinc-400">
+            <span className="flex items-center gap-1">
+              <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-accent" />
+              Lift
+            </span>
+            <span className={`flex items-center gap-1 ${CARDIO_SPORT_COLOR[latestCardio]}`}>
+              <span
+                aria-hidden="true"
+                className="h-2.5 w-2.5 rounded-full border-2 border-(--sport)"
+              />
+              Cardio
+            </span>
+          </span>
+        ) : (
+          <span className="flex gap-0.5" aria-hidden="true">
+            {INTENSITY_LEVELS.map((level) => (
+              <span key={level} className={`h-2.5 w-2.5 rounded-full ${level}`} />
+            ))}
+          </span>
+        )}
       </div>
     </div>
   );

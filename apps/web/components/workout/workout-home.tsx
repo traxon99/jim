@@ -1,17 +1,29 @@
 "use client";
 
+import { type CardioStartChoice, CardioStartSheet } from "@/components/cardio/cardio-start-sheet";
 import { JoinCoopCard } from "@/components/coop/join-coop-card";
 import { BlockEndCard } from "@/components/dpr/block-end-card";
 import { DprWorkoutBadge } from "@/components/dpr/dpr-workout-badge";
 import { TryDprCard } from "@/components/dpr/try-dpr-card";
 import { ReadinessRow } from "@/components/garmin/readiness-parts";
 import { useGymCardOverlays } from "@/components/gym-cards/gym-card-overlays";
-import { Barcode, Pencil, Play, Plus, TrendingUp, UsersRound, Zap } from "@/components/icons/solar";
+import {
+  Barcode,
+  Pencil,
+  Play,
+  Plus,
+  Running,
+  TrendingUp,
+  UsersRound,
+  Zap,
+} from "@/components/icons/solar";
 import { FLOATING_BUTTON, PAGE_BODY, PageHeader, SECTION_LABEL } from "@/components/page-header";
 import { ProgramWeekStrip, useProgramCycle } from "@/components/routines/program-week-strip";
 import { RoutineIconTile } from "@/components/routines/routine-icon";
 import { SickTodayCard, useSickToday } from "@/components/sick-days/sick-day-controls";
 import { LiftSkeleton, useSkeletonReveal } from "@/components/skeleton";
+import { primeRestAlertAudio } from "@/lib/audio/rest-alert";
+import { startCardioSession } from "@/lib/cardio/start-cardio";
 import { type RoutineExerciseRow, db } from "@/lib/db/schema";
 import { dprCallsForRoutine } from "@/lib/dpr/calls";
 import { useDprContext } from "@/lib/dpr/use-dpr-calls";
@@ -23,7 +35,7 @@ import { formatLastDone, lastDoneByRoutine } from "@/lib/routines/last-done";
 import { startSmartSession } from "@/lib/sessions/smart-workout";
 import { startEmptySession, startSessionFromRoutineId } from "@/lib/sessions/start-session";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
-import { type SessionIntensity, groupRoutinesByFolder } from "@jim/core";
+import { type SessionIntensity, distanceUnitFor, groupRoutinesByFolder } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -34,11 +46,11 @@ import { PreWorkoutSheet } from "./pre-workout-sheet";
 import { UpNextCard } from "./up-next-card";
 
 /**
- * Empty, Smart and Log share one row on Lift (#783, #823) as tiles: a colored
- * icon over the label and a one-line hint (#787).
+ * Empty, Smart, Cardio and Log share one row on Lift (#783, #823, #1040) as
+ * tiles: a colored icon over the label.
  */
 const TILE =
-  "surface press flex min-h-[92px] [--surface-radius:var(--radius-tile)] w-full min-w-0 flex-col items-start gap-2 p-3 text-left disabled:opacity-50";
+  "surface press flex min-h-[76px] [--surface-radius:var(--radius-tile)] w-full min-w-0 flex-col items-start justify-between gap-2 p-3 text-left disabled:opacity-50";
 
 const EYEBROW_FORMAT = new Intl.DateTimeFormat(undefined, {
   weekday: "long",
@@ -50,13 +62,11 @@ function QuickTile({
   icon,
   tint,
   label,
-  hint,
 }: {
   icon: React.ReactNode;
-  /** Fixed hues tell the three actions apart, like iOS Settings icons. */
+  /** Fixed hues tell the four actions apart, like iOS Settings icons. */
   tint: string;
   label: string;
-  hint: string;
 }) {
   return (
     <>
@@ -66,10 +76,7 @@ function QuickTile({
       >
         {icon}
       </span>
-      <span className="flex min-w-0 flex-col">
-        <span className="truncate text-[15px] font-semibold tracking-[-0.012em]">{label}</span>
-        <span className="truncate text-xs text-zinc-500 dark:text-zinc-400">{hint}</span>
-      </span>
+      <span className="w-full truncate text-[15px] font-semibold tracking-[-0.012em]">{label}</span>
     </>
   );
 }
@@ -84,6 +91,7 @@ export function WorkoutHome({ userId }: { userId: string }) {
   // Start button for DPR users and by tapping a routine for everyone (#282).
   const [preview, setPreview] = useState<{ id: string; name: string } | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
+  const [cardioOpen, setCardioOpen] = useState(false);
 
   const rawSessions = useLiveQuery(() => db.sessions.toArray(), []);
   const rawRoutines = useLiveQuery(() => db.routines.toArray(), []);
@@ -140,6 +148,7 @@ export function WorkoutHome({ userId }: { userId: string }) {
     if (pathname !== "/workout") {
       setStarting(false);
       setPreview(null);
+      setCardioOpen(false);
     }
   }, [pathname]);
 
@@ -186,6 +195,22 @@ export function WorkoutHome({ userId }: { userId: string }) {
   function handleStartSmart() {
     return start(() => startSmartSession(userId));
   }
+
+  // Live cardio (issue #1040) starts running with this tap, which also unlocks
+  // the round bell: iOS lets audio start only from one.
+  function handleStartCardio({ sport, indoors, rounds }: CardioStartChoice) {
+    primeRestAlertAudio();
+    return start(() =>
+      startCardioSession({
+        userId,
+        sport,
+        indoors,
+        rounds,
+        unit: distanceUnitFor(settings.units),
+      }),
+    );
+  }
+  const closeCardio = useCallback(() => setCardioOpen(false), []);
 
   const closePreview = useCallback(() => setPreview(null), []);
 
@@ -284,7 +309,7 @@ export function WorkoutHome({ userId }: { userId: string }) {
         />
 
         {/* The ways to start without a routine, one compact row (#783). */}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-4 gap-2">
           <button
             type="button"
             onClick={() => void handleStartEmpty()}
@@ -296,7 +321,6 @@ export function WorkoutHome({ userId }: { userId: string }) {
               icon={<Plus className="h-[17px] w-[17px]" strokeWidth={2.2} />}
               tint="bg-zinc-500"
               label="Empty"
-              hint="Log freely"
             />
           </button>
           <button
@@ -310,7 +334,22 @@ export function WorkoutHome({ userId }: { userId: string }) {
               icon={<Zap className="h-[17px] w-[17px]" strokeWidth={2.2} />}
               tint="bg-violet-500"
               label="Smart"
-              hint="Built for today"
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setStartError(null);
+              setCardioOpen(true);
+            }}
+            disabled={starting}
+            aria-haspopup="dialog"
+            className={TILE}
+          >
+            <QuickTile
+              icon={<Running className="h-[18px] w-[18px]" strokeWidth={2} />}
+              tint="bg-orange-500"
+              label="Cardio"
             />
           </button>
           {/* Weight, injury status and sick day (#823), replacing the Sick day tile. */}
@@ -323,7 +362,6 @@ export function WorkoutHome({ userId }: { userId: string }) {
                 icon={<Pencil className="h-[17px] w-[17px]" strokeWidth={2.2} />}
                 tint="bg-cyan-600"
                 label="Log"
-                hint="Weight, injury, sick"
               />
             }
           />
@@ -409,6 +447,14 @@ export function WorkoutHome({ userId }: { userId: string }) {
         <TryDprCard completedSessionCount={completedSessionCount} />
 
         {joinOpen && <JoinCoopCard onClose={() => setJoinOpen(false)} />}
+        {cardioOpen && (
+          <CardioStartSheet
+            starting={starting}
+            error={startError}
+            onStart={(choice) => void handleStartCardio(choice)}
+            onClose={closeCardio}
+          />
+        )}
         {preview && (
           <PreWorkoutSheet
             userId={userId}

@@ -4,11 +4,10 @@ import {
   type CardioRecordId,
   type CardioRecordSet,
   type DistanceUnit,
-  buildCardioRecordBook,
   cardioKindOf,
   cardioProfile,
   cardioRecordLabel,
-  cardioRecordOrder,
+  cardioRecordsBeatenBy,
   deletedSessionExerciseIds,
   exerciseDisplayName,
   formatCardioRecordValue,
@@ -31,10 +30,7 @@ export interface SessionCardioRecord {
   previous: string | null;
 }
 
-/** At most this many records per exercise in the Highlights card. */
-const PER_EXERCISE = 2;
-
-function toRecordSet(set: SetRow): CardioRecordSet {
+export function toRecordSet(set: SetRow): CardioRecordSet {
   return {
     id: set.id,
     groupId: set.sessionExerciseId,
@@ -88,25 +84,14 @@ export function useSessionCardioRecords(
       const profile = cardioProfile(kind);
       const tracksDistance =
         exercise.trackingType === "distance" || exercise.trackingType === "distance_time";
-      const full = buildCardioRecordBook(sets.map(toRecordSet), kind, unit, tracksDistance);
-      const before = buildCardioRecordBook(
-        sets.filter((set) => !here.has(set.sessionExerciseId)).map(toRecordSet),
+      const beaten = cardioRecordsBeatenBy(
+        sets.map(toRecordSet),
+        (set) => here.has(set.groupId),
         kind,
         unit,
         tracksDistance,
       );
-      const beaten = new Set<CardioRecordId>();
-      for (const set of sets) {
-        if (!here.has(set.sessionExerciseId)) continue;
-        for (const id of full.bySet.get(set.id) ?? []) beaten.add(id);
-      }
-      const shown = cardioRecordOrder(kind, tracksDistance)
-        .filter((id) => beaten.has(id) && full.bests.get(id))
-        .slice(0, PER_EXERCISE);
-      for (const id of shown) {
-        const best = full.bests.get(id);
-        if (!best) continue;
-        const previous = before.bests.get(id);
+      for (const { id, value, previous } of beaten) {
         records.push({
           key: `${exerciseId}:${id}`,
           exerciseId,
@@ -114,8 +99,8 @@ export function useSessionCardioRecords(
           kind,
           recordId: id,
           label: cardioRecordLabel(id, profile),
-          value: formatCardioRecordValue(id, best.value, unit, profile),
-          previous: previous ? formatCardioRecordValue(id, previous.value, unit, profile) : null,
+          value: formatCardioRecordValue(id, value, unit, profile),
+          previous: previous == null ? null : formatCardioRecordValue(id, previous, unit, profile),
         });
       }
     }

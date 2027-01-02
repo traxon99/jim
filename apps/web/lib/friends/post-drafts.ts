@@ -1,4 +1,11 @@
-import type { Achievement, PostDraft, PrKind, SessionSummary } from "@jim/core";
+import {
+  type Achievement,
+  type CardioWorkoutSummary,
+  type PostDraft,
+  type PrKind,
+  type SessionSummary,
+  cardioStatsLine,
+} from "@jim/core";
 
 // What each kind of post says (issue #316). Written on the phone, which has
 // the history that describes it, and shown to friends as is.
@@ -21,7 +28,17 @@ export function workoutPostDraft(
   session: { id: string; name: string | null },
   summary: SessionSummary,
   units: "lb" | "kg",
+  /** Set when the workout was nothing but cardio (issue #1040). */
+  cardio: CardioWorkoutSummary | null = null,
 ): Shareable {
+  if (cardio) {
+    return {
+      kind: "workout",
+      sessionId: session.id,
+      title: session.name?.trim() || "Workout",
+      detail: cardioStatsLine(cardio),
+    };
+  }
   const parts = [
     `${Math.round(summary.durationSeconds / 60)} min`,
     plural(summary.setCount, "set"),

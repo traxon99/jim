@@ -1,6 +1,9 @@
 "use client";
 
+import { CardioSportTile } from "@/components/cardio/cardio-sport";
+import { CardioHero, CardioRecordStrip, CardioSplits } from "@/components/cardio/cardio-summary";
 import { WorkoutHeartRate } from "@/components/garmin/workout-heart-rate";
+import { CardioDetailCard } from "@/components/history/cardio-detail-card";
 import {
   HERO_ACTION,
   LiftTableCard,
@@ -20,11 +23,12 @@ import { SessionPartnerSets } from "@/components/workout/partner-mode";
 import { RestStatsLine, WorkStatsLine } from "@/components/workout/rest-stats-line";
 import { ShareWorkoutButton } from "@/components/workout/share-workout-button";
 import { StravaPostRow } from "@/components/workout/strava-post-row";
-import { db } from "@/lib/db/schema";
+import { type SessionExerciseRow, db } from "@/lib/db/schema";
 import { discardIfEmpty } from "@/lib/garmin/add-lifts";
 import { buildMuscleVolumeSets } from "@/lib/history/muscle-volume-data";
 import {
   buildSessionDetailExercises,
+  cardioOnlySummary,
   countWindowPrs,
   summaryInputSets,
 } from "@/lib/history/session-detail-entries";
@@ -40,8 +44,10 @@ import { showsRestStats, showsRpe, showsSetTimer, showsTempo } from "@/lib/setti
 import { type CardExtras, workoutCardInput } from "@/lib/share-card/build";
 import { useStravaActivities, useStravaConnection } from "@/lib/strava/use-strava";
 import { buildWorkoutShareText } from "@/lib/workout/share-text";
+import { useSessionCardioRecords } from "@/lib/workout/use-session-cardio-records";
 import {
   deriveUntitledSessionName,
+  distanceUnitFor,
   resolveCurrentRows,
   stravaActivityUrl,
   summarizeSession,
@@ -50,6 +56,9 @@ import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+
+/** One stable array, so a live query keyed on it doesn't restart every render. */
+const NO_ITEMS: SessionExerciseRow[] = [];
 
 export function SessionDetail({ id, userId }: { id: string; userId: string }) {
   const router = useRouter();
@@ -134,6 +143,15 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
       prCount,
     );
   }, [session, groups]);
+
+  // Cardio (issue #1040): a workout with nothing else leads with its distance.
+  const distanceUnit = distanceUnitFor(settings.units);
+  const cardio = useMemo(() => cardioOnlySummary(groups, distanceUnit), [groups, distanceUnit]);
+  const cardioRecords = useSessionCardioRecords(
+    rawSessionExercises ?? NO_ITEMS,
+    exercises,
+    distanceUnit,
+  );
 
   const displayName = useMemo(() => {
     if (!session) return null;
@@ -245,6 +263,56 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
     }
   }
 
+  const lifts = groups.filter((group) => !group.cardioKind);
+  const when = (
+    <span className="truncate">
+      {/* "Mon, Sep 28 · 5:30 PM" rather than toLocaleString's seconds (issue #333). */}
+      {session.startedAt.toLocaleDateString(undefined, {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+      })}{" "}
+      ·{" "}
+      {session.startedAt.toLocaleTimeString(undefined, {
+        hour: "numeric",
+        minute: "2-digit",
+      })}
+    </span>
+  );
+  const heroActions = (oneOff || (session.endedAt && shareText)) && (
+    <>
+      {oneOff && (
+        // Keep the one-off this workout came from (issue #798).
+        <button type="button" onClick={() => void keepOneOff(oneOff)} className={HERO_ACTION}>
+          <BookmarkPlus className="h-[18px] w-[18px]" aria-hidden="true" />
+          Save as routine
+        </button>
+      )}
+      {session.endedAt && shareText && (
+        <>
+          <ShareWorkoutButton
+            title={displayName ?? "Workout"}
+            text={shareText}
+            icon={<Share className="h-[18px] w-[18px]" aria-hidden="true" />}
+            className={HERO_ACTION}
+          />
+          <ShareImageButton
+            build={buildWorkoutCard}
+            title={displayName ?? "Workout"}
+            text={shareText}
+            routineId={session.routineId}
+            on={session.startedAt}
+            label="Share image"
+            className={HERO_ACTION}
+          >
+            <Gallery className="h-[18px] w-[18px]" aria-hidden="true" />
+            Image
+          </ShareImageButton>
+        </>
+      )}
+    </>
+  );
+
   return (
     <main className="route-fade flex flex-1 flex-col">
       <PageHeader
@@ -279,71 +347,38 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
             {undoError}
           </p>
         )}
-        <SessionHero
-          glow={<RoutineGlowById routineId={session.routineId} />}
-          meta={
-            <>
-              <RoutineIconTileById routineId={session.routineId} size="sm" />
-              <span className="truncate">
-                {/* "Mon, Sep 28 · 5:30 PM" rather than toLocaleString's seconds (issue #333). */}
-                {session.startedAt.toLocaleDateString(undefined, {
-                  weekday: "short",
-                  month: "short",
-                  day: "numeric",
-                })}{" "}
-                ·{" "}
-                {session.startedAt.toLocaleTimeString(undefined, {
-                  hour: "numeric",
-                  minute: "2-digit",
-                })}
-              </span>
-            </>
-          }
-          volume={summary?.totalVolume ?? 0}
-          units={settings.units}
-          minutes={summary ? Math.round(summary.durationSeconds / 60) : 0}
-          sets={summary?.setCount ?? 0}
-          prs={summary?.prCount ?? 0}
-          actions={
-            (oneOff || (session.endedAt && shareText)) && (
+        {cardio ? (
+          <CardioHero
+            summary={cardio}
+            meta={
               <>
-                {oneOff && (
-                  // Keep the one-off this workout came from (issue #798).
-                  <button
-                    type="button"
-                    onClick={() => void keepOneOff(oneOff)}
-                    className={HERO_ACTION}
-                  >
-                    <BookmarkPlus className="h-[18px] w-[18px]" aria-hidden="true" />
-                    Save as routine
-                  </button>
+                {session.routineId ? (
+                  <RoutineIconTileById routineId={session.routineId} size="sm" />
+                ) : (
+                  <CardioSportTile kind={cardio.kind} />
                 )}
-                {session.endedAt && shareText && (
-                  <>
-                    <ShareWorkoutButton
-                      title={displayName ?? "Workout"}
-                      text={shareText}
-                      icon={<Share className="h-[18px] w-[18px]" aria-hidden="true" />}
-                      className={HERO_ACTION}
-                    />
-                    <ShareImageButton
-                      build={buildWorkoutCard}
-                      title={displayName ?? "Workout"}
-                      text={shareText}
-                      routineId={session.routineId}
-                      on={session.startedAt}
-                      label="Share image"
-                      className={HERO_ACTION}
-                    >
-                      <Gallery className="h-[18px] w-[18px]" aria-hidden="true" />
-                      Image
-                    </ShareImageButton>
-                  </>
-                )}
+                {when}
               </>
-            )
-          }
-        />
+            }
+            actions={heroActions}
+          />
+        ) : (
+          <SessionHero
+            glow={<RoutineGlowById routineId={session.routineId} />}
+            meta={
+              <>
+                <RoutineIconTileById routineId={session.routineId} size="sm" />
+                {when}
+              </>
+            }
+            volume={summary?.totalVolume ?? 0}
+            units={settings.units}
+            minutes={summary ? Math.round(summary.durationSeconds / 60) : 0}
+            sets={summary?.setCount ?? 0}
+            prs={summary?.prCount ?? 0}
+            actions={heroActions}
+          />
+        )}
 
         {(showsRestStats(settings) || showsSetTimer(settings)) && (
           <div className="-mt-2 flex flex-col gap-0.5 px-1">
@@ -362,6 +397,7 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
           </p>
         )}
 
+        <CardioRecordStrip records={cardioRecords ?? []} />
         <RecordsStrip groups={groups} units={settings.units} backHref={`/history/${id}`} />
 
         {session.endedAt && (
@@ -374,15 +410,17 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
           />
         )}
 
-        {groups.length > 0 && (
+        <CardioSplits groups={groups} unit={distanceUnit} />
+
+        {lifts.length > 0 && (
           <section className="flex flex-col gap-3">
             <h2 className={`flex justify-between px-1 ${SECTION_LABEL}`}>
               Lifts
               <span className="font-medium normal-case tracking-normal tabular-nums">
-                {groups.length}
+                {lifts.length}
               </span>
             </h2>
-            {groups.map((group) => (
+            {lifts.map((group) => (
               <LiftTableCard
                 key={group.sessionExerciseId}
                 group={group}
@@ -394,6 +432,24 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
                 showTempo={showsTempo(settings)}
               />
             ))}
+          </section>
+        )}
+
+        {lifts.length < groups.length && (
+          <section className="flex flex-col gap-3">
+            <h2 className={`px-1 ${SECTION_LABEL}`}>Cardio</h2>
+            {groups.map(
+              (group) =>
+                group.cardioKind && (
+                  <CardioDetailCard
+                    key={group.sessionExerciseId}
+                    group={group}
+                    kind={group.cardioKind}
+                    unit={distanceUnit}
+                    backHref={`/history/${id}`}
+                  />
+                ),
+            )}
           </section>
         )}
 

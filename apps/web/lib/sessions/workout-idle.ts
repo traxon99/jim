@@ -1,3 +1,4 @@
+import { liveCardioActivity } from "@/lib/cardio/live-store";
 import { type JimDatabase, type SessionRow, db } from "@/lib/db/schema";
 import { lastWorkoutActivity, shouldAutoEnd } from "@jim/core";
 import { finalizeSession } from "./finalize-session";
@@ -39,6 +40,8 @@ export async function ownActiveWorkouts(
       session.updatedAt,
       ...sessionExercises.map((se) => se.updatedAt),
       ...sets.map((set) => set.completedAt),
+      // A run being timed is activity, though nothing is logged until it ends (#1040).
+      liveCardioActivity(session.id, now),
     ];
     result.push({
       session,

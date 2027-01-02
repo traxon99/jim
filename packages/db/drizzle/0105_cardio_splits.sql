@@ -1,0 +1,1 @@
+ALTER TABLE "sets" ADD COLUMN "split_seconds" integer[];

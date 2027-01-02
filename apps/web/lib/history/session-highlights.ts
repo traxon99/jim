@@ -1,17 +1,27 @@
 import type { ExerciseRow, SessionExerciseRow, SetRow } from "@/lib/db/schema";
-import { exerciseDisplayName, resolveCurrentRows } from "@jim/core";
+import {
+  type DistanceUnit,
+  cardioKindOf,
+  exerciseDisplayName,
+  formatCardioTotal,
+  isCardioExercise,
+  resolveCurrentRows,
+} from "@jim/core";
 
 export interface ExerciseHighlight {
   exerciseName: string;
   /** Null for a bodyweight or reps-only best set. */
   weight: number | null;
   reps: number | null;
+  /** A cardio exercise's whole workout instead of a best set: "18.6 mi · 1:08:20" (#1040). */
+  text?: string;
 }
 
 type HighlightSet = Pick<
   SetRow,
   "id" | "sessionExerciseId" | "kind" | "weight" | "reps" | "supersedesId" | "deletedAt"
->;
+> &
+  Partial<Pick<SetRow, "distance" | "durationSeconds">>;
 
 function isBetter(candidate: HighlightSet, best: HighlightSet): boolean {
   const weight = candidate.weight == null ? null : Number(candidate.weight);
@@ -32,11 +42,16 @@ export function buildSessionHighlights(
     SessionExerciseRow,
     "id" | "sessionId" | "exerciseId" | "position" | "deletedAt"
   >[],
-  exercises: readonly Pick<ExerciseRow, "id" | "name">[],
+  exercises: readonly (Pick<ExerciseRow, "id" | "name"> &
+    Partial<Pick<ExerciseRow, "slug" | "category">>)[],
   sets: readonly HighlightSet[],
+  distanceUnit: DistanceUnit = "mi",
 ): Map<string, ExerciseHighlight[]> {
   const nameById = new Map(
     exercises.map((exercise) => [exercise.id, exerciseDisplayName(exercise)]),
+  );
+  const cardioById = new Map(
+    exercises.filter(isCardioExercise).map((exercise) => [exercise.id, cardioKindOf(exercise)]),
   );
 
   const setsBySessionExercise = new Map<string, HighlightSet[]>();
@@ -61,10 +76,21 @@ export function buildSessionHighlights(
     }
     if (!best) continue;
 
+    const cardio = cardioById.get(sessionExercise.exerciseId);
     const highlight: ExerciseHighlight = {
       exerciseName: nameById.get(sessionExercise.exerciseId) ?? "Exercise",
       weight: best.weight == null ? null : Number(best.weight),
       reps: best.reps,
+      ...(cardio && {
+        text: formatCardioTotal(
+          candidates.map((set) => ({
+            distance: set.distance ?? null,
+            durationSeconds: set.durationSeconds ?? null,
+          })),
+          cardio,
+          distanceUnit,
+        ),
+      }),
     };
     const list = bySession.get(sessionExercise.sessionId);
     if (list) list.push(highlight);
@@ -75,6 +101,7 @@ export function buildSessionHighlights(
 
 /** "185 × 5", "× 12" for bodyweight, or "185" with no reps logged. */
 export function formatHighlightSet(highlight: ExerciseHighlight): string {
+  if (highlight.text) return highlight.text;
   if (highlight.weight != null && highlight.weight > 0) {
     return highlight.reps != null
       ? `${highlight.weight} × ${highlight.reps}`
