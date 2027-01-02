@@ -18,6 +18,7 @@ import { type ExerciseInjury, InjuryHint, InjuryIcon } from "@/components/injuri
 import { SupersetBadge } from "@/components/supersets/superset-badge";
 import { UndoBar, useUndoable } from "@/components/undo-bar";
 import { type LongPressStart, useLongPress } from "@/components/workout/use-long-press";
+import { WindowPrCapsule } from "@/components/workout/window-pr-capsule";
 import { mutate } from "@/lib/db/mutate";
 import {
   type ExerciseRow,
@@ -77,6 +78,7 @@ import {
   STRENGTH_STANDARD_TIERS,
   type StarterSets,
   WARMUP_RAMP_SET_COUNT,
+  type WindowPr,
   dprSuggestionFrom,
   exerciseDisplayName,
   formatTempo,
@@ -205,6 +207,17 @@ export function SessionExerciseSection({
   );
   const [previousSets, setPreviousSets] = useState<PreviousSetsByKind>(NO_PREVIOUS_SETS);
   const [prsBySetId, setPrsBySetId] = useState<Map<string, PrCandidate[]>>(new Map());
+  // 30/60/90 day PRs logged this workout (issue #1038), and the latest one for the capsule.
+  const [windowPrsBySetId, setWindowPrsBySetId] = useState<Map<string, WindowPr>>(new Map());
+  const [latestWindowPr, setLatestWindowPr] = useState<WindowPr | null>(null);
+  function noteWindowPr(setId: string, prs: PrCandidate[], windowPr: WindowPr | null) {
+    if (windowPr) {
+      setWindowPrsBySetId((map) => new Map(map).set(setId, windowPr));
+      setLatestWindowPr(windowPr);
+    } else if (prs.some((pr) => isVisiblePrKind(pr.kind))) {
+      setLatestWindowPr(null);
+    }
+  }
   // The set this section just logged ripples once (set-row.tsx); cleared soon
   // after so the row doesn't ripple again when it remounts (focus view).
   const [justLoggedId, setJustLoggedId] = useState<string | null>(null);
@@ -617,7 +630,7 @@ export function SessionExerciseSection({
   async function saveRow(index: number) {
     const draft = draftFor(index);
     const { weight, reps } = resolvedRowValues(index);
-    const { set, prs } = await completeSet({
+    const { set, prs, windowPr } = await completeSet({
       userId,
       sessionExerciseId: item.id,
       exerciseId: item.exerciseId,
@@ -634,6 +647,7 @@ export function SessionExerciseSection({
     if (prs.some((pr) => isVisiblePrKind(pr.kind))) {
       setPrsBySetId((map) => new Map(map).set(set.id, prs));
     }
+    noteWindowPr(set.id, prs, windowPr);
     setDraftOverrides((current) => {
       if (!current.has(index)) return current;
       const next = new Map(current);
@@ -649,7 +663,7 @@ export function SessionExerciseSection({
 
   async function saveRepeat() {
     if (!lastSet) return;
-    const { set, prs } = await completeSet({
+    const { set, prs, windowPr } = await completeSet({
       userId,
       sessionExerciseId: item.id,
       exerciseId: item.exerciseId,
@@ -665,6 +679,7 @@ export function SessionExerciseSection({
     if (prs.some((pr) => isVisiblePrKind(pr.kind))) {
       setPrsBySetId((map) => new Map(map).set(set.id, prs));
     }
+    noteWindowPr(set.id, prs, windowPr);
     onSetLogged(restSeconds, remainingAfterLogging(nextIndex));
   }
 
@@ -734,6 +749,10 @@ export function SessionExerciseSection({
     // The restored row has a new id; keep the PR badge of the set it brings back.
     const prs = tombstone.supersedesId ? prsBySetId.get(tombstone.supersedesId) : undefined;
     if (prs) setPrsBySetId((map) => new Map(map).set(restored.id, prs));
+    const windowPr = tombstone.supersedesId
+      ? windowPrsBySetId.get(tombstone.supersedesId)
+      : undefined;
+    if (windowPr) setWindowPrsBySetId((map) => new Map(map).set(restored.id, windowPr));
   }
 
   // The plan edits read the row fresh, so two quick taps both count.
@@ -1118,6 +1137,8 @@ export function SessionExerciseSection({
         </div>
       )}
 
+      {latestWindowPr && <WindowPrCapsule pr={latestWindowPr} units={settings.units} />}
+
       <SessionSetTable
         fieldId={fieldId}
         large={large}
@@ -1132,6 +1153,7 @@ export function SessionExerciseSection({
         nextLabel={nextLabel}
         justLoggedId={justLoggedId}
         prSetIds={new Set(prsBySetId.keys())}
+        windowPrDays={new Map([...windowPrsBySetId].map(([setId, pr]) => [setId, pr.days]))}
         sizes={sizes}
         weightLabel={settings.units}
         kindFor={(index) => draftFor(index).kind}

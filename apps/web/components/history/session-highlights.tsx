@@ -1,5 +1,6 @@
 import { Layers, Timer, Trophy } from "@/components/icons/solar";
 import { SECTION_LABEL } from "@/components/page-header";
+import { WindowPrPlate, windowPrLabel } from "@/components/workout/pr-badge";
 import { SetRestTag, SetWorkTag } from "@/components/workout/rest-stats-line";
 import type { SessionDetailExercise, SessionDetailSet } from "@/lib/history/session-detail-entries";
 import { exerciseCardHref } from "@/lib/navigation/exercise-card";
@@ -99,7 +100,7 @@ export function RecordsStrip({
 }) {
   const records = groups.flatMap((group) =>
     group.sets
-      .filter((set) => set.prKinds.length > 0)
+      .filter((set) => set.prKinds.length > 0 || set.windowPr != null)
       .map((set) => ({ set, name: group.exerciseName, exerciseId: group.exerciseId })),
   );
   if (records.length === 0) return null;
@@ -112,7 +113,13 @@ export function RecordsStrip({
             key={set.id}
             className="surface flex w-[136px] shrink-0 snap-start flex-col p-3 [--surface-radius:var(--radius-tile)]"
           >
-            <Trophy className="h-5 w-5 text-amber-500 dark:text-amber-400" aria-hidden="true" />
+            {set.windowPr && set.prKinds.length === 0 ? (
+              <span className="flex h-5 items-center">
+                <WindowPrPlate days={set.windowPr.days} size="lg" />
+              </span>
+            ) : (
+              <Trophy className="h-5 w-5 text-amber-500 dark:text-amber-400" aria-hidden="true" />
+            )}
             <Link
               href={exerciseCardHref(exerciseId, backHref)}
               className="mt-1.5 min-w-0 truncate text-sm font-semibold"
@@ -123,7 +130,11 @@ export function RecordsStrip({
               {setValueText(set, units)}
             </span>
             <span className="truncate text-xs font-bold text-amber-700 dark:text-amber-300">
-              {set.prKinds.map((kind) => PR_KIND_LABELS[kind] ?? kind).join(" · ")} PR
+              {set.prKinds.length > 0
+                ? `${set.prKinds.map((kind) => PR_KIND_LABELS[kind] ?? kind).join(" · ")} PR`
+                : set.windowPr
+                  ? `${windowPrLabel(set.windowPr.days)} · ${PR_KIND_LABELS[set.windowPr.kind]}`
+                  : null}
             </span>
           </li>
         ))}
@@ -248,6 +259,12 @@ export function LiftTableCard({
                       <span className="inline-flex h-6 items-center gap-1 rounded-full bg-amber-100 pr-2 pl-1.5 text-xs font-bold text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
                         <Trophy className="h-3.5 w-3.5" aria-label="PR" />
                         {set.prKinds.map((kind) => PR_KIND_LABELS[kind] ?? kind).join(" · ")}
+                      </span>
+                    )}
+                    {set.prKinds.length === 0 && set.windowPr && (
+                      <span className="inline-flex h-6 items-center gap-1 rounded-full bg-amber-100 pr-2 pl-1.5 text-xs font-bold text-amber-800 dark:bg-amber-400/15 dark:text-amber-300">
+                        <WindowPrPlate days={set.windowPr.days} />
+                        {PR_KIND_LABELS[set.windowPr.kind]}
                       </span>
                     )}
                     {special && (

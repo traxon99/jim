@@ -298,7 +298,7 @@ export function createMcpServer(context: UserContext): McpServer {
     {
       title: "Get workout",
       description:
-        "Full detail for one workout session: every exercise, every set (with rest taken vs target), PRs achieved, the session's intensity pick, the gym it was at, each exercise's `prpSuggestion` (what PRP suggested when its rows were prefilled: call, weight, target reps, RPE cap, rep range, preset and engine version), and `partner`: a training partner's name and sets when partner mode logged them (never part of the user's own stats).",
+        "Full detail for one workout session: every exercise, every set (with rest taken vs target), PRs achieved (each set's `prKinds`, or its `windowPr`: a 30, 60 or 90 day PR, the longest window whose every earlier set it beat while trailing the all-time best, with that best and when it was set), the session's intensity pick, the gym it was at, each exercise's `prpSuggestion` (what PRP suggested when its rows were prefilled: call, weight, target reps, RPE cap, rep range, preset and engine version), and `partner`: a training partner's name and sets when partner mode logged them (never part of the user's own stats).",
       inputSchema: { sessionId: z.string().describe("Session id") },
     },
     handle(({ sessionId }) => getWorkout(context, sessionId)),

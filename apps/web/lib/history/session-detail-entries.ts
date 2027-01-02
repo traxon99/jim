@@ -1,6 +1,7 @@
 import type { ExerciseRow, PersonalRecordRow, SessionExerciseRow, SetRow } from "@/lib/db/schema";
 import {
   type PrKind,
+  type WindowPr,
   exerciseDisplayName,
   formatTempo,
   isCardioExercise,
@@ -27,6 +28,8 @@ export interface SessionDetailSet {
   workSeconds?: number | null;
   /** PR kinds the set achieved that show outside the PR page (`isVisiblePr`). */
   prKinds: PrKind[];
+  /** The 30/60/90 day PR the set earned when it has no visible PR (issue #1038). */
+  windowPr?: WindowPr | null;
 }
 
 export interface SessionDetailExercise {
@@ -61,6 +64,8 @@ export function buildSessionDetailExercises(
     Partial<Pick<ExerciseRow, "trackingType">>)[],
   sets: readonly SetRow[],
   personalRecords: readonly PersonalRecordRow[],
+  /** Window PRs by set id (`windowPrsFromRows`); none when left out. */
+  windowPrs?: ReadonlyMap<string, WindowPr>,
 ): SessionDetailExercise[] {
   const exerciseNames = new Map(
     exercises.map((exercise) => [exercise.id, exerciseDisplayName(exercise)]),
@@ -124,6 +129,7 @@ export function buildSessionDetailExercises(
           restTargetSeconds: set.restTargetSeconds ?? null,
           workSeconds: set.workSeconds ?? null,
           prKinds: prKindsBySetId.get(set.id) ?? [],
+          windowPr: prKindsBySetId.has(set.id) ? null : (windowPrs?.get(set.id) ?? null),
         })),
     }));
 }
@@ -148,4 +154,14 @@ export function summaryInputSets(
         kind: set.kind,
       })),
     );
+}
+
+/** Sets in these groups that earned a 30/60/90 day PR (issue #1038). */
+export function countWindowPrs(
+  groups: readonly { sets: readonly Pick<SessionDetailSet, "windowPr">[] }[],
+): number {
+  return groups.reduce(
+    (count, group) => count + group.sets.filter((set) => set.windowPr != null).length,
+    0,
+  );
 }

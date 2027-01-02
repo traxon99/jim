@@ -1,5 +1,13 @@
-import { isShortRest, parseDprSuggestion, resolveCurrentRows, restStats } from "@jim/core";
 import {
+  type SetWindowPr,
+  isShortRest,
+  parseDprSuggestion,
+  resolveCurrentRows,
+  restStats,
+  windowPrsFromRows,
+} from "@jim/core";
+import {
+  type DbOrTx,
   exercises,
   gyms,
   partnerSets,
@@ -16,6 +24,56 @@ class WorkoutNotFoundError extends Error {
   constructor(sessionId: string) {
     super(`No workout found with id ${sessionId}.`);
   }
+}
+
+async function loadWindowPrs(tx: DbOrTx, exerciseIds: readonly string[]) {
+  if (exerciseIds.length === 0) return new Map();
+  const historyExercises = await tx
+    .select()
+    .from(sessionExercises)
+    .where(inArray(sessionExercises.exerciseId, [...new Set(exerciseIds)]));
+  if (historyExercises.length === 0) return new Map();
+  const [historySessions, historySets, exerciseRows] = await Promise.all([
+    tx
+      .select({ id: sessions.id, deletedAt: sessions.deletedAt })
+      .from(sessions)
+      .where(inArray(sessions.id, [...new Set(historyExercises.map((row) => row.sessionId))])),
+    tx
+      .select()
+      .from(sets)
+      .where(
+        inArray(
+          sets.sessionExerciseId,
+          historyExercises.map((row) => row.id),
+        ),
+      ),
+    tx
+      .select({
+        id: exercises.id,
+        category: exercises.category,
+        trackingType: exercises.trackingType,
+      })
+      .from(exercises)
+      .where(inArray(exercises.id, [...new Set(exerciseIds)])),
+  ]);
+  return windowPrsFromRows({
+    sessions: historySessions,
+    sessionExercises: historyExercises,
+    sets: historySets,
+    exercises: exerciseRows,
+  });
+}
+
+/** A set's 30/60/90 day PR for the tool's output, or null. */
+function windowPrOutput(pr: SetWindowPr | undefined) {
+  if (!pr) return null;
+  return {
+    days: pr.days,
+    kind: pr.kind,
+    value: Math.round(pr.value * 10) / 10,
+    allTimeBest: Math.round(pr.allTimeBest * 10) / 10,
+    allTimeBestAt: pr.allTimeBestAt.toISOString(),
+  };
 }
 
 export async function getWorkout(context: UserContext, sessionId: string) {
@@ -63,6 +121,9 @@ export async function getWorkout(context: UserContext, sessionId: string) {
       if (list) list.push(pr.kind);
       else prKindsBySetId.set(pr.setId, [pr.kind]);
     }
+
+    // 30/60/90 day PRs (issue #1038), from each lift's whole history, as the app shows them.
+    const windowPrs = await loadWindowPrs(tx, exerciseIds);
 
     const setsBySessionExercise = new Map<string, typeof setRows>();
     for (const set of setRows) {
@@ -146,6 +207,9 @@ export async function getWorkout(context: UserContext, sessionId: string) {
             calibration: set.calibration,
             completedAt: set.completedAt.toISOString(),
             prKinds: prKindsBySetId.get(set.id) ?? [],
+            windowPr: windowPrOutput(
+              prKindsBySetId.has(set.id) ? undefined : windowPrs.get(set.id),
+            ),
           })),
       })),
     };

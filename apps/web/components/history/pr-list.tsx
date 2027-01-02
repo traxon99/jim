@@ -17,6 +17,7 @@ import { predictionDetail } from "@/components/history/predicted-one-rep-max-sta
 import { ChevronDown, Medal, SlidersHorizontal, Sparkles } from "@/components/icons/solar";
 import { LoadingText } from "@/components/loading-text";
 import { SECTION_LABEL } from "@/components/page-header";
+import { PrBadge, WindowPrPlate } from "@/components/workout/pr-badge";
 import { bodyweightLookup } from "@/lib/bodyweight";
 import { db } from "@/lib/db/schema";
 import { recordPostDraft } from "@/lib/friends/post-drafts";
@@ -27,6 +28,7 @@ import {
   prFilterOptions,
 } from "@/lib/history/pr-groups";
 import { predictedOneRepMaxByExercise } from "@/lib/history/predicted-by-exercise";
+import { recentRecordRows } from "@/lib/history/window-prs";
 import { exerciseCardHref } from "@/lib/navigation/exercise-card";
 import { useToday } from "@/lib/pwa/use-today";
 import { DEFAULT_SETTINGS } from "@/lib/settings";
@@ -42,6 +44,7 @@ import {
   nextTier,
   personalRecordStats,
   recentPersonalRecords,
+  windowPrsFromRows,
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
@@ -171,9 +174,29 @@ export function PrList() {
     [byExercise, prExercises, query, muscle, equipment, sortKey],
   );
 
+  // 30/60/90 day PRs (issue #1038), computed from the same rows.
+  const windowPrs = useMemo(
+    () =>
+      windowPrsFromRows({
+        sessions: rawSessions ?? [],
+        sessionExercises: rawSessionExercises ?? [],
+        sets: rawSets ?? [],
+        exercises: exercises ?? [],
+      }),
+    [rawSessions, rawSessionExercises, rawSets, exercises],
+  );
+  const windowThisMonth = useMemo(() => {
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    return [...windowPrs.values()].filter((pr) => pr.achievedAt.getTime() >= monthStart).length;
+  }, [windowPrs, now]);
+
   const recent = useMemo(
-    () => recentPersonalRecords(entries, now).slice(0, RECENT_LIMIT),
-    [entries, now],
+    () =>
+      recentRecordRows(recentPersonalRecords(entries, now), entries, windowPrs, now).slice(
+        0,
+        RECENT_LIMIT,
+      ),
+    [entries, windowPrs, now],
   );
 
   // Any change to what's listed starts the paging over.
@@ -212,7 +235,7 @@ export function PrList() {
       {byExercise.length > 0 && (
         <div className="surface allow-pwa-select grid grid-cols-3 divide-x divide-zinc-900/10 py-3 dark:divide-white/10">
           <StatTile label="Current PRs" value={stats.current} />
-          <StatTile label="This month" value={stats.thisMonth} />
+          <StatTile label="This month" value={stats.thisMonth + windowThisMonth} />
           <StatTile label="Last 7 days" value={stats.recent} />
         </div>
       )}
@@ -315,16 +338,22 @@ export function PrList() {
                     {exerciseById.get(record.exerciseId)?.name ?? "Unknown exercise"}
                   </Link>
                   <span className="flex items-center gap-1.5 text-[13px] text-zinc-500 dark:text-zinc-500">
+                    {record.windowDays ? (
+                      <WindowPrPlate days={record.windowDays} size="md" />
+                    ) : (
+                      <PrBadge size="md" />
+                    )}
                     {PR_KIND_LABELS[record.kind]}
-                    {isRecentPersonalRecord(record, now) && <NewBadge />}
                   </span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end">
                   <span className="text-[17px] font-bold tabular-nums tracking-[-0.01em]">
-                    {formatPrValue(record.value)}
+                    {formatPrValue(record.windowDays ? Math.round(record.value) : record.value)}
                   </span>
-                  <span className="text-xs text-zinc-500 dark:text-zinc-500">
-                    {record.achievedAt.toLocaleDateString(undefined, SHORT_DATE)}
+                  <span className="text-xs text-zinc-500 tabular-nums dark:text-zinc-500">
+                    {record.allTimeBest != null
+                      ? `All-time ${formatPrValue(Math.round(record.allTimeBest))}`
+                      : record.achievedAt.toLocaleDateString(undefined, SHORT_DATE)}
                   </span>
                 </span>
               </li>

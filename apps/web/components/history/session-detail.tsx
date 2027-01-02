@@ -25,8 +25,10 @@ import { discardIfEmpty } from "@/lib/garmin/add-lifts";
 import { buildMuscleVolumeSets } from "@/lib/history/muscle-volume-data";
 import {
   buildSessionDetailExercises,
+  countWindowPrs,
   summaryInputSets,
 } from "@/lib/history/session-detail-entries";
+import { useWindowPrs } from "@/lib/history/window-prs";
 import {
   type SaveWorkoutEditResult,
   WorkoutEditError,
@@ -96,6 +98,9 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
     return db.sets.where("sessionExerciseId").anyOf(sessionExerciseIds).toArray();
   }, [id]);
   const rawPersonalRecords = useLiveQuery(() => db.personalRecords.toArray(), []);
+  const windowPrs = useWindowPrs(
+    (rawSessionExercises ?? []).filter((se) => !se.deletedAt).map((se) => se.exerciseId),
+  );
 
   const groups = useMemo(
     () =>
@@ -106,19 +111,22 @@ export function SessionDetail({ id, userId }: { id: string; userId: string }) {
         exercises ?? [],
         rawSets ?? [],
         rawPersonalRecords ?? [],
+        windowPrs,
       ).filter((group) => group.sets.length > 0),
-    [id, rawSessionExercises, exercises, rawSets, rawPersonalRecords],
+    [id, rawSessionExercises, exercises, rawSets, rawPersonalRecords, windowPrs],
   );
 
   const summary = useMemo(() => {
     if (!session) return null;
     // A count of achieved PR rows, not distinct sets — mirrors
     // SessionSummary's prCount (S6): one set can beat several PR kinds at once.
-    const prCount = groups.reduce(
-      (count, group) =>
-        count + group.sets.reduce((setCount, set) => setCount + set.prKinds.length, 0),
-      0,
-    );
+    // 30/60/90 day PRs count too (issue #1038).
+    const prCount =
+      groups.reduce(
+        (count, group) =>
+          count + group.sets.reduce((setCount, set) => setCount + set.prKinds.length, 0),
+        0,
+      ) + countWindowPrs(groups);
     return summarizeSession(
       summaryInputSets(groups),
       session.startedAt,
