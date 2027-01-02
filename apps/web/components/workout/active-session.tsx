@@ -1,5 +1,7 @@
 "use client";
 
+import { LiveCardioPill } from "@/components/cardio/live-cardio-pill";
+import { LiveCardioScreen } from "@/components/cardio/live-cardio-screen";
 import {
   CoopBarMarks,
   CoopCrewSheet,
@@ -28,6 +30,14 @@ import {
 import { SupersetPickerCard } from "@/components/supersets/superset-picker-card";
 import { CardioExerciseSection } from "@/components/workout/cardio-exercise-section";
 import { primeRestAlertAudio } from "@/lib/audio/rest-alert";
+import { logLiveCardio } from "@/lib/cardio/finish-cardio";
+import {
+  clearLiveCardio,
+  getLiveCardio,
+  setLiveCardio,
+  updateLiveCardio,
+  useLiveCardioMode,
+} from "@/lib/cardio/live-store";
 import { coopBelongsTo, useActiveCoop } from "@/lib/coop/active";
 import { buildCoopState } from "@/lib/coop/state";
 import { useCoopLive } from "@/lib/coop/use-coop-live";
@@ -106,6 +116,7 @@ import {
   resolveFocusedExerciseIndex,
   resolveNextSetExerciseIndex,
   starterSets,
+  stopLive,
   supersetBlocks,
   supersetFollowUp,
   supersetLabels,
@@ -113,7 +124,7 @@ import {
   uuidv7,
 } from "@jim/core";
 import { useLiveQuery } from "dexie-react-hooks";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DoneExerciseRow } from "./done-exercise-row";
 import { FocusView, type FocusViewExercise } from "./focus-view";
@@ -281,6 +292,9 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     onDisarm: disarmCues,
   });
   const isActive = session != null && !session.endedAt && !session.deletedAt;
+  // Cardio being timed (issue #1040): full screen, or one of the rows.
+  const liveMode = useLiveCardioMode(id);
+  const pathname = usePathname();
   useWakeLock(isActive);
 
   const exerciseById = useMemo(() => {
@@ -389,6 +403,8 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     () => [...setCompletedAtBySessionExerciseId.values()].some((times) => times.length > 0),
     [setCompletedAtBySessionExerciseId],
   );
+  // Cardio being timed is logged by finishing, so it's something to save too.
+  const canFinish = hasLoggedSets || liveMode !== null;
 
   const workingSetCountBySessionExerciseId = useMemo(() => {
     const map = new Map<string, number>();
@@ -731,6 +747,8 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   // working set timer on (issue #634), the set timer has it until the
   // workout's sets are all logged.
   function timerBar(aboveTabBar: boolean) {
+    if (liveMode === "row")
+      return <LiveCardioPill aboveTabBar={aboveTabBar} onStop={stopLiveRow} />;
     if (restTimer.active) {
       return (
         <RestTimerBar
@@ -918,13 +936,30 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   }, []);
 
   async function handleFinalize() {
-    if (!session || !hasLoggedSets) return;
+    if (!session || !canFinish) return;
     setFinalizing(true);
     try {
       // A note typed a moment ago is saved first, and finishing builds on
       // the saved row so it can't put the old note back (issue #987).
       await flushNotesRef.current();
-      const { cancelled } = await finalizeSession((await db.sessions.get(session.id)) ?? session);
+      // Cardio still being timed is logged, not lost (issue #1040).
+      const live = getLiveCardio();
+      let endedAt: Date | undefined;
+      if (live?.sessionId === session.id) {
+        const now = Date.now();
+        const stopped = live.stopped ? live : stopLive(live, now);
+        setLiveCardio(stopped);
+        endedAt = await logLiveCardio(userId, stopped, now);
+        // A row's set is saved now, so a second try mustn't log it again.
+        if (!stopped.full) setLiveCardio(null);
+      }
+      const { cancelled } = await finalizeSession(
+        (await db.sessions.get(session.id)) ?? session,
+        db,
+        fetch,
+        endedAt,
+      );
+      clearLiveCardio(session.id);
       // A rest still counting down would otherwise push "Time for your
       // next set" after the workout is over.
       restTimer.skip();
@@ -933,6 +968,18 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
     } finally {
       setFinalizing(false);
     }
+  }
+
+  // The pill's stop: the row logs it, so the row has to be on screen.
+  function stopLiveRow() {
+    const live = getLiveCardio();
+    if (!live) return;
+    if (viewingPartner) setLifter("me");
+    if (focusMode) {
+      const index = sessionExercises.findIndex((se) => se.id === live.sessionExerciseId);
+      if (index !== -1) setFocusedIndex(index);
+    }
+    updateLiveCardio((state) => stopLive(state, Date.now()));
   }
 
   async function handleCancel() {
@@ -947,6 +994,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
       void coop.leave();
       restTimer.skip();
       setTimer.clear();
+      clearLiveCardio(session.id);
       // Replace, not push: the cancelled session's URL shouldn't stay in
       // history for Back to land on.
       router.replace("/workout");
@@ -966,6 +1014,9 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
   if (session.endedAt) {
     return <SessionSummary session={session} sessionExercises={sessionExercises} />;
   }
+
+  const liveItem = sessionExercises.find((se) => se.id === getLiveCardio()?.sessionExerciseId);
+  const liveExercise = liveItem && exerciseById.get(liveItem.exerciseId);
 
   const excludeExerciseIds = new Set(sessionExercises.map((se) => se.exerciseId));
 
@@ -1060,6 +1111,10 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
           onSetLogged={(restSeconds, remainingPlannedSets) =>
             handleSetLogged(item.id, restSeconds, remainingPlannedSets)
           }
+          onLiveStart={() => {
+            restTimer.skip();
+            setTimer.clear();
+          }}
           onNameLongPress={onNameLongPress}
           actions={[
             ...(hasLogged(item.id) ? [] : [replaceExerciseAction(() => setReplacingId(item.id))]),
@@ -1216,7 +1271,7 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
               nothing logged there's nothing to save, so it asks to discard. */}
           <button
             type="button"
-            onClick={() => void (hasLoggedSets ? handleFinalize() : handleCancel())}
+            onClick={() => void (canFinish ? handleFinalize() : handleCancel())}
             disabled={finalizing || cancelling}
             className="press min-h-11 rounded-full bg-accent px-4 text-base font-semibold text-accent-foreground disabled:opacity-50"
           >
@@ -1536,6 +1591,19 @@ export function ActiveSession({ id, userId }: { id: string; userId: string }) {
           onCheer={(to, emoji) => void coop.cheer(to, emoji)}
           onLeave={() => void coop.leave()}
           onClose={() => setCrewOpen(false)}
+        />
+      )}
+      {liveMode === "full" && pathname === `/workout/${id}` && liveItem && (
+        <LiveCardioScreen
+          userId={userId}
+          title={session.name ?? "Cardio"}
+          exerciseName={liveExercise ? exerciseDisplayName(liveExercise) : "Cardio"}
+          tracksDistance={
+            liveExercise?.trackingType === "distance" ||
+            liveExercise?.trackingType === "distance_time"
+          }
+          onEnd={handleFinalize}
+          onDiscard={() => void handleCancel()}
         />
       )}
       {coop.event && (

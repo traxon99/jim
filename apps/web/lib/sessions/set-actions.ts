@@ -186,6 +186,8 @@ export interface CompleteSetInput {
   durationSeconds?: number | null;
   /** For cardio (issue #423), in the user's distance unit (km with kg, miles with lb). */
   distance?: number | null;
+  /** Seconds per full mile or km, when GPS tracked it (issue #1040). */
+  splitSeconds?: number[] | null;
   /** How long the set took, from the working set timer (issue #634). */
   workSeconds?: number | null;
   /** The calibration set PRP asked for, or one the lifter marked (issue #912). */
@@ -231,6 +233,7 @@ export async function completeSet(
     restSeconds: rest.restSeconds,
     restTargetSeconds: rest.restTargetSeconds,
     workSeconds: input.workSeconds ?? null,
+    splitSeconds: input.splitSeconds?.length ? input.splitSeconds : null,
     calibration: input.calibration === true,
     completedAt: now,
     supersedesId: null,

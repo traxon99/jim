@@ -86,3 +86,34 @@ describe("formatHighlightSet", () => {
     expect(formatHighlightSet({ exerciseName: "x", weight: 60, reps: null })).toBe("60");
   });
 });
+
+describe("cardio highlights (#1040)", () => {
+  it("adds up an exercise's distance and time instead of a best set", () => {
+    const set = (id: string, distance: string) => ({
+      id,
+      sessionExerciseId: "se",
+      kind: "working" as const,
+      weight: null,
+      reps: null,
+      distance,
+      durationSeconds: 480,
+      supersedesId: null,
+      deletedAt: null,
+    });
+    const highlights = buildSessionHighlights(
+      [{ id: "se", sessionId: "s", exerciseId: "run", position: 0, deletedAt: null }],
+      [
+        {
+          id: "run",
+          name: "Running (Outdoor)",
+          slug: "cardio-running-outdoor",
+          category: "cardio",
+        },
+      ],
+      [set("a", "1.0000"), set("b", "1.5000")],
+      "mi",
+    );
+    const [highlight] = highlights.get("s") ?? [];
+    expect(highlight && formatHighlightSet(highlight)).toBe("2.5 mi · 16:00");
+  });
+});

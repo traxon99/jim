@@ -855,6 +855,9 @@ export const sets = pgTable(
     // How long the set itself took (issue #634): Start set to End set (or to
     // the log tap), from the working set timer. Null when it wasn't used.
     workSeconds: integer("work_seconds"),
+    // Seconds each full mile or km of a GPS-tracked run took (issue #1040), in
+    // the unit `distance` is in. Null when the set was typed in.
+    splitSeconds: integer("split_seconds").array(),
     // A calibration set (issue #912): a low-rep set near failure PRP asked
     // for (or the lifter marked) when it is unsure of the lift's e1RM. The
     // e1RM estimate and the RPE-bias term weigh it most.

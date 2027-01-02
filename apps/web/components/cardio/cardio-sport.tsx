@@ -87,6 +87,24 @@ export const CARDIO_SPORT_TONE: Record<CardioKind, SportTone> = {
   },
 };
 
+/**
+ * Sets `--sport`, the hue a live run, a calendar ring or a split bar is drawn
+ * in (issue #1040): `bg-(--sport)`, `border-(--sport)`, `text-(--sport)`.
+ */
+export const CARDIO_SPORT_COLOR: Record<CardioKind, string> = {
+  run: "[--sport:var(--color-orange-500)]",
+  walk: "[--sport:var(--color-yellow-600)]",
+  ride: "[--sport:var(--color-green-600)]",
+  row: "[--sport:var(--color-cyan-600)]",
+  ski: "[--sport:var(--color-sky-600)]",
+  swim: "[--sport:var(--color-blue-500)]",
+  elliptical: "[--sport:var(--color-teal-600)]",
+  stairs: "[--sport:var(--color-purple-500)]",
+  boxing: "[--sport:var(--color-red-500)]",
+  rope: "[--sport:var(--color-pink-500)]",
+  other: "[--sport:var(--color-rose-500)]",
+};
+
 /** The kind's glyph on its soft tile, beside an exercise name. */
 export function CardioSportTile({
   kind,

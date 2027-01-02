@@ -105,12 +105,22 @@ it from the disc size variable (`--day-disc` in `.calendar-week`), never from ro
   days, the Profile streak rule) fills in as one accent band with its rest days inside, so rest
   never reads as a gap, and met weeks in a row fuse into one shape. The current week is a
   dashed band until it's met. Bands hug the day discs exactly (§2). Streak and this week's progress sit in the card's footer.
+  A day with cardio wears a ring in its sport's color, around the filled disc when there was lifting
+  too, with a Lift / Cardio legend in the footer (#1040).
 - **A finished workout leads with its highlights** (#956). The History workout screen opens on a
   hero card (date with the routine tile, volume as the big number, duration, sets and PRs, then
   Share and Image), a sideways strip of the records it set, then one card per lift with a
   Set | lb | Reps | RPE table (#958): numbered set discs (W for warm-ups), a gold PR chip on PR
   rows, the RPE column only when RPE is on. Strava and Delete are grouped rows, not outlined
   buttons.
+- **Cardio speaks distance and time, never pounds** (#1040). A cardio-only workout leads with its
+  distance (rounds for boxing, time for the rest), then time and pace or speed, in History, on its
+  page, on the finish summary and in posts. No card says "0 lb". Splits are bars, the fastest full
+  one in solid sport color. `summarizeCardioWorkout` in core makes all of them.
+- **Live cardio is one big clock** (#1040). Lift's Cardio tile opens a sheet with the eight sports and
+  one Start. Running is full screen: clock, distance and pace, splits, then Pause and End; boxing is a
+  ring with its rounds. Discard only shows while paused. Inside a workout, an empty cardio row's ✓ is a ▶, the running row is tinted in the sport's color, and
+  a pill above the tab bar keeps the clock in reach. No maps: they wait for the native iOS app.
 - **Garmin data says where it's from** (#966). Any card, row, image or export with Garmin's data, or
   something worked out from it like Readiness, has "Garmin [device model]" (`garminSource`) right by
   its title: Garmin's brand rules require it. No Garmin logo. Health data stays out of posts,

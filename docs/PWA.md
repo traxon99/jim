@@ -345,7 +345,8 @@ the exact same in-memory JS, React state included, indefinitely.
   splash back. A cold open (first load of a session, `lib/boot/cold-open.ts`) plays the intro
   while it loads, but the intro never holds a ready app: the splash lifts mid-animation (#974).
 - **Wake lock:** Safari releases it whenever the page is hidden, so `lib/wake-lock.ts` requests it
-  again on every `visibilitychange` back to visible.
+  again on every `visibilitychange` back to visible, and forgets the old one on its `release` event
+  (#1040).
 - **No Background Sync on iOS.** Sync is foreground-driven only (ARCHITECTURE constraint 1).
 
 ## 9. Service worker and releases

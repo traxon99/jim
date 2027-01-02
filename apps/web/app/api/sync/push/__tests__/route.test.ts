@@ -720,6 +720,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("POST /api/sync/push", () => {
           reps: 5,
           durationSeconds: null,
           distance: null,
+          // A GPS run's miles (#1040) reach Postgres like every other column.
+          splitSeconds: [540, 530],
           rpe: null,
           rir: null,
           restSeconds: null,
@@ -738,10 +740,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("POST /api/sync/push", () => {
       "applied",
     ]);
 
-    const [set] = await admin<{ weight: string; reps: number }[]>`
-      SELECT weight, reps FROM sets WHERE id = ${setId}
+    const [set] = await admin<{ weight: string; reps: number; split_seconds: number[] }[]>`
+      SELECT weight, reps, split_seconds FROM sets WHERE id = ${setId}
     `;
-    expect(set).toMatchObject({ weight: "225.00", reps: 5 });
+    expect(set).toMatchObject({ weight: "225.00", reps: 5, split_seconds: [540, 530] });
   });
 
   it("stamps every pushed row with the verified session's user id, never a client-supplied one", async () => {
