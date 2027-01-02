@@ -76,6 +76,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET/PATCH /api/settings", () =>
       pushWorkoutReminders: true,
       pushWhatsNew: true,
       pushWhatsNewEveryDeploy: false,
+      pushNightBefore: false,
+      nightBeforeTime: null,
+      nightBeforePrp: true,
       sex: null,
       birthdate: null,
       heightCm: null,
@@ -162,6 +165,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET/PATCH /api/settings", () =>
     expect((await patch({ pushRestTimer: "off" })).status).toBe(400);
     expect((await patch({ pushWhatsNew: null })).status).toBe(400);
     expect((await patch({ pushWhatsNewEveryDeploy: "yes" })).status).toBe(400);
+    expect((await patch({ pushNightBefore: "on" })).status).toBe(400);
+    expect((await patch({ nightBeforeTime: "8 PM" })).status).toBe(400);
+    expect((await patch({ nightBeforeTime: "24:00" })).status).toBe(400);
+    expect((await patch({ nightBeforePrp: 1 })).status).toBe(400);
     expect((await patch({ autoEndWorkoutMinutes: 5 })).status).toBe(400);
     expect((await patch({ defaultSetCount: 0 })).status).toBe(400);
     expect((await patch({ defaultSetCount: 11 })).status).toBe(400);
@@ -293,6 +300,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET/PATCH /api/settings", () =>
       pushWorkoutReminders: false,
       pushWhatsNew: false,
       pushWhatsNewEveryDeploy: true,
+      pushNightBefore: true,
+      nightBeforeTime: "20:30",
+      nightBeforePrp: false,
       sex: "female",
       birthdate: "1990-06-15",
       heightCm: 170,
@@ -335,6 +345,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("GET/PATCH /api/settings", () =>
     expect(again.pushWorkoutReminders).toBe(false);
     expect(again.pushWhatsNew).toBe(false);
     expect(again.pushWhatsNewEveryDeploy).toBe(true);
+    expect(again.pushNightBefore).toBe(true);
+    expect(again.nightBeforeTime).toBe("20:30");
+    expect(again.nightBeforePrp).toBe(false);
     expect(again.sex).toBe("female");
     expect(again.birthdate).toBe("1990-06-15");
     expect(again.heightCm).toBe("170.0");

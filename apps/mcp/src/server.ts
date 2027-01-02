@@ -2044,6 +2044,24 @@ export function createMcpServer(context: UserContext): McpServer {
           .describe(
             "With What's new on, send it for every new feature as soon as it's deployed instead of at most once a day",
           ),
+        pushNightBefore: z
+          .boolean()
+          .optional()
+          .describe(
+            "Tomorrow's workout: a reminder the evening before each training day of the active weekly program (default off). The phone schedules it the next time Jim opens",
+          ),
+        nightBeforeTime: z
+          .string()
+          .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+          .nullable()
+          .optional()
+          .describe(
+            'When the night-before reminder fires, as 24-hour local "HH:MM"; null is Smart (about 2 hours after the user usually lifts, between 19:00 and 21:30)',
+          ),
+        nightBeforePrp: z
+          .boolean()
+          .optional()
+          .describe("Include the lead PRP target in the night-before reminder"),
         sex: z.enum(sexEnum.enumValues).nullable().optional(),
         birthdate: z
           .string()

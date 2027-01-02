@@ -210,6 +210,8 @@ export const ADMIN_SETTINGS_GROUPS: SettingsGroup[] = [
       { key: "pushWorkoutReminders", label: "Workout reminders", kind: "toggle" },
       { key: "pushWhatsNew", label: "What's new", kind: "toggle" },
       { key: "pushWhatsNewEveryDeploy", label: "Every update", kind: "toggle" },
+      { key: "pushNightBefore", label: "Tomorrow's workout", kind: "toggle" },
+      { key: "nightBeforePrp", label: "Tomorrow's PRP targets", kind: "toggle" },
     ],
   },
   {

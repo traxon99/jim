@@ -50,7 +50,11 @@ describe("isCrossOriginMutation", () => {
   });
 
   it("exempts the QStash callbacks", () => {
-    for (const pathname of ["/api/push/rest-timer/fire", "/api/push/workout-idle/fire"]) {
+    for (const pathname of [
+      "/api/push/rest-timer/fire",
+      "/api/push/workout-idle/fire",
+      "/api/push/night-before/fire",
+    ]) {
       expect(
         isCrossOriginMutation({ ...base, pathname, origin: "https://qstash.upstash.io" }),
       ).toBe(false);

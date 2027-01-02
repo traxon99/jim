@@ -27,7 +27,8 @@ export const NOTIFICATION_BADGE_URL = "/icons/badge";
  * unless they picked every deploy (scripts/send-release-push.ts,
  * `shouldSendReleasePush`).
  */
-export const LATEST_RELEASE_NOTE = "Every graph now draws a smooth curve through your numbers.";
+export const LATEST_RELEASE_NOTE =
+  "Turn on Tomorrow's workout in Notifications to get a heads-up the night before each program day.";
 
 /** At most one "What's new" push per this long (issue #668). */
 export const RELEASE_PUSH_MIN_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -128,6 +129,15 @@ export function idleWorkoutMessage(sessionId: string): PushMessage {
  * activity, so the summary shows the time actually spent. Same tag as the
  * reminder, so it replaces it.
  */
+/**
+ * "Tomorrow's workout" (issue #1036): the phone writes the title and line
+ * when it plans the week; tapping opens Lift, where the program's workout
+ * is ready to start.
+ */
+export function nightBeforeMessage(title: string, body: string): PushMessage {
+  return { title, body, url: "/workout", tag: "jim-night-before" };
+}
+
 export function workoutAutoEndedMessage(sessionId: string, autoEndMinutes: number): PushMessage {
   return {
     title: "Workout ended",
